@@ -39,8 +39,6 @@ public sealed class QuotaPolicyAdministrationServiceTests
         }
     }
 
-    private static readonly IReadOnlyList<QuotaScopeSelectorRequest> AllScope = [new("all", null)];
-
     private static (QuotaPolicyAdministrationService Service, CapturingStore Store) Setup()
     {
         var store = new CapturingStore();
@@ -49,13 +47,13 @@ public sealed class QuotaPolicyAdministrationServiceTests
 
     private static Task<ManagedServiceChange<QuotaPolicyChange>> Create(
         QuotaPolicyAdministrationService service, string? key = "gold", string? name = "Gold", string? accounting = "LogicalArtifactBytes",
-        IReadOnlyList<QuotaScopeSelectorRequest>? scopes = null, string? enforcement = "BlockNewBackups", int? warning = 80, int? critical = 90, bool? enabled = true) =>
-        service.CreateAsync(key, name, accounting, scopes ?? AllScope, enforcement, warning, critical, enabled, Actor, CancellationToken.None);
+        int? warning = 80, int? critical = 90, bool? enabled = true) =>
+        service.CreateAsync(key, name, accounting, warning, critical, enabled, Actor, CancellationToken.None);
 
     private static Task<ManagedServiceChange<QuotaPolicyChange>> Update(
         QuotaPolicyAdministrationService service, string? name = "Gold", string? accounting = "LogicalArtifactBytes",
-        IReadOnlyList<QuotaScopeSelectorRequest>? scopes = null, string? enforcement = "BlockNewBackups", int? warning = 80, int? critical = 90, bool? enabled = true) =>
-        service.UpdateAsync(QuotaPolicyId.New(), name, accounting, scopes ?? AllScope, enforcement, warning, critical, enabled, Actor, CancellationToken.None);
+        int? warning = 80, int? critical = 90, bool? enabled = true) =>
+        service.UpdateAsync(QuotaPolicyId.New(), name, accounting, warning, critical, enabled, Actor, CancellationToken.None);
 
     private static InvalidManagedServiceRequestException Invalid(Func<Task> action) => Assert.Throws<InvalidManagedServiceRequestException>(() => action().GetAwaiter().GetResult());
 
@@ -69,13 +67,11 @@ public sealed class QuotaPolicyAdministrationServiceTests
     public async Task CreateBuildsAValidatedPolicyAtTheServiceClock()
     {
         var (service, store) = Setup();
-        await Create(service, key: " gold ", name: "  Gold  Plus", accounting: " physicalreplicabytes ", enforcement: "WARNONLY", warning: 60, critical: 95, enabled: false,
-            scopes: [new("providerType", ["SFTP", "central"]), new("ownershipType", ["platformmanaged"])]);
+        await Create(service, key: " gold ", name: "  Gold  Plus", accounting: " physicalreplicabytes ", warning: 60, critical: 95, enabled: false);
 
         var policy = store.Created!;
-        Assert.Equal(("gold", "Gold Plus", QuotaAccountingMode.PhysicalReplicaBytes, QuotaEnforcementMode.WarnOnly), (policy.Key, policy.Name, policy.AccountingMode, policy.EnforcementMode));
+        Assert.Equal(("gold", "Gold Plus", QuotaAccountingMode.PhysicalReplicaBytes), (policy.Key, policy.Name, policy.AccountingMode));
         Assert.Equal((60, 95, false, 1, Now), (policy.WarningThresholdPercent, policy.CriticalThresholdPercent, policy.Enabled, policy.Version, policy.CreatedAt));
-        Assert.Equal("""[{"kind":"providerType","values":["central","sftp"]},{"kind":"ownershipType","values":["PlatformManaged"]}]""", policy.IncludedStorageScopes.ToJson());
         Assert.False(policy.IsDefault);
     }
 
@@ -102,18 +98,6 @@ public sealed class QuotaPolicyAdministrationServiceTests
     }
 
     [Theory]
-    [InlineData("1")]
-    [InlineData("3")]
-    [InlineData("Block")]
-    public void NumericOrUnknownEnforcementModesAreRejected(string value)
-    {
-        var (service, store) = Setup();
-        var error = Invalid(() => Create(service, enforcement: value));
-        Assert.Equal(("enforcementMode", "invalid_value"), (error.Field, error.Code));
-        Assert.Equal(0, store.Calls);
-    }
-
-    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("  ")]
@@ -121,54 +105,6 @@ public sealed class QuotaPolicyAdministrationServiceTests
     {
         var (service, _) = Setup();
         Assert.Equal(("accountingMode", "required"), Failure(() => Create(service, accounting: value)));
-        Assert.Equal(("enforcementMode", "required"), Failure(() => Create(service, enforcement: value)));
-    }
-
-    [Theory]
-    [InlineData("quota-scope")]
-    [InlineData("QuotaScope")]
-    [InlineData("1")]
-    [InlineData("unknown")]
-    [InlineData(null)]
-    public void UnsupportedScopeKindsAreRejectedBeforeAnythingIsStored(string? kind)
-    {
-        var (service, store) = Setup();
-        var error = Invalid(() => Create(service, scopes: [new(kind, ["x"])]));
-        Assert.Equal(("includedStorageScopes", "unsupported_scope_kind"), (error.Field, error.Code));
-        Assert.Equal(0, store.Calls);
-    }
-
-    [Fact]
-    public void AnUnsupportedKindAmongSupportedOnesRejectsTheWholeRequest()
-    {
-        var (service, store) = Setup();
-        var error = Invalid(() => Create(service, scopes: [new("providerType", ["central"]), new("bogusKind", ["gold"])]));
-        Assert.Equal("unsupported_scope_kind", error.Code);
-        Assert.Equal(0, store.Calls);
-    }
-
-    [Fact]
-    public void ANullSelectorEntryIsAnUnsupportedKind()
-    {
-        var (service, _) = Setup();
-        Assert.Equal("unsupported_scope_kind", Invalid(() => Create(service, scopes: [null!])).Code);
-    }
-
-    [Fact]
-    public void ScopesMustNotBeEmptyOrTooMany()
-    {
-        var (service, _) = Setup();
-        Assert.Equal("required", Invalid(() => service.CreateAsync("gold", "Gold", "LogicalArtifactBytes", null, "BlockNewBackups", 80, 90, true, Actor, CancellationToken.None)).Code);
-        Assert.Equal("required", Invalid(() => Create(service, scopes: [])).Code);
-        var nine = Enumerable.Range(0, 9).Select(_ => new QuotaScopeSelectorRequest("providerType", ["central"])).ToList();
-        Assert.Equal("too_many", Invalid(() => Create(service, scopes: nine)).Code);
-    }
-
-    [Fact]
-    public void AllWithValuesIsRejected()
-    {
-        var (service, _) = Setup();
-        Assert.Equal("unexpected_values", Invalid(() => Create(service, scopes: [new("all", ["central"])])).Code);
     }
 
     [Theory]
@@ -203,12 +139,11 @@ public sealed class QuotaPolicyAdministrationServiceTests
     {
         var (service, store) = Setup();
         var id = QuotaPolicyId.New();
-        await service.UpdateAsync(id, "  Gold   2 ", "physicalReplicaBytes", [new("ownershipType", ["tenantmanaged"])], "warnonly", 70, 85, false, Actor, CancellationToken.None);
+        await service.UpdateAsync(id, "  Gold   2 ", "physicalReplicaBytes", 70, 85, false, Actor, CancellationToken.None);
 
         var (storedId, values, actor, now) = store.Updated!.Value;
         Assert.Equal((id, Actor, Now), (storedId, actor, now));
-        Assert.Equal(new QuotaPolicyValues("Gold 2", QuotaAccountingMode.PhysicalReplicaBytes,
-            QuotaScopeRule.FromJson("""[{"kind":"ownershipType","values":["TenantManaged"]}]"""), QuotaEnforcementMode.WarnOnly, 70, 85, false), values);
+        Assert.Equal(new QuotaPolicyValues("Gold 2", QuotaAccountingMode.PhysicalReplicaBytes, 70, 85, false), values);
     }
 
     [Fact]
@@ -224,21 +159,10 @@ public sealed class QuotaPolicyAdministrationServiceTests
     [Theory]
     [InlineData("1")]
     [InlineData("nope")]
-    public void UpdateRejectsNumericAndUnknownModes(string value)
+    public void UpdateRejectsNumericAndUnknownAccountingModes(string value)
     {
         var (service, store) = Setup();
         Assert.Equal("accountingMode", Invalid(() => Update(service, accounting: value)).Field);
-        Assert.Equal("enforcementMode", Invalid(() => Update(service, enforcement: value)).Field);
-        Assert.Equal(0, store.Calls);
-    }
-
-    [Theory]
-    [InlineData("quota-scope")]
-    [InlineData("StorageConnection")]
-    public void UpdateRejectsUnsupportedScopeKinds(string kind)
-    {
-        var (service, store) = Setup();
-        Assert.Equal("unsupported_scope_kind", Invalid(() => Update(service, scopes: [new(kind, ["x"])])).Code);
         Assert.Equal(0, store.Calls);
     }
 

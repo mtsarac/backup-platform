@@ -17,27 +17,20 @@ internal static class UsageTestKit
 
     public static ReplicaSpec[] AllThree { get; } = [ReplicaSpec.Central, ReplicaSpec.GoogleDriveLike, ReplicaSpec.SftpLike];
 
-    public static QuotaScopeRule Ownership(StorageOwnership ownership) =>
-        QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.OwnershipType, [ownership.ToString()])]);
-
-    public static QuotaScopeRule Providers(params string[] providers) =>
-        QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.ProviderType, providers)]);
-
     public static async Task<QuotaPolicy> CreatePolicyAsync(
-        this QuotaWorld world, QuotaAccountingMode mode, QuotaScopeRule scope,
-        QuotaEnforcementMode enforcement = QuotaEnforcementMode.BlockNewBackups, int warning = 80, int critical = 90)
+        this QuotaWorld world, QuotaAccountingMode mode, int warning = 80, int critical = 90)
     {
         var key = $"usage-{Guid.NewGuid():N}";
-        var policy = new QuotaPolicy(QuotaPolicyId.New(), key, $"Usage policy {key}", mode, scope, enforcement, warning, critical, true, DateTimeOffset.UtcNow);
+        var policy = new QuotaPolicy(QuotaPolicyId.New(), key, $"Usage policy {key}", mode, warning, critical, true, DateTimeOffset.UtcNow);
         var change = await world.PolicyStore().CreateAsync(policy, await world.ActorAsync(), DateTimeOffset.UtcNow, default);
         Assert.Equal(ManagedServiceOutcome.Changed, change.Outcome);
         return policy;
     }
 
     public static async Task<(StoreAgent Agent, QuotaPolicy Policy)> TenantOnPolicyAsync(
-        this QuotaWorld world, QuotaAccountingMode mode, QuotaScopeRule scope, long? limitBytes = 100 * Gb)
+        this QuotaWorld world, QuotaAccountingMode mode, long? limitBytes = 100 * Gb)
     {
-        var policy = await world.CreatePolicyAsync(mode, scope);
+        var policy = await world.CreatePolicyAsync(mode);
         return (await world.AgentAsync(limitBytes, policy.Key), policy);
     }
 

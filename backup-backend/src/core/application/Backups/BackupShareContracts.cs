@@ -9,22 +9,16 @@ namespace BackupPlatform.Application.Backups;
 
 public sealed record CreateBackupShareRequest(
     int? DurationHours = null,
-    TimeSpan? Duration = null,
     string? Reason = null);
 
 public sealed record CreatePlatformBackupShareRequest(
     Guid TenantId,
     Guid ArtifactId,
     int? DurationHours = null,
-    TimeSpan? Duration = null,
     string? Reason = null);
 
 public sealed record ExtendBackupShareRequest(
-    DateTimeOffset? ExpiresAtUtc = null,
-    int? DurationHours = null,
-    int? AdditionalHours = null,
-    TimeSpan? Duration = null,
-    TimeSpan? Extension = null);
+    int? AdditionalHours = null);
 
 public sealed record RevokeBackupShareRequest(
     string? Reason = null);

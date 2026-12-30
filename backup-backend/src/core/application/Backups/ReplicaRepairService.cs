@@ -411,7 +411,7 @@ public sealed partial class ReplicaRepairService(
                         StorageFailureKind.InsufficientSpace => ReplicaRepairFailureCodes.StorageInsufficientSpace,
                         StorageFailureKind.HostKeyMismatch => ReplicaRepairFailureCodes.StorageHostKeyMismatch,
                         StorageFailureKind.Timeout => ReplicaRepairFailureCodes.OperationTimedOut,
-                        StorageFailureKind.NotFound or StorageFailureKind.AccessDenied or StorageFailureKind.Io => ReplicaRepairFailureCodes.StorageWriteFailed,
+                        StorageFailureKind.NotFound or StorageFailureKind.AccessDenied or StorageFailureKind.FolderIsLink or StorageFailureKind.Io => ReplicaRepairFailureCodes.StorageWriteFailed,
                         _ => ReplicaRepairFailureCodes.StorageUnavailable
                     };
                     await FailOrRetryAsync(ops, claimed, leaseToken, code, sex.Message, CancellationToken.None);

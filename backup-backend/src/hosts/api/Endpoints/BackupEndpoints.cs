@@ -52,7 +52,7 @@ public static class BackupEndpoints
     }
 
     private static async Task<IResult> CreateJobAsync(CreateBackupJobRequest request, HttpContext context, ITenantContext tenant,
-        BackupOrchestrator service, BackupScheduleService schedules, DatabaseCredentialVault vault, AgentConnectivityQueryService agents, IIdempotencyFingerprintKey fingerprintKey, ICurrentUser currentUser, CancellationToken cancellationToken)
+        BackupOrchestrator service, DatabaseCredentialVault vault, AgentConnectivityQueryService agents, IIdempotencyFingerprintKey fingerprintKey, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
         var keys = context.Request.Headers["Idempotency-Key"];
         if (keys.Count != 1 || !BackupInputValidation.IsValidKey(keys[0])) return Json400("Idempotency-Key", "A single valid Idempotency-Key header is required (1-128 printable ASCII characters).");
@@ -78,8 +78,7 @@ public static class BackupEndpoints
                 case BackupJobCreateOutcome.Replayed:
                     return ReplayResult(created);
                 default:
-                    if (created.Job!.Plan?.Entries.Any(entry => entry.Schedule.Enabled) == true) await schedules.TrySynchronizeAsync(tenant.TenantId!, created.Job.Id, cancellationToken);
-                    return Results.Created($"/api/tenants/{tenant.TenantId!.Value}/backup-jobs/{created.Job.Id}", created.Job);
+                    return Results.Created($"/api/tenants/{tenant.TenantId!.Value}/backup-jobs/{created.Job!.Id}", created.Job);
             }
         }
         catch (InvalidBackupScheduleException exception) { await DropMintedAsync(vault, minted); return InvalidSchedule(exception); }
@@ -191,7 +190,7 @@ public static class BackupEndpoints
     }
 
     private static async Task<IResult> UpdateJobAsync(Guid jobId, UpdateBackupJobRequest request, HttpContext context, ITenantContext tenant,
-        BackupOrchestrator service, BackupScheduleService schedules, DatabaseCredentialVault vault, AgentConnectivityQueryService agents, ICurrentUser currentUser, CancellationToken cancellationToken)
+        BackupOrchestrator service, DatabaseCredentialVault vault, AgentConnectivityQueryService agents, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
         if (BackupVersion.Parse(request.Version) is null) return VersionRequired();
         string? minted = null;
@@ -205,7 +204,6 @@ public static class BackupEndpoints
             if (updated is null) return Results.NotFound();
             minted = null;
             if (updated.ReplacedCredentialReference is { } replaced) await vault.RetireAsync(replaced, CancellationToken.None);
-            await schedules.TrySynchronizeAsync(tenant.TenantId!, jobId, cancellationToken);
             return Results.Ok(updated.Job);
         }
         catch (JobVersionConflictException) { return VersionConflict(); }

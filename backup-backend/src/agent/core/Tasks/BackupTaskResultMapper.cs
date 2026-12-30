@@ -40,7 +40,8 @@ public enum BackupTaskFailureCode
     FileAccessDenied,
     FileLocked,
     FileBackupFailed,
-    StagingDiskFull
+    StagingDiskFull,
+    FolderIsLink
 }
 
 internal static class BackupTaskResultMapper
@@ -117,6 +118,7 @@ internal static class BackupTaskResultMapper
             BackupFailureCause.Unsupported => BackupTaskFailureCode.UnsupportedCapability,
             BackupFailureCause.AuthenticationFailed => BackupTaskFailureCode.AuthenticationFailed,
             BackupFailureCause.PermissionDenied => BackupTaskFailureCode.PermissionDenied,
+            BackupFailureCause.FolderIsLink => BackupTaskFailureCode.FolderIsLink,
             BackupFailureCause.StagingInvalid => BackupTaskFailureCode.StagingInvalid,
             BackupFailureCause.NetworkDenied => BackupTaskFailureCode.NetworkDenied,
             BackupFailureCause.StorageScopeNotConfigured => BackupTaskFailureCode.StorageScopeNotConfigured,

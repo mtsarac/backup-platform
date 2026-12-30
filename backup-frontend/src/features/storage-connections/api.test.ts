@@ -92,15 +92,15 @@ describe('platform storage connection API', () => {
   })
 
   it('creates a managed target for a tenant', async () => {
-    await api.createPlatformConnection('tenant-a', { providerType: 'central', name: 'Arşiv', ownership: 'PlatformManaged', quotaScope: 'managed' })
+    await api.createPlatformConnection('tenant-a', { providerType: 'central', name: 'Arşiv', ownership: 'PlatformManaged' })
     expect([last().method, path()]).toEqual(['POST', '/api/platform/tenants/tenant-a/storage-connections'])
-    expect(await last().json()).toEqual({ providerType: 'central', name: 'Arşiv', ownership: 'PlatformManaged', quotaScope: 'managed' })
+    expect(await last().json()).toEqual({ providerType: 'central', name: 'Arşiv', ownership: 'PlatformManaged' })
   })
 
   it('updates, rotates secret, tests, toggles and deletes by connection id', async () => {
-    await api.updatePlatformConnection('conn-1', { quotaScope: 'tenant' })
+    await api.updatePlatformConnection('conn-1', { name: 'Yeni' })
     expect([last().method, path()]).toEqual(['PUT', '/api/platform/storage-connections/conn-1'])
-    expect(await last().json()).toEqual({ quotaScope: 'tenant' })
+    expect(await last().json()).toEqual({ name: 'Yeni' })
     await api.setPlatformConnectionSecret('conn-1', { password: 'x' })
     expect(path()).toBe('/api/platform/storage-connections/conn-1/secret')
     expect(await last().json()).toEqual({ values: { password: 'x' } })

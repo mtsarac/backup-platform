@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using Microsoft.Win32.SafeHandles;
 
@@ -35,7 +34,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
     private readonly string[] _keyPrefix;
     private readonly Action? _rootGuard;
     private readonly Func<Action>? _beginWriteGuard;
-    private readonly bool _confineWrites;
 
     protected FileSystemStorageProvider(
         StorageProviderId id,
@@ -43,8 +41,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         string rootDirectory,
         IReadOnlyList<string>? keyPrefix = null,
         Action? rootGuard = null,
-        Func<Action>? beginWriteGuard = null,
-        bool confineWrites = false)
+        Func<Action>? beginWriteGuard = null)
     {
         ArgumentNullException.ThrowIfNull(id);
         Id = id;
@@ -54,7 +51,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         _keyPrefix = [.. (keyPrefix ?? []).Select(ValidatePrefixSegment)];
         _rootGuard = rootGuard;
         _beginWriteGuard = beginWriteGuard;
-        _confineWrites = confineWrites;
         Capabilities = FileSystemCapabilities;
     }
 
@@ -91,7 +87,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
 
         cancellationToken.ThrowIfCancellationRequested();
         var published = false;
-        string? temporaryPath = null;
         string? temporaryName = null;
         ConfinedDirectory? confined = null;
         Action? checkWrite = null;
@@ -104,48 +99,30 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         try
         {
             checkWrite = _beginWriteGuard?.Invoke();
+            _rootGuard?.Invoke();
             var segments = new List<string>(_keyPrefix);
             segments.AddRange(key.Segments);
-            var finalPath = ResolveCheckedPath([.. segments]);
             var finalName = segments[^1];
-            confined = _confineWrites ? ConfinedDirectory.Open(_root) : null;
-            if (confined is not null)
-                confined.EnsureDirectory(segments.Take(segments.Count - 1).ToArray());
-            var directory = Path.GetDirectoryName(finalPath)!;
-            if (confined is null)
-                Directory.CreateDirectory(directory);
+            confined = ConfinedDirectory.Open(_root);
+            confined.EnsureDirectory(segments.Take(segments.Count - 1).ToArray());
 
             if (options.RecordCheckpointAsync is not null && options.ExpectedChecksum is { } expectedChecksum && options.ExpectedLength is { } expectedLength)
             {
-                var existing = confined is null
-                    ? File.Exists(finalPath) ? await VerifyAsync(key, new(expectedLength, expectedChecksum), cancellationToken).ConfigureAwait(false) : null
-                    : await VerifyConfinedAsync(key, confined, finalName, new(expectedLength, expectedChecksum), cancellationToken).ConfigureAwait(false);
-                if (existing?.Status == StorageVerificationStatus.Verified)
+                var existing = await VerifyConfinedAsync(key, confined, finalName, new(expectedLength, expectedChecksum), cancellationToken).ConfigureAwait(false);
+                if (existing.Status == StorageVerificationStatus.Verified)
                 {
                     CheckWrite();
-                    var lastWrite = confined is null ? File.GetLastWriteTimeUtc(finalPath) : confined.GetLastWriteTimeUtc(finalName);
+                    var lastWrite = confined.GetLastWriteTimeUtc(finalName);
                     return new(new(Id, key), expectedLength, expectedChecksum, new DateTimeOffset(lastWrite, TimeSpan.Zero));
                 }
             }
 
-            if (confined is null)
-                EnsureKeyIsFree(finalPath, options.Overwrite);
-            else
-                confined.EnsureKeyIsFree(finalName, options.Overwrite is StorageOverwritePolicy.Replace);
+            confined.EnsureKeyIsFree(finalName, options.Overwrite is StorageOverwritePolicy.Replace);
 
             temporaryName = options.Checkpoint?.ProviderState ?? TemporaryObjectName.Unique(key.FileName);
             if (!IsRetainedUploadName(key, temporaryName))
                 throw new StorageException(StorageFailureKind.InvalidConfiguration, "Invalid retained upload identity.");
-            if (confined is null)
-            {
-                temporaryPath = Path.Combine(directory, temporaryName);
-                if (TryGetAttributes(temporaryPath, out var attributes) && (attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
-                    throw new StorageException(StorageFailureKind.AccessDenied, "The retained upload is not a regular file.");
-            }
-            else
-            {
-                confined.RequireRegularOrMissing(temporaryName);
-            }
+            confined.RequireRegularOrMissing(temporaryName);
 
             if (options.RecordCheckpointAsync is { } record)
                 await record(new(options.Checkpoint?.VerifiedByteOffset ?? 0, temporaryName), cancellationToken).ConfigureAwait(false);
@@ -154,33 +131,14 @@ public abstract class FileSystemStorageProvider : IStorageProvider
             var writeMode = options.RecordCheckpointAsync is null && !options.KeepPartialOnFailure ? FileMode.CreateNew : FileMode.OpenOrCreate;
             long length;
             ContentChecksum checksum;
-            if (confined is null)
-            {
-                await using var temporary = new FileStream(temporaryPath!, new FileStreamOptions
-                {
-                    Mode = writeMode,
-                    Access = FileAccess.ReadWrite,
-                    Share = FileShare.None,
-                    Options = FileOptions.Asynchronous | FileOptions.SequentialScan,
-                    BufferSize = 0
-                });
+            await using (var temporary = confined.OpenFileStream(temporaryName, writeMode, FileAccess.ReadWrite))
                 (length, checksum) = await WriteTemporaryAsync(temporary, content, options, progress, cancellationToken).ConfigureAwait(false);
-            }
-            else
-            {
-                await using var temporary = confined.OpenFileStream(temporaryName, writeMode, FileAccess.ReadWrite);
-                (length, checksum) = await WriteTemporaryAsync(temporary, content, options, progress, cancellationToken).ConfigureAwait(false);
-            }
 
             CheckWrite();
-
-            if (confined is null)
-                Publish(temporaryPath!, finalPath, options.Overwrite);
-            else
-                confined.Publish(temporaryName, finalName, options.Overwrite is StorageOverwritePolicy.Replace);
+            confined.Publish(temporaryName, finalName, options.Overwrite is StorageOverwritePolicy.Replace);
             published = true;
             CheckWrite();
-            var publishedWrite = confined is null ? File.GetLastWriteTimeUtc(finalPath) : confined.GetLastWriteTimeUtc(finalName);
+            var publishedWrite = confined.GetLastWriteTimeUtc(finalName);
             return new StorageObjectMetadata(new StorageLocation(Id, key), length, checksum, new DateTimeOffset(publishedWrite, TimeSpan.Zero));
         }
         catch (StorageException)
@@ -208,15 +166,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         {
             if (safeToClean && !published && temporaryName is not null && options.RecordCheckpointAsync is null && !options.KeepPartialOnFailure)
             {
-                if (confined is null)
-                {
-                    if (temporaryPath is not null)
-                        DeleteQuietly(temporaryPath);
-                }
-                else
-                {
-                    confined.DeleteQuietly(temporaryName);
-                }
+                confined?.DeleteQuietly(temporaryName);
             }
             confined?.Dispose();
         }
@@ -460,17 +410,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         }
     }
 
-    private static void DeleteQuietly(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-        }
-    }
-
     public static bool IsRetainedUploadName(StorageObjectKey key, string name)
     {
         ArgumentNullException.ThrowIfNull(key);
@@ -617,7 +556,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
 
             if (attributes.HasFlag(FileAttributes.ReparsePoint))
             {
-                throw new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed.");
+                throw ConfinedDirectory.LinkError();
             }
 
             if (!attributes.HasFlag(FileAttributes.Directory))
@@ -638,14 +577,6 @@ public abstract class FileSystemStorageProvider : IStorageProvider
         }
 
         return full;
-    }
-
-    private static void EnsureKeyIsFree(string finalPath, StorageOverwritePolicy overwrite)
-    {
-        if (Directory.Exists(finalPath) || (overwrite == StorageOverwritePolicy.Fail && File.Exists(finalPath)))
-        {
-            throw new StorageException(StorageFailureKind.AlreadyExists, "An object already exists under this key.");
-        }
     }
 
     private static async Task<(long Length, ContentChecksum Checksum)> WriteTemporaryAsync(
@@ -765,48 +696,4 @@ public abstract class FileSystemStorageProvider : IStorageProvider
 
     private static StorageException LengthMismatch() =>
         new(StorageFailureKind.IntegrityMismatch, "The content length differs from the expected length.");
-
-    private static void Publish(string temporaryPath, string finalPath, StorageOverwritePolicy overwrite)
-    {
-        try
-        {
-            if (overwrite == StorageOverwritePolicy.Replace || OperatingSystem.IsWindows())
-            {
-                File.Move(temporaryPath, finalPath, overwrite == StorageOverwritePolicy.Replace);
-                return;
-            }
-
-            if (OperatingSystem.IsLinux())
-            {
-                try
-                {
-                    if (RenameNoReplace(-100, temporaryPath, -100, finalPath, 1) == 0) return;
-                    var error = Marshal.GetLastPInvokeError();
-                    if (error is not (22 or 38 or 95)) ThrowPublishError(error);
-                }
-                catch (EntryPointNotFoundException) { }
-            }
-
-            if (Link(temporaryPath, finalPath) != 0) ThrowPublishError(Marshal.GetLastPInvokeError());
-            DeleteQuietly(temporaryPath);
-        }
-        catch (IOException) when (overwrite == StorageOverwritePolicy.Fail && (File.Exists(finalPath) || Directory.Exists(finalPath)))
-        {
-            throw new StorageException(StorageFailureKind.AlreadyExists, "An object already exists under this key.");
-        }
-    }
-
-    private static void ThrowPublishError(int error)
-    {
-        if (error == 17) throw new StorageException(StorageFailureKind.AlreadyExists, "An object already exists under this key.");
-        if (error is 1 or 13) throw new UnauthorizedAccessException("Access to the storage was denied.");
-        throw new IOException("The storage could not publish the object.", error);
-    }
-
-    [DllImport("libc", EntryPoint = "renameat2", SetLastError = true)]
-    private static extern int RenameNoReplace(int oldDirectory, [MarshalAs(UnmanagedType.LPUTF8Str)] string oldPath,
-        int newDirectory, [MarshalAs(UnmanagedType.LPUTF8Str)] string newPath, uint flags);
-
-    [DllImport("libc", EntryPoint = "link", SetLastError = true)]
-    private static extern int Link([MarshalAs(UnmanagedType.LPUTF8Str)] string source, [MarshalAs(UnmanagedType.LPUTF8Str)] string destination);
 }

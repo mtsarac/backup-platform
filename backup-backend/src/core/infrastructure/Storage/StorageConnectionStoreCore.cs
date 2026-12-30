@@ -176,10 +176,6 @@ internal sealed class StorageConnectionStoreCore(Func<TenantId?, PlatformDbConte
         try
         {
             await context.SaveChangesAsync(cancellationToken);
-            if (result.AffectsQuota)
-            {
-                await RecalculateUsageAsync(context, owner, now, cancellationToken);
-            }
             await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
@@ -227,8 +223,7 @@ internal sealed class StorageConnectionStoreCore(Func<TenantId?, PlatformDbConte
         {
             ["name"] = connection.Name,
             ["providerType"] = connection.ProviderType,
-            ["ownership"] = connection.Ownership.ToString(),
-            ["quotaScope"] = connection.QuotaScope
+            ["ownership"] = connection.Ownership.ToString()
         }));
         try
         {
@@ -267,14 +262,6 @@ internal sealed class StorageConnectionStoreCore(Func<TenantId?, PlatformDbConte
                 OR EXISTS (SELECT 1 FROM backup_runs run, jsonb_array_elements(run."Configuration" -> 'Destinations') destination
                            WHERE run."TenantId" = {owner.Value} AND destination ->> 'StorageConnectionId' = {text}) AS "Value"
             """).SingleAsync(cancellationToken);
-    }
-
-    private static async Task RecalculateUsageAsync(PlatformDbContext context, TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var policy = await TenantUsageEngine.ResolvePolicyAsync(context, tenantId, cancellationToken);
-        var used = await TenantUsageEngine.ComputeUsedAsync(context, tenantId, policy, cancellationToken);
-        var reserved = await TenantUsageEngine.ComputeReservedAsync(context, tenantId, cancellationToken);
-        await TenantUsageEngine.WriteAsync(context, tenantId, policy, used, reserved, now, cancellationToken);
     }
 
     private static async Task<TenantId?> OwnerAsync(PlatformDbContext context, Guid id, TenantId? tenantScope, CancellationToken cancellationToken) =>

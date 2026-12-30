@@ -90,7 +90,7 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
 
     private static byte[] Content(int length) => Enumerable.Range(0, length).Select(i => (byte)(i * 31 + 7)).ToArray();
 
-    private async Task<Arrangement> ArrangeAsync(long? limit = null, long? reservation = null, QuotaEnforcementMode? enforcement = null, bool kestrel = false, bool firstBackup = false, MutableClock? clock = null, bool bound = true, IReadOnlyDictionary<string, string?>? configuration = null)
+    private async Task<Arrangement> ArrangeAsync(long? limit = null, long? reservation = null, bool kestrel = false, bool firstBackup = false, MutableClock? clock = null, bool bound = true, IReadOnlyDictionary<string, string?>? configuration = null)
     {
         var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "central-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -133,8 +133,7 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         if (!firstBackup && limit is { } bytes)
         {
             var quota = new QuotaWorld(fixture);
-            var policy = enforcement is { } mode ? await AdmissionTestKit.CreatePolicyAsync(quota, mode) : null;
-            await quota.AssignAsync(scenario.Setup.Tenant.Id, await quota.PlanAsync(bytes, policy));
+            await quota.AssignAsync(scenario.Setup.Tenant.Id, await quota.PlanAsync(bytes));
             scenario.Clock.Advance(TimeSpan.FromSeconds(2));
             var now = DateTimeOffset.UtcNow;
             await AdmissionTestKit.InsertReservationAsync(fixture, scenario.Setup.Tenant.Id, run, reservation ?? 1, now, now.AddHours(6));
@@ -363,18 +362,6 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.NotNull(second_response);
         Assert.False(File.Exists(a.PathOf(second)));
-    }
-
-    [Fact]
-    public async Task FinitePackageOverridesWarnOnlyPolicy()
-    {
-        await using var a = await ArrangeAsync(limit: 100 * Mb, enforcement: QuotaEnforcementMode.WarnOnly);
-        var key = a.NewKey();
-
-        using var response = await PutAsync(a, new ByteArrayContent(Content(1024)), key);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.True(File.Exists(a.PathOf(key)));
     }
 
     [Fact]

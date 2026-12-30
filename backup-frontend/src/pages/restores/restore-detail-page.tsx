@@ -228,7 +228,7 @@ function RestoreDetail({ id }: { id: string }) {
           {...failure}
           {...(partFailure && restore.status === 'Failed' ? { what: partFailure } : {})}
           {...(restore.status === 'Failed' && restore.failureCode ? {} : { what: restore.status === 'AgentLost' ? tx('Yedekleme bilgisayarıyla bağlantı koptu.') : tx('Geri yükleme iptal edildi.') })}
-          dataImpact={fileRestore ? tx('Başarısız veya iptal edilmiş işlemden sonra hedef dosyaları ve varsa korunan geri dönüş verilerini kontrol edin; elle müdahale gerekebilir.') : tx("Bu durum veritabanının sağlıklı olduğunu göstermez. Hedef veritabanının durumunu kontrol edin; elle müdahale gerekebilir.")}
+          dataImpact={fileRestore ? tx('Başarısız veya iptal edilmiş işlemden sonra hedef dosyaları kontrol edin; elle müdahale gerekebilir.') : tx("Bu durum veritabanının sağlıklı olduğunu göstermez. Hedef veritabanının durumunu kontrol edin; elle müdahale gerekebilir.")}
           control={restore.status === 'Failed' ? failureControl(restore.failureCode) : restore.status === 'Cancelled' ? failureControl(null, true) : undefined} /></section>}
         <Tabs label={tx("Geri yükleme bölümleri")} idPrefix="restore" value={tab} onChange={value => update({ tab: value === 'summary' ? undefined : value }, { state: location.state })} items={[
           { value: 'summary', label: tx('Özet') }, { value: 'details', label: tx('Seçenekler') }, { value: 'attempts', label: tx('Denemeler') }, { value: 'parts', label: tx('Parçalar') }, { value: 'checks', label: tx('Doğrulama sonucu') },
@@ -247,7 +247,7 @@ function RestoreDetail({ id }: { id: string }) {
               {chainDescription && <SettingRow name={tx("Zincir")} value={chainDescription} />}
               <SettingRow name={tx("Yedekleme bilgisayarı")} value={<span className="flex flex-wrap gap-x-4">
                 <span>{computer}</span>
-                <span>{tx("Mod")}: {fileRestore ? restore.mode === 'ReplaceExistingDatabase' ? tx('Mevcut dosyaların üzerine yazmaya izin ver') : tx('Mevcut dosyaların üzerine yazılmaz') : restoreModeLabel(restore.mode)}</span>
+                {!fileRestore && <span>{tx("Mod")}: {restoreModeLabel(restore.mode)}</span>}
               </span>} />
               <SettingRow name={tx("Zaman")} value={<span className="flex flex-wrap gap-x-4">
                 <span>{tx("Başlangıç")}: <RelativeTime value={restore.startedAt} /></span>
@@ -268,7 +268,6 @@ function RestoreDetail({ id }: { id: string }) {
             <Fact label={tx("Dosya bütünlüğü kontrolü istendi")}>{yesNo(restore.options.verifyChecksum)}</Fact>
             <Fact label={tx("Yedek doğrulaması istendi")}>{yesNo(restore.options.verifyBackup)}</Fact>
             {fileRestore ? <>
-              <Fact label={tx('Hedef göreli klasör')}>{fileRestore.relativeDirectory || '.'}</Fact>
               <Fact label={tx('Geri yükleme kapsamı')}>{fileRestore.paths?.join(', ') ?? tx('Tüm dosya ve klasörler')}</Fact>
             </> : <Fact label={tx("Aktif bağlantıları sonlandır")}>{yesNo(restore.options.terminateActiveConnections)}</Fact>}
           </Facts></Section>}
@@ -300,7 +299,7 @@ function RestoreDetail({ id }: { id: string }) {
     <ConfirmDialog destructive open={confirmOpen && mayCancel} onClose={() => setConfirmOpen(false)} title={tx("Geri yükleme iptal edilsin mi?")}
       consequence={{
         what: fileRestore
-          ? tx('Başarısız veya iptal edilmiş işlemden sonra hedef dosyaları ve varsa korunan geri dönüş verilerini kontrol etmeniz gerekebilir.')
+          ? tx('Başarısız veya iptal edilmiş işlemden sonra hedef dosyaları kontrol etmeniz gerekebilir.')
           : tx("İptal isteği yedekleme bilgisayarına iletilir; veritabanı motoru işlemi anında durdurmayabilir. Başlamış bir geri yükleme hedef veritabanını kısmen geri yüklenmiş veya bilinmeyen durumda bırakabilir."),
         who: fileRestore
           ? tx("Hedef klasördeki dosyalar etkilenir. İptal, dosyaların tutarlı durumda olduğunu garanti etmez.")

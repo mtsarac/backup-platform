@@ -19,7 +19,7 @@ export function assertUntouched<T>(read: (values: JobValues) => T, current: JobV
 }
 
 const putConfiguration = (tenantId: string, job: BackupJob, name: string, configuration: BackupConfiguration) =>
-  saveBackupJob(tenantId, { name, agentId: job.agentId, configuration, retryPolicy: job.retryPolicy, overlapPolicy: job.overlapPolicy, plan: null }, job.id, undefined, job.version)
+  saveBackupJob(tenantId, { name, agentId: job.agentId, configuration, retryPolicy: job.retryPolicy, overlapPolicy: job.overlapPolicy }, job.id, undefined, job.version)
 
 export async function saveJobSection(tenantId: string, id: string, edit: SectionEdit): Promise<BackupJob> {
   const { section, base, values } = edit

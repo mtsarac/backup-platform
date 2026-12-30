@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Section, SettingRow, SettingRows } from '@/components/ui/section'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { accountingModeLabels, enforcementModeLabels, scopeLabels } from '@/features/storage/labels'
+import { accountingModeLabels } from '@/features/storage/labels'
 import { StandingBadge } from '@/features/storage/quota-summary'
 import { QuotaMeter } from '@/features/storage/quota-meter'
 import { formatBytes, formatDateTime } from '@/lib/format'
@@ -102,8 +102,6 @@ export function TenantStorageSection({ tenantId, tenantName, editable: allowed =
           { label: tx("Politika anahtarı"), value: quota.policy.key },
           { label: tx("Politika sürümü"), value: String(quota.policy.version) },
           { label: tx("Hesaplama modu"), value: accountingModeLabels[quota.accountingMode] },
-          { label: tx("Uygulama modu"), value: enforcementModeLabels[quota.enforcementMode] },
-          { label: tx("Kapsam"), value: scopeLabels(quota.includedStorageScopes).join('; ') },
         ] : []),
       ]} />
 

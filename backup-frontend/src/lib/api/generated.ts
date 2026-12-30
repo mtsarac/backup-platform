@@ -14329,7 +14329,6 @@ export interface components {
         CreateBackupShareRequest: {
             /** Format: int32 */
             durationHours?: null | number;
-            duration?: null | string;
             reason?: null | string;
         };
         CreatedEnrollmentTokenResponse: {
@@ -14357,7 +14356,6 @@ export interface components {
             artifactId: string;
             /** Format: int32 */
             durationHours?: null | number;
-            duration?: null | string;
             reason?: null | string;
         };
         CreateSftpFolderRequest: {
@@ -14368,7 +14366,6 @@ export interface components {
             providerType?: null | string;
             name?: null | string;
             ownership?: null | string;
-            quotaScope?: null | string;
             configuration?: null | {
                 [key: string]: string;
             };
@@ -14792,14 +14789,8 @@ export interface components {
         /** @enum {unknown} */
         EntitlementStatus: "NoSubscription" | "Active" | "Suspended" | "Expired";
         ExtendBackupShareRequest: {
-            /** Format: date-time */
-            expiresAtUtc?: null | string;
-            /** Format: int32 */
-            durationHours?: null | number;
             /** Format: int32 */
             additionalHours?: null | number;
-            duration?: null | string;
-            extension?: null | string;
         };
         FailedDeliveryResponse: {
             /** Format: uuid */
@@ -15388,13 +15379,11 @@ export interface components {
             /** Format: int32 */
             criticalThreshold: number;
             accountingMode: components["schemas"]["QuotaAccountingMode"];
-            enforcementMode: components["schemas"]["QuotaEnforcementMode"];
             subscriptionStatus: components["schemas"]["EntitlementStatus"];
             newBackupsAllowed: boolean;
             denialCode: null | string;
             policy: components["schemas"]["QuotaPolicyReferenceResponse"];
             plan: null | components["schemas"]["QuotaPlanResponse"];
-            includedStorageScopes: components["schemas"]["QuotaScopeSelectorResponse"][];
             /** Format: date-time */
             calculatedAt: string;
         };
@@ -15468,8 +15457,6 @@ export interface components {
         PublicKeyCredentialType: "public-key" | "invalid" | null;
         /** @enum {unknown} */
         QuotaAccountingMode: "LogicalArtifactBytes" | "PhysicalReplicaBytes";
-        /** @enum {unknown} */
-        QuotaEnforcementMode: "BlockNewBackups" | "WarnOnly" | "None";
         QuotaPlanResponse: {
             name: string;
             isSystem: boolean;
@@ -15491,8 +15478,6 @@ export interface components {
             key?: null | string;
             name?: null | string;
             accountingMode?: null | string;
-            includedStorageScopes?: null | components["schemas"]["QuotaScopeSelectorBody"][];
-            enforcementMode?: null | string;
             /** Format: int32 */
             warningThresholdPercent?: null | number;
             /** Format: int32 */
@@ -15507,9 +15492,6 @@ export interface components {
             /** Format: int32 */
             version: number;
             accountingMode: components["schemas"]["QuotaAccountingMode"];
-            includedStorageScopes: components["schemas"]["QuotaScopeSelectorResponse"][];
-            enforcementMode: components["schemas"]["QuotaEnforcementMode"];
-            finitePackageBehavior: string;
             /** Format: int32 */
             warningThresholdPercent: number;
             /** Format: int32 */
@@ -15525,14 +15507,6 @@ export interface components {
             policy: components["schemas"]["QuotaPolicyResponse"];
             /** Format: int32 */
             tenantsRecalculated: number;
-        };
-        QuotaScopeSelectorBody: {
-            kind?: null | string;
-            values?: null | string[];
-        };
-        QuotaScopeSelectorResponse: {
-            kind: string;
-            values?: null | string[];
         };
         /** @enum {unknown} */
         QuotaState: "Unlimited" | "Normal" | "Warning" | "Critical" | "OverQuota";
@@ -15741,8 +15715,6 @@ export interface components {
         };
         RestoreFileSelection: {
             paths?: null | string[];
-            /** @default  */
-            relativeDirectory: string;
         };
         /** @enum {unknown} */
         RestoreMode: "NewDatabase" | "ReplaceExistingDatabase";
@@ -16412,7 +16384,6 @@ export interface components {
         };
         StorageConnectionPermissionsResponse: {
             canEdit: boolean;
-            canSetQuotaScope: boolean;
             canToggle: boolean;
             canDelete: boolean;
             canManageSecret: boolean;
@@ -16429,7 +16400,6 @@ export interface components {
             providerDisplayName: string;
             availability: components["schemas"]["StorageProviderAvailability"];
             ownership: components["schemas"]["StorageOwnership"];
-            quotaScope: string;
             enabled: boolean;
             isDefault: boolean;
             administrativelyDisabled: boolean;
@@ -16563,7 +16533,6 @@ export interface components {
             /** Format: int32 */
             criticalThreshold: number;
             accountingMode: components["schemas"]["QuotaAccountingMode"];
-            enforcementMode: components["schemas"]["QuotaEnforcementMode"];
             newBackupsAllowed: boolean;
             denialCode: null | string;
             policy: components["schemas"]["QuotaPolicyReferenceResponse"];
@@ -16784,9 +16753,7 @@ export interface components {
             subscriptionStatus: components["schemas"]["EntitlementStatus"];
             newBackupsAllowed: boolean;
             denialCode: null | string;
-            enforcementMode: components["schemas"]["QuotaEnforcementMode"];
             plan: null | components["schemas"]["QuotaPlanResponse"];
-            includedStorageScopes: components["schemas"]["QuotaScopeSelectorResponse"][];
             /** Format: date-time */
             calculatedAt: string;
         };
@@ -16862,9 +16829,6 @@ export interface components {
             configuration: components["schemas"]["BackupExecutionConfiguration"];
             retryPolicy?: null | components["schemas"]["BackupRetryPolicyRequest"];
             overlapPolicy?: null | string;
-            plan?: null | components["schemas"]["BackupPlanRequest"];
-            retention?: null | components["schemas"]["BackupRetentionPolicyRequest"];
-            enabled?: null | boolean;
             version?: null | string;
         };
         UpdateNotificationChannelRequest: {
@@ -16879,7 +16843,6 @@ export interface components {
         };
         UpdateStorageConnectionRequest: {
             name?: null | string;
-            quotaScope?: null | string;
             configuration?: null | {
                 [key: string]: string;
             };

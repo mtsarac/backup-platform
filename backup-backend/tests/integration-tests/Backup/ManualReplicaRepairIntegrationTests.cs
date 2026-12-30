@@ -193,7 +193,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     {
         content ??= Content;
         var checksum = Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
-        var policy = await World.CreatePolicyAsync(mode, QuotaScopeRule.All, QuotaEnforcementMode.WarnOnly);
+        var policy = await World.CreatePolicyAsync(mode);
         var agent = await World.AgentAsync(100 * QuotaWorld.Gb, policy.Key);
         var central = await _connections.CentralAsync(agent.TenantId);
         var sftp = await _connections.AddAsync(agent.TenantId, "sftp-1", "sftp");
@@ -487,18 +487,12 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     }
 
     [Theory]
-    [InlineData(QuotaAccountingMode.PhysicalReplicaBytes, null, false)]
-    [InlineData(QuotaAccountingMode.LogicalArtifactBytes, null, true)]
-    [InlineData(QuotaAccountingMode.PhysicalReplicaBytes, "central", false)]
-    [InlineData(QuotaAccountingMode.LogicalArtifactBytes, "sftp", true)]
-    public async Task Repair_quota_admission_counts_only_additional_bytes_in_policy_scope(
-        QuotaAccountingMode mode, string? countedProvider, bool allowed)
+    [InlineData(QuotaAccountingMode.PhysicalReplicaBytes, false)]
+    [InlineData(QuotaAccountingMode.LogicalArtifactBytes, true)]
+    public async Task Repair_quota_admission_counts_only_additional_bytes(QuotaAccountingMode mode, bool allowed)
     {
         var setup = await SetupAsync(mode: mode, verified: new HashSet<string> { "central" });
-        var scopes = countedProvider is null
-            ? QuotaScopeRule.All
-            : QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.ProviderType, [countedProvider])]);
-        var policyKey = await CreatePolicyAsync(World, QuotaEnforcementMode.BlockNewBackups, mode, scopes);
+        var policyKey = await CreatePolicyAsync(World, mode);
         await World.AssignAsync(setup.Agent.TenantId, await World.PlanAsync(Content.Length - 1, policyKey));
         var usageBefore = await World.StoredUsageAsync(setup.Agent.TenantId);
         var reservationsBefore = await ReservationsAsync(fixture, setup.Agent.TenantId);
@@ -521,7 +515,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     private async Task<MultiSetup> SetupHardQuotaForOneRepairAsync()
     {
         var setup = await SetupAsync(mode: QuotaAccountingMode.PhysicalReplicaBytes, verified: new HashSet<string> { "central" });
-        var policyKey = await CreatePolicyAsync(World, QuotaEnforcementMode.BlockNewBackups, QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeRule.All);
+        var policyKey = await CreatePolicyAsync(World, QuotaAccountingMode.PhysicalReplicaBytes);
         await World.AssignAsync(setup.Agent.TenantId, await World.PlanAsync(Content.Length * 2, policyKey));
         return setup;
     }
@@ -1124,8 +1118,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var setup = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, new HashSet<string> { "central", "sftp" });
         var now = BackupStoreHarness.T0;
         await SeedDiscoveryArtifactsAsync(setup, 55, now.AddMinutes(1), ["central", "sftp"]);
-        var scopes = QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.ProviderType, ["google-drive"])]);
-        var policy = await CreatePolicyAsync(World, QuotaEnforcementMode.BlockNewBackups, QuotaAccountingMode.PhysicalReplicaBytes, scopes);
+        var policy = await CreatePolicyAsync(World, QuotaAccountingMode.PhysicalReplicaBytes);
         await World.AssignAsync(setup.Agent.TenantId, await World.PlanAsync(55 * 200 + Content.Length * 3, policy));
 
         Assert.Empty(await new ReplicaRepairStoreFacade(World.Options()).DiscoverEligibleRepairsAsync(now, 10, default, setup.Agent.TenantId));
@@ -1140,8 +1133,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     {
         var setup = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, new HashSet<string> { "central", "sftp" });
         var now = BackupStoreHarness.T0;
-        var scopes = QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.ProviderType, ["google-drive"])]);
-        var policy = await CreatePolicyAsync(World, QuotaEnforcementMode.BlockNewBackups, QuotaAccountingMode.PhysicalReplicaBytes, scopes);
+        var policy = await CreatePolicyAsync(World, QuotaAccountingMode.PhysicalReplicaBytes);
         await World.AssignAsync(setup.Agent.TenantId, await World.PlanAsync(1, policy));
 
         Assert.Empty(await setup.RepairStore.DiscoverEligibleRepairsAsync(now, 10, default, setup.Agent.TenantId));
@@ -1173,8 +1165,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     {
         var setup = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, new HashSet<string> { "central", "sftp" });
         var now = BackupStoreHarness.T0;
-        var scopes = QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.ProviderType, ["google-drive"])]);
-        var policy = await CreatePolicyAsync(World, QuotaEnforcementMode.BlockNewBackups, QuotaAccountingMode.PhysicalReplicaBytes, scopes);
+        var policy = await CreatePolicyAsync(World, QuotaAccountingMode.PhysicalReplicaBytes);
         await World.AssignAsync(setup.Agent.TenantId, await World.PlanAsync(1, policy));
         Assert.Empty(await setup.RepairStore.DiscoverEligibleRepairsAsync(now, 10, default, setup.Agent.TenantId));
         Assert.Equal(1, await RefusalAuditCountAsync(setup.Artifact.Id));
@@ -1317,8 +1308,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var quiet = await suite.SetupAsync(verified: new HashSet<string> { "central", "sftp" });
         var now = BackupStoreHarness.T0;
         await suite.SeedDiscoveryArtifactsAsync(denied, 55, now.AddMinutes(1), ["central", "sftp"]);
-        var scopes = QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.ProviderType, ["google-drive"])]);
-        var policy = await CreatePolicyAsync(suite.World, QuotaEnforcementMode.BlockNewBackups, QuotaAccountingMode.PhysicalReplicaBytes, scopes);
+        var policy = await CreatePolicyAsync(suite.World, QuotaAccountingMode.PhysicalReplicaBytes);
         await suite.World.AssignAsync(denied.Agent.TenantId, await suite.World.PlanAsync(1, policy));
 
         Assert.Empty(await new ReplicaRepairStoreFacade(suite.World.Options()).DiscoverEligibleRepairsAsync(now, 10, default));

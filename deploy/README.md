@@ -11,7 +11,6 @@ This is the single deployment and configuration guide. Run commands from the rep
 * Not measured: load at 100 customers, 1,000 computers and 50 TB; first-backup timing; accessibility measurements on a deployed host; S3 and SMB capacity.
   * SMB was exercised only against an encrypted share on a Windows 11 lab VM with a linux-x64 agent and synthetic files of up to 96 MiB, not against a NAS, a Windows Server share or a Windows agent ([record](../docs/e2e/results/smb-windows-vm-share.md)).
   * SMB fencing covers only the issuance of new credentials; a credential already issued keeps working until the account is changed on the SMB server, and the stated expiry is advice to the agent that the server does not enforce ([access record](../docs/e2e/results/smb-windows-vm-share-access.md)).
-  * ZFS snapshots were exercised only on one Fedora 44 VM with an OpenZFS pool on a disposable disk and central storage ([record](../docs/e2e/results/zfs-snapshot-backup.md)).
   * Linux arm64 agent self-update was exercised on nexus-pi with signed test versions ([record](../docs/e2e/results/linux-arm64-agent-update.md), [scenario](../docs/e2e/PLAN.md#linux-arm64-agent-self-update-on-nexus-pi-d-19)).
 
 ## Prepare the host

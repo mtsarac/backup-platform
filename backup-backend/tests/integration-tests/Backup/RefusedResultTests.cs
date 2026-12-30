@@ -262,7 +262,7 @@ public sealed class RefusedResultTests(PostgreSqlFixture fixture) : IClassFixtur
                 new string('a', 64), new string('b', 64), "sha256", now, "{}", "{}");
             db.BackupArtifacts.Add(artifact);
             db.StorageConnections.Add(new StorageConnection(connectionId, artifact.TenantId, "Repair target", "sftp",
-                StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, now));
+                StorageOwnership.TenantManaged, new Dictionary<string, string>(), false, now));
             var operation = new ReplicaRepairOperation(operationId, artifact.TenantId, artifact.Id, connectionId, "sftp", null, now, totalBytes: 1024);
             operation.Claim(lease, ReplicaRepairOperation.AgentLeaseOwner(scenario.Agent.AgentId), now, TimeSpan.FromMinutes(10));
             db.ReplicaRepairOperations.Add(operation);

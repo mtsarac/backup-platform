@@ -111,7 +111,9 @@ public enum BackupFailureCause
 
     FileBackupFailed,
 
-    StagingDiskFull
+    StagingDiskFull,
+
+    FolderIsLink
 }
 
 public sealed record BackupFailure

@@ -216,7 +216,7 @@ describe('unknown failure code', () => {
 
 describe('backend codes that had no mapping', () => {
   const codes = [
-    'authentication_failed', 'invalid_configuration', 'timeout', 'network_denied', 'network_unavailable', 'secret_unavailable', 'host_key_mismatch', 'insufficient_space',
+    'authentication_failed', 'invalid_configuration', 'folder_is_link', 'timeout', 'network_denied', 'network_unavailable', 'secret_unavailable', 'host_key_mismatch', 'insufficient_space',
     'delivery_not_failed', 'feature_disabled',
     'dns_failed', 'connect_failed', 'no_sender', 'send_failed', 'authentication_none', 'port_not_allowed', 'insecure_authentication', 'incomplete_configuration', 'invalid_recipient', 'public_url_not_configured', 'transport_unavailable', 'insecure_endpoint', 'redirect_not_followed', 'invalid_endpoint', 'secret_missing', 'smtp_auth_failed', 'smtp_rejected', 'smtp_temporary', 'smtp_tls_failed', 'smtp_tls_unavailable', 'smtp_unavailable', 'http_400', 'http_429', 'http_500',
     'credential_unavailable', 'provider_unavailable', 'scan_failed', 'scan_timeout', 'too_many_databases',
@@ -346,6 +346,7 @@ describe('fileBrowse failure scope', () => {
 
 describe('file backup and restore failure messages', () => {
   it.each([
+    ['FolderIsLink', 'Klasör bir bağlantı; gerçek klasörü girin.', 'The folder is a link; enter the real folder.'],
     ['FileAccessDenied', 'Yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı.', 'A file or folder to back up could not be read because of missing permissions.'],
     ['FileLocked', 'Yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı.', 'A file to back up could not be read because another program is using it.'],
     ['FileBackupFailed', 'Dosya yedekleme işlemi tamamlanamadı.', 'The file backup could not be completed.'],
@@ -400,6 +401,7 @@ describe('file backup and restore failure messages', () => {
     ['file-target-exists', 'Hedefte aynı adda dosya zaten var; mevcut dosyaların üzerine yazma kapalı.', 'A file with the same name already exists at the target, and overwriting existing files is turned off.'],
     ['FileRestoreFailed', 'Dosya geri yükleme işlemi tamamlanamadı.', 'The file restore could not be completed.'],
     ['file-restore-failed', 'Dosya geri yükleme işlemi tamamlanamadı.', 'The file restore could not be completed.'],
+    ['permission-denied', 'Yedekleme bilgisayarının veritabanı girişinin bu işlem için izni yok.', "The agent's database login is not allowed to perform this operation."],
   ])('maps restore code %s in Turkish and English', (code, expectedTr, expectedEn) => {
     expect(failureMessage(code, 'restore')).toBe(expectedTr)
     changeLanguage('en')

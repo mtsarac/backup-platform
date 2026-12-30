@@ -126,11 +126,11 @@ internal static class AdmissionTestKit
     }
 
     public static async Task<string> CreatePolicyAsync(
-        QuotaWorld world, QuotaEnforcementMode enforcement, QuotaAccountingMode accounting = QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule? scopes = null)
+        QuotaWorld world, QuotaAccountingMode accounting = QuotaAccountingMode.LogicalArtifactBytes, int warning = 80, int critical = 90)
     {
         var key = $"it-{Guid.NewGuid():N}";
         var now = DateTimeOffset.UtcNow;
-        var policy = new QuotaPolicy(QuotaPolicyId.New(), key, $"Policy {Guid.NewGuid():N}", accounting, scopes ?? QuotaScopeRule.All, enforcement, 80, 90, true, now);
+        var policy = new QuotaPolicy(QuotaPolicyId.New(), key, $"Policy {Guid.NewGuid():N}", accounting, warning, critical, true, now);
         var change = await world.PolicyStore().CreateAsync(policy, await world.ActorAsync(), now, default);
         Assert.Equal(ManagedServiceOutcome.Changed, change.Outcome);
         return key;

@@ -98,7 +98,7 @@ public sealed class StorageConnectionTestWorker(
         try
         {
             await service.RecordFailedTestAsync(StorageScope.Automated, connectionId,
-                new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.Timeout, StorageTestMessages.For(StorageTestCodes.Timeout)),
+                new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.Timeout),
                 UserId.System, cancellationToken);
         }
         catch (Exception exception)

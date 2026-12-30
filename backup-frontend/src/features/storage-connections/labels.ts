@@ -30,6 +30,7 @@ const testMessages: Record<string, string> = {
   get secret_unavailable() { return tx("Kimlik bilgisi kullanılamıyor; kimlik bilgisini yeniden ayarlayın.") },
   get secret_undecryptable() { return tx("Kayıtlı kimlik bilgileri okunamıyor (şifreleme anahtar halkası kaybolmuş veya değiştirilmiş olabilir); kimlik bilgisini yeniden ayarlayın.") },
   get access_denied() { return tx("Depolama erişim izni reddedildi.") },
+  get folder_is_link() { return tx("Klasör bir bağlantı; gerçek klasörü girin.") },
   get invalid_configuration() { return tx("Depolama yapılandırması geçersiz.") },
   get insufficient_space() { return tx("Depolamada yeterli boş alan yok.") },
   get integrity_mismatch() { return tx("Yazılan veri doğrulanamadı (checksum uyuşmuyor).") },

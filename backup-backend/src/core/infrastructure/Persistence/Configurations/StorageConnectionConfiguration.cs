@@ -25,7 +25,7 @@ internal sealed class StorageConnectionConfiguration : IEntityTypeConfiguration<
         builder.Property(connection => connection.NormalizedName).HasMaxLength(StorageConnection.MaximumNameLength).IsRequired();
         builder.Property(connection => connection.ProviderType).HasMaxLength(128).IsRequired();
         builder.Property(connection => connection.Ownership).HasConversion<string>().HasMaxLength(16).IsRequired();
-        builder.Property(connection => connection.QuotaScope).HasMaxLength(StorageQuotaScopes.MaximumLength).IsRequired();
+        builder.Property<string>("QuotaScope").HasMaxLength(64).IsRequired();
         builder.Property(connection => connection.Enabled).IsRequired();
         builder.Property(connection => connection.AdministrativelyDisabled).HasDefaultValue(false).IsRequired();
         builder.Ignore(connection => connection.EffectiveEnabled);

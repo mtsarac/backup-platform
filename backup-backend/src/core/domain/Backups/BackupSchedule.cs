@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text;
 using System.Text.RegularExpressions;
 
 namespace BackupPlatform.Domain.Backups;
@@ -34,19 +33,6 @@ public sealed class BackupSchedule
     public string TimeZoneId { get; private set; }
     public TimeSpan MissedRunGracePeriod { get; private set; }
     public DateTimeOffset EffectiveFrom { get; private set; }
-
-    public string Fingerprint
-    {
-        get
-        {
-            var hash = 14695981039346656037UL;
-            foreach (var value in Encoding.UTF8.GetBytes($"{CronExpression}|{TimeZoneId}"))
-            {
-                hash = (hash ^ value) * 1099511628211UL;
-            }
-            return hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
-        }
-    }
 
     public static BackupSchedule Create(bool enabled, string? cronExpression, string? timeZoneId, TimeSpan? gracePeriod, DateTimeOffset now, bool allowSeconds = false)
     {

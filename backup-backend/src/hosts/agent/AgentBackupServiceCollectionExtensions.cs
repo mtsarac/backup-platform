@@ -142,7 +142,7 @@ public static class AgentBackupServiceCollectionExtensions
             {
                 var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
                 return BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser.ResolveAllowedDiskPath(fileSources, full, ready?.Storage, ready?.DiskFolder) is { } resolved
-                    ? pathStores.GetOrAdd(resolved, key => new LocalStorageProvider(new LocalStorageOptions(key), confineWrites: true))
+                    ? pathStores.GetOrAdd(resolved, key => new LocalStorageProvider(new LocalStorageOptions(key)))
                     : null;
             });
         });

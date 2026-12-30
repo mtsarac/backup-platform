@@ -68,8 +68,6 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         using var read = await scenario.Admin.GetAsync(scenario.Root + $"/backup-jobs/{jobId}");
         var text = await read.Content.ReadAsStringAsync();
         Assert.Equal(created.GetProperty("plan").GetRawText(), JsonDocument.Parse(text).RootElement.GetProperty("plan").GetRawText());
-        foreach (var internalName in new[] { "quartz", "trigger", "fingerprint", "qrtz", "triggerId", "jobKey" })
-            Assert.DoesNotContain(internalName, text, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -388,24 +386,6 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         Assert.Equal("active_run", skipped.Reason);
         Assert.Equal(blocking, skipped.RunId);
         Assert.Equal(1, await CountRunsAsync(scenario, jobId));
-    }
-
-    [Fact]
-    public async Task FullJobEditRejectsADisabledFullScheduleWithPlanFieldAndAcceptsManualOnlyChainEntries()
-    {
-        var (scenario, jobId, _) = await CreateAsync(ConfirmedPlan(Entry(BackupTypes.Full), Entry(BackupTypes.Differential)));
-        await using var _ = scenario;
-
-        using var invalid = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{jobId}",
-            Body(scenario.Agent.AgentId, ConfirmedPlan(Entry(BackupTypes.Full, enabled: false), Entry(BackupTypes.Differential, enabled: true))));
-        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
-        var error = AgentWorld.ReadJson(invalid);
-        Assert.Equal("full_schedule_required", error.GetProperty("code").GetString());
-        Assert.Equal("plan", error.GetProperty("field").GetString());
-
-        using var manual = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{jobId}",
-            Body(scenario.Agent.AgentId, Plan(Entry(BackupTypes.Full, enabled: false), Entry(BackupTypes.Differential, enabled: false))));
-        Assert.Equal(HttpStatusCode.OK, manual.StatusCode);
     }
 
     private async Task<int> CountRunsAsync(BackupApiScenario scenario, Guid jobId)

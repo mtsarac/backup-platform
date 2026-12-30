@@ -32,7 +32,7 @@ public sealed class ScheduledAdmissionIntegrationTests(PostgreSqlFixture fixture
     [Fact]
     public async Task ACountedFirstScheduledRunWaitsForItsMeasuredSize()
     {
-        var policy = await _world.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
+        var policy = await _world.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes);
         var agent = await _world.AgentAsync(5 * QuotaWorld.Gb, policy.Key);
         var job = await _kit.AddJobAsync(agent);
         await _kit.SeenAsync(agent, H(1, 19));

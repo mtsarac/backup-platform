@@ -96,7 +96,7 @@ public sealed record RestoreTaskOptions
     public IReadOnlyList<string>? SourcePaths { get; init; }
 }
 
-public sealed record RestoreFileSelection(IReadOnlyList<string>? Paths = null, string RelativeDirectory = "");
+public sealed record RestoreFileSelection(IReadOnlyList<string>? Paths = null);
 
 public sealed record RestoreTaskCompletionRequest
 {

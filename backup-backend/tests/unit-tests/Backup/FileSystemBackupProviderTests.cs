@@ -28,7 +28,7 @@ public sealed class FileSystemBackupProviderTests
             await File.WriteAllBytesAsync(Path.Combine(source, "other.txt"), new byte[300]);
             var selection = new FileBackupSelection(["selected"], ["**"], ["**/*.log"], "Skip");
             var archives = new FileSystemBackupProvider([], OperatingSystem.IsWindows() ? new RecordingWindowsPermissions() : null);
-            Assert.Equal(100, archives.EstimateSize(source, selection, default));
+            Assert.Equal(100, archives.EstimateStaging(source, selection, default).TotalBytes);
             var free = new AgentStagingDirectory(harness.Staging.AgentDirectory).Inspect().FreeBytes!.Value;
             var multiplier = (double)free + 1;
             var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(source) }, archives, TimeProvider.System, multiplier);
@@ -59,7 +59,7 @@ public sealed class FileSystemBackupProviderTests
             await File.WriteAllBytesAsync(Path.Combine(source, "file"), new byte[10]);
             Directory.CreateSymbolicLink(Path.Combine(source, "link"), Path.GetTempPath());
             var archives = new FileSystemBackupProvider([], null);
-            Assert.Equal(10, archives.EstimateSize(source, new FileBackupSelection([], [], [], "Preserve"), default));
+            Assert.Equal(10, archives.EstimateStaging(source, new FileBackupSelection([], [], [], "Preserve"), default).TotalBytes);
         }
         finally { Directory.Delete(source, recursive: true); }
     }
@@ -196,7 +196,7 @@ public sealed class FileSystemBackupProviderTests
             Assert.Contains(manifest.Files, f => f.RelativePath == "sub/data.bin");
             Assert.DoesNotContain(manifest.Files, f => f.RelativePath == "ignored.log");
 
-            await sut.RestoreAsync(archivePath, restoreDir, overwrite: true, selectedFiles: null, null, CancellationToken.None);
+            await sut.RestoreAsync(archivePath, restoreDir, selectedFiles: null, null, CancellationToken.None);
 
             Assert.True(File.Exists(Path.Combine(restoreDir, "keep.txt")));
             Assert.True(File.Exists(Path.Combine(restoreDir, "sub", "data.bin")));
@@ -234,7 +234,7 @@ public sealed class FileSystemBackupProviderTests
             Assert.Contains(manifest.Files, f => f.RelativePath == "Fotoğraflar 📷/a.jpg");
             Assert.Contains(manifest.Files, f => f.RelativePath == "bidi \u202Eexe.txt");
             await sut.InspectAsync(archivePath, default, true);
-            await sut.RestoreAsync(archivePath, restoreDir, overwrite: true, selectedFiles: null, null, CancellationToken.None);
+            await sut.RestoreAsync(archivePath, restoreDir, selectedFiles: null, null, CancellationToken.None);
             Assert.Equal("report", await File.ReadAllTextAsync(Path.Combine(restoreDir, "rapor 📷.txt")));
             Assert.Equal("photo", await File.ReadAllTextAsync(Path.Combine(restoreDir, "Fotoğraflar 📷", "a.jpg")));
             Assert.Equal("colon", await File.ReadAllTextAsync(Path.Combine(restoreDir, "12:30.log")));
@@ -268,9 +268,9 @@ public sealed class FileSystemBackupProviderTests
             try
             {
                 await sut.InspectAsync(archivePath, CancellationToken.None);
-                await Assert.ThrowsAsync<InvalidDataException>(() => sut.RestoreAsync(archivePath, restoreDir, overwrite: true, selectedFiles: ["12:30.log"], null, CancellationToken.None));
+                await Assert.ThrowsAsync<InvalidDataException>(() => sut.RestoreAsync(archivePath, restoreDir, selectedFiles: ["12:30.log"], null, CancellationToken.None));
                 Assert.Empty(Directory.EnumerateFileSystemEntries(restoreDir));
-                await sut.RestoreAsync(archivePath, restoreDir, overwrite: true, selectedFiles: ["normal.txt"], null, CancellationToken.None);
+                await sut.RestoreAsync(archivePath, restoreDir, selectedFiles: ["normal.txt"], null, CancellationToken.None);
             }
             finally
             {
@@ -285,7 +285,7 @@ public sealed class FileSystemBackupProviderTests
     }
 
     [Fact]
-    public async Task A_corrupt_selected_file_is_rejected_before_existing_targets_are_changed()
+    public async Task An_archive_with_corrupt_content_is_rejected()
     {
         var root = Path.Combine(Path.GetTempPath(), "bp-corrupt-" + Guid.NewGuid().ToString("N"));
         var source = Path.Combine(root, "source");
@@ -297,7 +297,6 @@ public sealed class FileSystemBackupProviderTests
         try
         {
             await File.WriteAllTextAsync(Path.Combine(source, "data.txt"), "trusted data");
-            await File.WriteAllTextAsync(Path.Combine(target, "data.txt"), "existing original");
             var provider = new FileSystemBackupProvider([], OperatingSystem.IsWindows() ? new RecordingWindowsPermissions() : null);
             var (_, archivePath) = await provider.CreateBackupAsync(new(source, ["**"], []), staging, null, default);
             using (var archive = ZipFile.Open(archivePath, ZipArchiveMode.Update))
@@ -306,8 +305,7 @@ public sealed class FileSystemBackupProviderTests
                 using var writer = new StreamWriter(archive.CreateEntry("content/data.txt").Open());
                 writer.Write("corrupt data");
             }
-            await Assert.ThrowsAsync<InvalidDataException>(() => provider.RestoreAsync(archivePath, target, true, null, null, default));
-            Assert.Equal("existing original", await File.ReadAllTextAsync(Path.Combine(target, "data.txt")));
+            await Assert.ThrowsAsync<InvalidDataException>(() => provider.RestoreAsync(archivePath, target, null, null, default));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -328,7 +326,7 @@ public sealed class FileSystemBackupProviderTests
             await File.WriteAllTextAsync(Path.Combine(source, "other.txt"), "not selected");
             var provider = new FileSystemBackupProvider([], OperatingSystem.IsWindows() ? new RecordingWindowsPermissions() : null);
             var (_, archivePath) = await provider.CreateBackupAsync(new(source, ["**/*.txt"], []), staging, null, default);
-            await provider.RestoreAsync(archivePath, target, false, ["selected"], null, default);
+            await provider.RestoreAsync(archivePath, target, ["selected"], null, default);
             Assert.Equal("selected content", await File.ReadAllTextAsync(Path.Combine(target, "selected", "data.txt")));
             Assert.False(File.Exists(Path.Combine(target, "other.txt")));
         }
@@ -359,12 +357,10 @@ public sealed class FileSystemBackupProviderTests
             var inspected = await provider.InspectAsync(archivePath, default);
             Assert.Equal(manifest.Files.ToArray(), inspected.Files.ToArray());
 
-            await provider.RestoreAsync(archivePath, target, false, null, null, default);
+            await provider.RestoreAsync(archivePath, target, null, null, default);
 
             Assert.Equal(2, permissions.Applied.Count);
-            var file = Assert.Single(permissions.Applied, entry => !entry.Directory);
-            Assert.Equal("file-0", Path.GetFileName(file.Path));
-            Assert.StartsWith(target + Path.DirectorySeparatorChar + ".bp-restore-", file.Path);
+            Assert.Equal(Path.Combine(target, "private", "data.txt"), Assert.Single(permissions.Applied, entry => !entry.Directory).Path);
             Assert.Equal(Path.Combine(target, "private"), Assert.Single(permissions.Applied, entry => entry.Directory).Path);
             Assert.Equal("restricted data", await File.ReadAllTextAsync(Path.Combine(target, "private", "data.txt")));
         }
@@ -372,7 +368,7 @@ public sealed class FileSystemBackupProviderTests
     }
 
     [Fact]
-    public async Task Invalid_windows_access_metadata_is_rejected_before_overwriting_existing_files()
+    public async Task Invalid_windows_access_metadata_is_rejected_before_anything_is_written()
     {
         var root = Path.Combine(Path.GetTempPath(), "bp-acl-invalid-" + Guid.NewGuid().ToString("N"));
         var source = Path.Combine(root, "source");
@@ -384,17 +380,15 @@ public sealed class FileSystemBackupProviderTests
         try
         {
             await File.WriteAllTextAsync(Path.Combine(source, "data.txt"), "replacement");
-            await File.WriteAllTextAsync(Path.Combine(target, "data.txt"), "original");
             var permissions = new RecordingWindowsPermissions();
             var provider = new FileSystemBackupProvider([], permissions);
             var (_, archivePath) = await provider.CreateBackupAsync(new(source, ["**"], []), staging, null, default);
             permissions.RejectDescriptor = true;
 
-            await Assert.ThrowsAsync<InvalidDataException>(() => provider.RestoreAsync(archivePath, target, true, null, null, default));
+            await Assert.ThrowsAsync<InvalidDataException>(() => provider.RestoreAsync(archivePath, target, null, null, default));
 
-            Assert.Equal("original", await File.ReadAllTextAsync(Path.Combine(target, "data.txt")));
             Assert.Empty(permissions.Applied);
-            Assert.Empty(Directory.EnumerateDirectories(target));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(target));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -407,7 +401,7 @@ public sealed class FileSystemBackupProviderTests
     [InlineData("a", false)]
     [InlineData("x", false)]
     [InlineData("x/..", false)]
-    public async Task Planned_link_chains_are_rejected_before_any_destination_replacement(string linkTarget, bool reverseLinks)
+    public async Task Planned_link_chains_are_rejected_before_any_file_is_written(string linkTarget, bool reverseLinks)
     {
         var root = Path.Combine(Path.GetTempPath(), "bp-planned-links-" + Guid.NewGuid().ToString("N"));
         var source = Path.Combine(root, "source");
@@ -415,11 +409,10 @@ public sealed class FileSystemBackupProviderTests
         var target = Path.Combine(root, "target");
         Directory.CreateDirectory(source);
         Directory.CreateDirectory(staging);
-        Directory.CreateDirectory(Path.Combine(target, "dir"));
+        Directory.CreateDirectory(target);
         try
         {
             await File.WriteAllTextAsync(Path.Combine(source, "data.txt"), "replacement");
-            await File.WriteAllTextAsync(Path.Combine(target, "data.txt"), "original");
             var permissions = new RecordingWindowsPermissions();
             var provider = new FileSystemBackupProvider([], permissions);
             var (_, archivePath) = await provider.CreateBackupAsync(new(source, ["**"], []), staging, null, default);
@@ -430,15 +423,14 @@ public sealed class FileSystemBackupProviderTests
             ];
             AddManifestLinks(archivePath, reverseLinks ? links.Reverse().ToArray() : links);
 
-            var error = await Assert.ThrowsAsync<InvalidDataException>(() => provider.RestoreAsync(archivePath, target, true, null, null, default));
+            var error = await Assert.ThrowsAsync<InvalidDataException>(() => provider.RestoreAsync(archivePath, target, null, null, default));
             Assert.Equal("A symbolic link target traverses another symbolic link or reparse point.", error.Message);
 
-            Assert.Equal("original", await File.ReadAllTextAsync(Path.Combine(target, "data.txt")));
             Assert.Empty(permissions.Applied);
-            Assert.Equal(["data.txt", "dir"], Directory.EnumerateFileSystemEntries(target).Select(path => Path.GetFileName(path)!).Order().ToArray());
-            await provider.RestoreAsync(archivePath, target, true, ["data.txt"], null, default);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(target));
+            await provider.RestoreAsync(archivePath, target, ["data.txt"], null, default);
             Assert.Equal("replacement", await File.ReadAllTextAsync(Path.Combine(target, "data.txt")));
-            await Assert.ThrowsAsync<InvalidDataException>(() => provider.RestoreAsync(archivePath, target, true, ["a", "x"], null, default));
+            await Assert.ThrowsAsync<InvalidDataException>(() => provider.RestoreAsync(archivePath, target, ["a", "x"], null, default));
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -460,16 +452,14 @@ public sealed class FileSystemBackupProviderTests
             try
             {
                 await File.WriteAllTextAsync(Path.Combine(source, "data.txt"), "replacement");
-                await File.WriteAllTextAsync(Path.Combine(target, "data.txt"), "original");
                 Directory.CreateSymbolicLink(Path.Combine(target, "a"), existingTarget);
                 var permissions = new RecordingWindowsPermissions();
                 var provider = new FileSystemBackupProvider([], permissions);
                 var (_, archivePath) = await provider.CreateBackupAsync(new(source, ["**"], []), staging, null, default);
                 AddManifestLinks(archivePath, new FileManifestEntry("x", 0, "", DateTimeOffset.UtcNow, IsSymlink: true, SymlinkTarget: linkTarget, IsDirectory: true));
 
-                await Assert.ThrowsAnyAsync<IOException>(() => provider.RestoreAsync(archivePath, target, true, null, null, default));
+                await Assert.ThrowsAnyAsync<IOException>(() => provider.RestoreAsync(archivePath, target, null, null, default));
 
-                Assert.Equal("original", await File.ReadAllTextAsync(Path.Combine(target, "data.txt")));
                 Assert.Equal(existingTarget, new DirectoryInfo(Path.Combine(target, "a")).LinkTarget);
                 Assert.Empty(permissions.Applied);
                 Assert.False(Directory.Exists(Path.Combine(target, "x")));
@@ -503,14 +493,14 @@ public sealed class FileSystemBackupProviderTests
                 new(source, ["**"], ["*.log"], FileSymlinkPolicy.Preserve), staging, null, default);
 
             Assert.Equal(4, manifest.Files.Count(entry => entry.IsSymlink));
-            await provider.RestoreAsync(archivePath, target, false, null, null, default);
+            await provider.RestoreAsync(archivePath, target, null, null, default);
 
             Assert.Equal("confined content", await File.ReadAllTextAsync(Path.Combine(target, "sub", "file-link")));
             Assert.Equal("..", new DirectoryInfo(Path.Combine(target, "sub", "root-link")).LinkTarget);
             Assert.Equal(".", new DirectoryInfo(Path.Combine(target, "root-link")).LinkTarget);
             Assert.Equal("not-created", new FileInfo(Path.Combine(target, "dangling-link")).LinkTarget);
             Assert.False(File.Exists(Path.Combine(target, "ignored.log")));
-            await provider.RestoreAsync(archivePath, selectedTarget, false, ["sub/file-link"], null, default);
+            await provider.RestoreAsync(archivePath, selectedTarget, ["sub/file-link"], null, default);
             Assert.Equal("../data.txt", new FileInfo(Path.Combine(selectedTarget, "sub", "file-link")).LinkTarget);
             Assert.False(File.Exists(Path.Combine(selectedTarget, "data.txt")));
         }
@@ -518,7 +508,7 @@ public sealed class FileSystemBackupProviderTests
     }
 
     [Fact]
-    public async Task Backup_and_estimate_exclude_internal_temp_files_and_directories()
+    public async Task Backup_and_estimate_exclude_internal_write_check_entries()
     {
         var root = Path.Combine(Path.GetTempPath(), "bp-internal-temp-" + Guid.NewGuid().ToString("N"));
         var source = Path.Combine(root, "source");
@@ -529,14 +519,11 @@ public sealed class FileSystemBackupProviderTests
         {
             await File.WriteAllTextAsync(Path.Combine(source, "keep.txt"), "12345");
             await File.WriteAllTextAsync(Path.Combine(source, ".bp-write-check-abc"), "probe");
-            var restoreTemp = Path.Combine(source, ".bp-restore-xyz");
-            Directory.CreateDirectory(restoreTemp);
-            await File.WriteAllTextAsync(Path.Combine(restoreTemp, "staged.bin"), "ignored");
             var probeDir = Path.Combine(source, ".bp-write-check-dir-123");
             Directory.CreateDirectory(probeDir);
 
             var provider = new FileSystemBackupProvider([], OperatingSystem.IsWindows() ? new RecordingWindowsPermissions() : null);
-            var estimated = provider.EstimateSize(source, new FileBackupSelection([], ["**"], [], "Skip"), default);
+            var estimated = provider.EstimateStaging(source, new FileBackupSelection([], ["**"], [], "Skip"), default).TotalBytes;
             Assert.Equal(5, estimated);
 
             var (manifest, archivePath) = await provider.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default);
@@ -588,7 +575,7 @@ public sealed class FileSystemBackupProviderTests
             Assert.Equal(2, manifest.Files.Count);
             Assert.Contains(manifest.Files, file => file.RelativePath == "keep.txt");
             Assert.Contains(manifest.Files, file => file.RelativePath == "file[1].keep");
-            Assert.Equal(29, sut.EstimateSize(source, new FileBackupSelection(["."], ["**"], excludes, "Skip"), default));
+            Assert.Equal(29, sut.EstimateStaging(source, new FileBackupSelection(["."], ["**"], excludes, "Skip"), default).TotalBytes);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
@@ -597,7 +584,7 @@ public sealed class FileSystemBackupProviderTests
     public void Filter_escape_of_an_ordinary_character_is_refused_with_the_escape_list()
     {
         var sut = new FileSystemBackupProvider([], null);
-        var error = Assert.Throws<ArgumentException>(() => sut.EstimateSize(Path.GetTempPath(), new FileBackupSelection(["."], ["**"], [@"a\b"], "Skip"), default));
+        var error = Assert.Throws<ArgumentException>(() => sut.EstimateStaging(Path.GetTempPath(), new FileBackupSelection(["."], ["**"], [@"a\b"], "Skip"), default));
         Assert.Contains("Filters may only escape *, ?, [, ] and \\.", error.Message, StringComparison.Ordinal);
     }
 

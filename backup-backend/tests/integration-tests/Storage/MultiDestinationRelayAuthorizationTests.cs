@@ -18,7 +18,7 @@ public sealed class MultiDestinationRelayAuthorizationTests(PostgreSqlFixture fi
     {
         var id = Guid.NewGuid();
         await using var db = fixture.CreatePlatformContext();
-        var connection = new StorageConnection(id, tenant, name, provider, StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string>(), false, DateTimeOffset.UtcNow);
+        var connection = new StorageConnection(id, tenant, name, provider, StorageOwnership.TenantManaged, new Dictionary<string, string>(), false, DateTimeOffset.UtcNow);
         connection.AttachSecret($"sc-{id:N}-{provider}", [provider == "sftp" ? "password" : "refreshToken"], DateTimeOffset.UtcNow);
         db.StorageConnections.Add(connection);
         await db.SaveChangesAsync();

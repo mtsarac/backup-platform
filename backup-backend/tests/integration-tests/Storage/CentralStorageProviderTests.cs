@@ -98,7 +98,7 @@ public sealed class CentralStorageProviderTests : FileSystemProviderContractTest
         Directory.CreateSymbolicLink(ObjectsDirectory, outside);
         var provider = CreateProvider(Root);
 
-        await ExpectFailure(StorageFailureKind.AccessDenied, () => provider.PutAsync(new StorageObjectKey("x.bak"), new PatternStream(10), FailIfExists, null, CancellationToken.None), outside);
+        await ExpectFailure(StorageFailureKind.FolderIsLink, () => provider.PutAsync(new StorageObjectKey("x.bak"), new PatternStream(10), FailIfExists, null, CancellationToken.None), outside);
 
         Assert.Empty(Directory.GetFileSystemEntries(outside));
     }
@@ -110,7 +110,7 @@ public sealed class CentralStorageProviderTests : FileSystemProviderContractTest
         Directory.CreateSymbolicLink(Path.Combine(Root, "tenants"), outside);
         var provider = CreateProvider(Root);
 
-        await ExpectFailure(StorageFailureKind.AccessDenied, () => provider.ExistsAsync(new StorageObjectKey("x.bak"), CancellationToken.None), outside);
+        await ExpectFailure(StorageFailureKind.FolderIsLink, () => provider.ExistsAsync(new StorageObjectKey("x.bak"), CancellationToken.None), outside);
 
         Assert.Empty(Directory.GetFileSystemEntries(outside));
     }

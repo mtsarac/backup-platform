@@ -44,7 +44,7 @@ export function ConnectionActions({ connection, descriptor, ops, show = ['edit',
   const disconnectGoogle = useGoogleDriveDisconnect()
 
   const items: ActionItem[] = []
-  if (show.includes('edit') && (permissions.canEdit || permissions.canSetQuotaScope)) items.push({ key: 'edit', text: tx('Düzenle'), aria: tx('düzenle'), run: () => open('edit', ops.update.reset) })
+  if (show.includes('edit') && permissions.canEdit) items.push({ key: 'edit', text: tx('Düzenle'), aria: tx('düzenle'), run: () => open('edit', ops.update.reset) })
   if (show.includes('toggle') && permissions.canToggle) items.push({ key: 'toggle', text: toggleLabel, aria: toggleLabel.toLocaleLowerCase(currentLocale()), disabled: cannotEnable, title: cannotEnable ? tx('Platform kilidi kaldırılmadan etkinleştirilemez') : undefined, run: () => open('toggle', ops.setEnabled.reset) })
   if (show.includes('test') && permissions.canTest) items.push({ key: 'test', text: testing ? tx('Test ediliyor…') : tx('Test et'), aria: tx('test et'), disabled: testing, run: () => ops.test.mutate(connection) })
   if (show.includes('credentials') && permissions.canManageSecret) {

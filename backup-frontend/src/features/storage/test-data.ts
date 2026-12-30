@@ -6,8 +6,8 @@ export function makeTenantQuota(patch: Partial<TenantQuota> = {}): TenantQuota {
   return {
     limitBytes: 10_000_000_000, unlimited: false, usedBytes: 1_000_000_000, reservedBytes: 0, remainingBytes: 9_000_000_000,
     state: 'Normal', warningThreshold: 80, criticalThreshold: 90, accountingMode: 'LogicalArtifactBytes',
-    subscriptionStatus: 'Active', newBackupsAllowed: true, denialCode: null, enforcementMode: 'BlockNewBackups',
-    plan: assignedPlan, includedStorageScopes: [], calculatedAt: '2026-12-18T00:00:00Z', ...patch,
+    subscriptionStatus: 'Active', newBackupsAllowed: true, denialCode: null,
+    plan: assignedPlan, calculatedAt: '2026-12-18T00:00:00Z', ...patch,
   } as TenantQuota
 }
 

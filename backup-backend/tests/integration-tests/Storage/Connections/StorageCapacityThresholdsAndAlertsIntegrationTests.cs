@@ -80,7 +80,6 @@ public sealed class StorageCapacityThresholdsAndAlertsIntegrationTests(PostgreSq
                 "Backup Drive",
                 StorageProviderTypes.GoogleDrive,
                 StorageOwnership.TenantManaged,
-                StorageQuotaScopes.Tenant,
                 new Dictionary<string, string> { ["folderId"] = "f-1" },
                 false,
                 DateTimeOffset.UtcNow);
@@ -235,14 +234,12 @@ public sealed class StorageCapacityThresholdsAndAlertsIntegrationTests(PostgreSq
         {
             var staleConn = new StorageConnection(
                 staleConnectionId, tenantId, "Stale Drive", StorageProviderTypes.GoogleDrive,
-                StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant,
-                new Dictionary<string, string> { ["folderId"] = "f-1" }, false, now.AddDays(-5));
+                StorageOwnership.TenantManaged, new Dictionary<string, string> { ["folderId"] = "f-1" }, false, now.AddDays(-5));
             staleConn.AttachSecret("ref-stale", ["refreshToken"], now.AddDays(-5));
 
             var recentConn = new StorageConnection(
                 recentConnectionId, tenantId, "Recent Drive", StorageProviderTypes.GoogleDrive,
-                StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant,
-                new Dictionary<string, string> { ["folderId"] = "f-2" }, false, now);
+                StorageOwnership.TenantManaged, new Dictionary<string, string> { ["folderId"] = "f-2" }, false, now);
             recentConn.AttachSecret("ref-recent", ["refreshToken"], now);
 
             context.StorageConnections.AddRange(staleConn, recentConn);
@@ -297,8 +294,7 @@ public sealed class StorageCapacityThresholdsAndAlertsIntegrationTests(PostgreSq
         {
             var connection = new StorageConnection(
                 connectionId, tenantId, "Target Drive", StorageProviderTypes.GoogleDrive,
-                StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant,
-                new Dictionary<string, string> { ["folderId"] = "f-1" }, false, DateTimeOffset.UtcNow);
+                StorageOwnership.TenantManaged, new Dictionary<string, string> { ["folderId"] = "f-1" }, false, DateTimeOffset.UtcNow);
             connection.AttachSecret("ref-1", ["refreshToken"], DateTimeOffset.UtcNow);
             context.StorageConnections.Add(connection);
             await context.SaveChangesAsync();
