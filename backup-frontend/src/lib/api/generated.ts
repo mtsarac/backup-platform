@@ -14355,7 +14355,6 @@ export interface components {
         CreateBackupShareRequest: {
             /** Format: int32 */
             durationHours?: null | number;
-            duration?: null | string;
             reason?: null | string;
         };
         CreatedEnrollmentTokenResponse: {
@@ -14383,7 +14382,6 @@ export interface components {
             artifactId: string;
             /** Format: int32 */
             durationHours?: null | number;
-            duration?: null | string;
             reason?: null | string;
         };
         CreateSftpFolderRequest: {
@@ -14817,14 +14815,8 @@ export interface components {
         /** @enum {unknown} */
         EntitlementStatus: "NoSubscription" | "Active" | "Suspended" | "Expired";
         ExtendBackupShareRequest: {
-            /** Format: date-time */
-            expiresAtUtc?: null | string;
-            /** Format: int32 */
-            durationHours?: null | number;
             /** Format: int32 */
             additionalHours?: null | number;
-            duration?: null | string;
-            extension?: null | string;
         };
         FailedDeliveryResponse: {
             /** Format: uuid */
@@ -16863,9 +16855,6 @@ export interface components {
             configuration: components["schemas"]["BackupExecutionConfiguration"];
             retryPolicy?: null | components["schemas"]["BackupRetryPolicyRequest"];
             overlapPolicy?: null | string;
-            plan?: null | components["schemas"]["BackupPlanRequest"];
-            retention?: null | components["schemas"]["BackupRetentionPolicyRequest"];
-            enabled?: null | boolean;
             version?: null | string;
         };
         UpdateNotificationChannelRequest: {
