@@ -84,7 +84,15 @@ public sealed class PlatformMasterKeyService(ISecretStore secrets, IDataProtecti
     private static RSA ReadKey(string privateKeyPem)
     {
         var rsa = RSA.Create();
-        rsa.ImportFromPem(privateKeyPem);
-        return rsa;
+        try
+        {
+            rsa.ImportFromPem(privateKeyPem);
+            return rsa;
+        }
+        catch (Exception exception) when (exception is ArgumentException or CryptographicException)
+        {
+            rsa.Dispose();
+            throw new SecretUnavailableException();
+        }
     }
 }

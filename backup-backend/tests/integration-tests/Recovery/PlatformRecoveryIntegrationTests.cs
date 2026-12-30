@@ -336,6 +336,28 @@ public sealed class PlatformRecoveryIntegrationTests
     }
 
     [Fact]
+    public async Task DecryptableTextThatIsNotAKeyGives503AndLeavesTheStoredValue()
+    {
+        await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
+        {
+            var database = harness.Database;
+            var (world, admin, account, _) = await CreateAsync(database);
+            await using var worldScope = world;
+            await world.Factory.Services.GetRequiredService<ISecretStore>().SetAsync(PlatformMasterKeyService.Secret,
+                new SecretValue("decryptable text that is not a key"), default);
+            var stored = await StoredCiphertextAsync(database);
+
+            using var replace = await admin.SendAsync(HttpMethod.Post, RecoveryFileRoute, new { currentPassword = account.Password });
+
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, replace.StatusCode);
+            Assert.Equal("platform_recovery_unavailable", AgentWorld.ReadJson(replace).GetProperty("error").GetString());
+            Assert.Equal(stored, await StoredCiphertextAsync(database));
+            using var status = await admin.GetAsync(StatusRoute);
+            Assert.Equal("unavailable", AgentWorld.ReadJson(status).GetProperty("platformRecovery").GetProperty("state").GetString());
+        });
+    }
+
+    [Fact]
     public async Task DamagedStoredKeyKeepsTheApiUpLogsAnErrorAndReportsUnavailable()
     {
         await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
@@ -477,13 +499,33 @@ public sealed class PlatformRecoveryIntegrationTests
             var database = harness.Database;
             await using var scenario = await BackupApiScenario.CreateAsync(database);
             await BackupStoreHarness.EnsureConnectionAsync(database, scenario.Setup.Tenant.Id, "local");
-            var encryptedRunIds = new List<Guid>();
-            for (var index = 0; index < 17; index++)
+            var waitingRunIds = new List<Guid>();
+            for (var index = 0; index < 16; index++)
             {
                 using var encrypted = await scenario.CreateJobRawAsync(EncryptedJobBody(scenario.Agent.AgentId));
                 Assert.Equal(HttpStatusCode.Created, encrypted.StatusCode);
-                encryptedRunIds.Add(await scenario.StartRunAsync(AgentWorld.ReadJson(encrypted).GetProperty("id").GetGuid()));
+                waitingRunIds.Add(await scenario.StartRunAsync(AgentWorld.ReadJson(encrypted).GetProperty("id").GetGuid()));
             }
+            scenario.Clock.Advance(TimeSpan.FromSeconds(1));
+            for (var index = 0; index < 16; index++)
+            {
+                using var files = await scenario.CreateJobRawAsync(new
+                {
+                    name = "Unsupported files", agentId = scenario.Agent.AgentId,
+                    configuration = new BackupExecutionConfiguration
+                    {
+                        Engine = "file-system", Database = "customerfiles", Host = "localhost", Port = null, IntegratedSecurity = true,
+                        DatabaseCredentialReference = null, CopyOnly = true, ChecksumPolicy = "Required",
+                        Files = new BackupFileSelection { Paths = ["docs"], Includes = ["**"], Excludes = [], SymlinkPolicy = "Skip" },
+                        Destinations = [BackupTestDestinations.Local(location: "Backend")], EncryptionPolicy = "Off"
+                    }
+                });
+                Assert.Equal(HttpStatusCode.Created, files.StatusCode);
+                waitingRunIds.Add(await scenario.StartRunAsync(AgentWorld.ReadJson(files).GetProperty("id").GetGuid()));
+            }
+            await using (var context = database.CreatePlatformContext())
+                await context.AgentCapabilities.Where(row => row.AgentId == new BackupPlatform.Domain.Identity.AgentId(scenario.Agent.AgentId) && row.Identifier == "file-system.backup.full").ExecuteDeleteAsync();
+            scenario.Clock.Advance(TimeSpan.FromSeconds(1));
             using var plain = await scenario.CreateJobRawAsync(new
             {
                 name = "Plain backup", agentId = scenario.Agent.AgentId,
@@ -506,10 +548,10 @@ public sealed class PlatformRecoveryIntegrationTests
             var task = Assert.Single(AgentWorld.ReadJson(poll).GetProperty("tasks").EnumerateArray());
             Assert.Equal("database-backup", task.GetProperty("type").GetString());
             Assert.Equal(plainRunId, task.GetProperty("backup").GetProperty("runId").GetGuid());
-            await using var context = database.CreatePlatformContext();
-            var encryptedAttempts = await context.BackupRunAttempts.AsNoTracking().Where(a => encryptedRunIds.Contains(a.RunId)).ToListAsync();
-            Assert.Equal(17, encryptedAttempts.Count);
-            Assert.All(encryptedAttempts, attempt => Assert.Equal((BackupStatus.Pending, (Guid?)null), (attempt.Status, attempt.LeaseToken)));
+            await using var check = database.CreatePlatformContext();
+            var waitingAttempts = await check.BackupRunAttempts.AsNoTracking().Where(a => waitingRunIds.Contains(a.RunId)).ToListAsync();
+            Assert.Equal(32, waitingAttempts.Count);
+            Assert.All(waitingAttempts, attempt => Assert.Equal((BackupStatus.Pending, (Guid?)null), (attempt.Status, attempt.LeaseToken)));
         });
     }
 

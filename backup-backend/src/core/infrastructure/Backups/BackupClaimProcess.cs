@@ -96,6 +96,7 @@ internal static class ClaimCandidates
         DateTimeOffset now, CancellationToken cancellationToken, Func<BackupRun, Task<bool>>? admitCandidate = null)
     {
         var rules = new ClaimCandidateRules(context, tenantId, agentId);
+        var skippedByAdmission = false;
         for (var offset = 0; ; offset += BatchSize)
         {
             var candidateIds = await (from attempt in context.BackupRunAttempts
@@ -106,7 +107,6 @@ internal static class ClaimCandidates
                                       orderby attempt.EligibleAt, run.CreatedAt, run.Id
                                       select run.Id).Skip(offset).Take(BatchSize).ToListAsync(cancellationToken);
             if (candidateIds.Count == 0) return null;
-            var skippedByAdmission = false;
             foreach (var candidateId in candidateIds)
             {
                 var candidate = await BackupRunQueries.Runs(context).SingleAsync(run => run.TenantId == tenantId && run.Id == candidateId, cancellationToken);
