@@ -5,7 +5,6 @@ import type { Column } from '@/components/data/data-list'
 import { QueryState } from '@/components/data/query-state'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Section } from '@/components/ui/section'
-import { Notice } from '@/components/ui/notice'
 import { AccessPill } from '@/features/discovery/access-pill'
 import { getDiscoveryInstance } from '@/features/discovery/api'
 import { discoveryKeys, useDiscoveryInstances } from '@/features/discovery/hooks'
@@ -43,10 +42,10 @@ function rowsFor(instance: DiscoveryInstanceSummary, detail: DiscoveryInstanceDe
   })
 }
 
-export function AgentDatabases({ agentId, supported }: { agentId: string; supported: boolean }) {
+export function AgentDatabases({ agentId }: { agentId: string }) {
   useLanguage()
   const { tenantId } = useTenant()
-  const instances = useDiscoveryInstances({ agentId }, supported)
+  const instances = useDiscoveryInstances({ agentId }, true)
   const items = instances.data?.items ?? []
   const listed = items.filter(item => item.access !== 'CredentialsRequired')
   const details = useQueries({ queries: listed.map(instance => ({
@@ -97,16 +96,14 @@ export function AgentDatabases({ agentId, supported }: { agentId: string; suppor
   const lastDataAt = hasUnknownTime ? null : knownTimes.reduce<string>((oldest, at) => Date.parse(at) < Date.parse(oldest) ? at : oldest, knownTimes[0] ?? '')
   const partial = staleDetails.length > 0 && loaded.length > staleDetails.length
   return <Section title={tx('Bu bilgisayarda bulunan veritabanları')} flush>
-    {!supported
-      ? <Notice tone="info">{tx('Bu bilgisayar veritabanı keşfini desteklemiyor.')}</Notice>
-      : <QueryState isPending={instances.isPending} error={instances.error}>
-        <DataTable rows={list.rows} columns={columns} keyExtractor={row => row.key} caption={tx('Bulunan veritabanları')}
-          staleData={staleDetails.length > 0 ? { lastDataAt, partial } : undefined}
-          sort={sortProps(state)} filtering={state.filtering}
-          emptyMessage={tx('Bu bilgisayarda henüz veritabanı bulunamadı.')} noResultsMessage={tx('Aramanızla eşleşen veritabanı yok.')}
-          onClearFilters={state.filtering ? state.clear : undefined}
-          toolbar={rows.length > 0 || state.filtering ? { search: { value: state.search, onChange: state.setSearch, label: tx('Veritabanı ara'), placeholder: tx('Veritabanı adı') }, facets, onClear: state.clear } : undefined}
-          pagination={{ page: list.page, pageSize: state.pageSize, totalCount: list.total, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, label: tx('Veritabanı sayfaları') }} />
-      </QueryState>}
+    <QueryState isPending={instances.isPending} error={instances.error}>
+      <DataTable rows={list.rows} columns={columns} keyExtractor={row => row.key} caption={tx('Bulunan veritabanları')}
+        staleData={staleDetails.length > 0 ? { lastDataAt, partial } : undefined}
+        sort={sortProps(state)} filtering={state.filtering}
+        emptyMessage={tx('Bu bilgisayarda henüz veritabanı bulunamadı.')} noResultsMessage={tx('Aramanızla eşleşen veritabanı yok.')}
+        onClearFilters={state.filtering ? state.clear : undefined}
+        toolbar={rows.length > 0 || state.filtering ? { search: { value: state.search, onChange: state.setSearch, label: tx('Veritabanı ara'), placeholder: tx('Veritabanı adı') }, facets, onClear: state.clear } : undefined}
+        pagination={{ page: list.page, pageSize: state.pageSize, totalCount: list.total, onPageChange: state.setPage, pageSizeOptions: state.pageSizes, onPageSizeChange: state.setPageSize, label: tx('Veritabanı sayfaları') }} />
+    </QueryState>
   </Section>
 }

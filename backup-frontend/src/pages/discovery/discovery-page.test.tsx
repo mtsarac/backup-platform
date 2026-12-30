@@ -63,10 +63,10 @@ describe('discovery page', () => {
     mount()
     expect(await screen.findByText(/şu anda çevrimdışı; tarama bilgisayar yeniden bağlandığında çalışır/)).toBeInTheDocument()
   })
-  it('has one rescan per computer and explains why an unsupported computer cannot be scanned', async () => {
+  it('has one rescan per computer', async () => {
     mount()
-    expect(await screen.findByRole('button', { name: 'Yeniden tara - Old Agent' })).toBeDisabled()
-    expect(screen.getByText(/Programı güncelledikten sonra/)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Yeniden tara - Old Agent' })).toBeEnabled()
+    expect(screen.queryByText(/Programı güncelledikten sonra/)).not.toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /Yeniden tara - / })).toHaveLength(2)
     expect(screen.getByRole('button', { name: 'Yeniden tara - SQL Agent' })).toBeEnabled()
   })
@@ -95,7 +95,7 @@ describe('discovery page', () => {
   it('does not invent a scan result before a computer reports one', async () => {
     vi.mocked(getDiscoveryAgents).mockResolvedValue({ items: [] })
     mount()
-    expect(await screen.findByText('Henüz taranmadı')).toBeInTheDocument()
+    expect(await screen.findAllByText('Henüz taranmadı')).toHaveLength(2)
     expect(screen.queryByText('Liste güncel')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Yeniden tara - SQL Agent' })).toBeEnabled()
   })
@@ -147,14 +147,6 @@ describe('discovery page', () => {
     mount()
     expect(await screen.findByRole('button', { name: 'Yedekleme bilgisayarı ekle' })).toBeInTheDocument()
     expect(await screen.findByText(/Henüz yedekleme bilgisayarı yok/)).toBeInTheDocument()
-    expect(screen.queryByText(/program veritabanı bulmayı desteklemiyor/)).not.toBeInTheDocument()
-  })
-  it('guides tenants with an unsupported program to update or enter databases manually', async () => {
-    vi.mocked(getAgents).mockResolvedValue([legacyAgent] as never)
-    mount()
-    expect(await screen.findByText(/programı güncelleyin veya veritabanını/)).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: 'Yedekleme bilgisayarı ekle' })).toBeInTheDocument()
-    expect(screen.queryByText(/Henüz yedekleme bilgisayarı yok/)).not.toBeInTheDocument()
   })
   it('guides users with no results to the existing rescan, without adding another scan action', async () => {
     vi.mocked(getDiscoveryInstances).mockResolvedValue({ items: [] })
@@ -194,12 +186,6 @@ describe('discovery page', () => {
       mount(added)
       await waitFor(() => expect(getDiscoveryAgents).toHaveBeenCalled())
       await screen.findByRole('region', { name: 'SQL Agent' })
-      expect(rescanDiscoveryAgent).not.toHaveBeenCalled()
-    })
-    it('waits for the computer to report what it can do before scanning', async () => {
-      vi.mocked(getAgents).mockResolvedValue([{ ...supportedAgent, capabilities: [], capabilitiesReportedAt: null }] as never)
-      mount(added)
-      expect(await screen.findByText(/Veritabanları taranıyor/)).toBeVisible()
       expect(rescanDiscoveryAgent).not.toHaveBeenCalled()
     })
     it('sends the user to a server that needs login details', async () => {

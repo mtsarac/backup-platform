@@ -5,7 +5,7 @@ import { request, type APIRequestContext } from '@playwright/test'
 import { Api, apiUrl, createEnrollmentToken, enableAgentEnrollment, ensureTenant, ensureTenantUser, ensureUnlimitedPlan } from './api'
 import type { Account } from './state'
 
-const CAPS = ['backup.file-system', 'backup.multi-destination', 'backup.quota-bounded-upload', 'mssql.backup.full', 'replica.agent-lifecycle', 'storage.agent-direct', 'storage.s3'].sort()
+const CAPS = ['file-system.backup.full', 'mssql.backup.full', 'storage.central-upload'].sort()
 const LOCAL_VOLUME = '/tmp/e2e-local-disk'
 
 export type ProtocolAgent = { agentId: string; hostName: string; ctx: APIRequestContext; headers: Record<string, string> }

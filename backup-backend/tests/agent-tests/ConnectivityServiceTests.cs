@@ -366,25 +366,27 @@ public sealed class ConnectivityServiceTests
         h.Channel.BeforeConnect = (_, _, token) => Gate("push", token);
         h.Start();
         await Task.WhenAll(rejectorReady.Task, successReady.Task).WaitAsync(TimeSpan.FromSeconds(10));
+        var restricted = () => h.Logs.Entries.Any(e => e.Message.Contains("ChannelState=Unauthorized ", StringComparison.Ordinal));
+        var successCompleted = () => successfulOperation switch
+        {
+            "heartbeat" => h.Logs.Entries.Any(e => e.Message.Contains("Heartbeat acknowledged:", StringComparison.Ordinal)),
+            "poll" => h.Logs.Entries.Any(e => e.Message.Contains("Poll succeeded:", StringComparison.Ordinal)),
+            _ => h.Logs.Entries.Any(e => e.Message.Contains("Push channel connected:", StringComparison.Ordinal))
+        };
         if (rejectionFirst)
         {
             releaseRejector.SetResult();
-            await Wait.UntilAsync(() => h.Logs.Entries.Any(e => e.Message.Contains("ChannelState=Unauthorized ", StringComparison.Ordinal)), "credential restriction");
+            await Wait.UntilAsync(restricted, "credential restriction");
             releaseSuccess.SetResult();
         }
         else
         {
             releaseSuccess.SetResult();
-            await Wait.UntilAsync(() => successfulOperation switch
-            {
-                "heartbeat" => h.Client.Heartbeats.Count > 0,
-                "poll" => h.Client.Polls.Count > 0,
-                _ => h.Channel.ConnectTimes.Count > 0
-            }, "successful operation");
+            await Wait.UntilAsync(successCompleted, "successful operation completed");
             releaseRejector.SetResult();
-            await Wait.UntilAsync(() => h.Logs.Entries.Any(e => e.Message.Contains("ChannelState=Unauthorized ", StringComparison.Ordinal)), "credential restriction");
         }
-        await h.DrainAsync();
+        await Wait.UntilAsync(restricted, "credential restriction");
+        await Wait.UntilAsync(successCompleted, "successful operation completed");
         AssertRestricted(h, AgentChannelState.Unauthorized);
         var heartbeats = h.Client.Heartbeats.Count;
         var connects = h.Channel.ConnectTimes.Count;
@@ -417,7 +419,18 @@ public sealed class ConnectivityServiceTests
         h.Client.OnHeartbeat = (_, _) => Fail<AgentHeartbeatResponse>(AgentBackendFailureKind.Unauthorized);
         h.Client.OnPoll = (_, _, _) => Fail<AgentPollResponse>(AgentBackendFailureKind.Unauthorized);
 
-        await h.StartAndDrainAsync();
+        var ready = new CountdownEvent(3);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task Gate(CancellationToken token) { if (ready.CurrentCount > 0 && ready.Signal()) release.TrySetResult(); return release.Task.WaitAsync(token); }
+        h.Channel.BeforeConnect = (_, _, token) => Gate(token);
+        h.Client.BeforeHeartbeat = (_, _, token) => Gate(token);
+        h.Client.BeforePoll = (_, _, _, token) => Gate(token);
+        h.Start();
+        await release.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.UntilAsync(() => h.Channel.ConnectTimes.Count > 0 && h.Client.Heartbeats.Count > 0
+            && h.Client.Polls.Count > 0 && h.Logs.Entries.Any(e => e.Message.Contains("ChannelState=Unauthorized ", StringComparison.Ordinal)),
+            "initial probes and credential restriction");
+        await h.DrainAsync();
         await h.AdvanceAsync(TimeSpan.FromMinutes(5));
 
         AssertRestricted(h, AgentChannelState.Unauthorized);

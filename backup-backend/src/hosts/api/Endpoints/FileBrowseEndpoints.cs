@@ -5,7 +5,6 @@ using BackupPlatform.Application.Identity;
 using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Contracts.Files;
 using BackupPlatform.Domain.Audit;
-using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
@@ -72,13 +71,14 @@ public static class FileBrowseEndpoints
             return Invalid("The folder name must be a single valid name without path separators.", "invalid_name");
         var tenantId = tenant.TenantId!.Value;
         var agent = await agents.GetAsync(new TenantId(tenantId), new AgentId(agentId), cancellationToken);
+        if (agent is null) return Results.NotFound();
         var status = store.CreateDirectory(tenantId, agentId, request.Reference!, relativePath, name!);
         context.RecordAudit(AuditEvent.Record(
             time.GetUtcNow(), user.UserId!, AuditActorKind.User, AuditActions.FileBrowseDirectoryCreated,
             tenant.TenantId, "agent", agentId.ToString("D"),
             new Dictionary<string, object?>
             {
-                ["computer"] = agent?.Agent.HostName,
+                ["computer"] = agent.Agent.HostName,
                 ["reference"] = request.Reference
             }));
         await context.SaveChangesAsync(cancellationToken);

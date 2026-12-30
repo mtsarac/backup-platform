@@ -109,24 +109,20 @@ describe('automatic computer selection', () => {
 vi.mock('@/features/file-browsing/hooks', () => ({ useFileBrowse: vi.fn(() => ({ isPending: false, error: null, refetch: vi.fn(), data: { status: 'completed', entries: [] } })) }))
 
 describe('file source without browse', () => {
-  const fileForm = (agentStatus: string, capabilities: readonly { identifier: string; support: string }[]) => {
+  const fileForm = (agentStatus: string) => {
     const state = {
       ...form,
       values: { ...form.values, sourceKind: 'files', configuration: { engine: 'file-system' } },
-      agents: { data: [{ agentId: 'agent-a', operationalStatus: agentStatus, capabilities }] },
+      agents: { data: [{ agentId: 'agent-a', operationalStatus: agentStatus }] },
     } as unknown as JobFormState
     return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><SourceStep form={state} /></QueryClientProvider>)
   }
 
   it('says plainly to bring an offline computer online', () => {
-    fileForm('Offline', [])
+    fileForm('Offline')
     expect(screen.getByText(/bilgisayarı çevrimiçi yapın/)).toBeVisible()
     expect(screen.queryByRole('textbox', { name: /yol/ })).not.toBeInTheDocument()
   })
 
-  it('says plainly to update an old backup program', () => {
-    fileForm('Online', [])
-    expect(screen.getByText(/Programı güncelleyin/)).toBeVisible()
-    expect(screen.queryByRole('textbox', { name: /yol/ })).not.toBeInTheDocument()
-  })
+
 })

@@ -175,4 +175,21 @@ public sealed class FileBrowseDirectoryIntegrationTests(PostgreSqlFixture fixtur
         Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
         Assert.Empty(AgentWorld.ReadJson(poll).GetProperty("tasks").EnumerateArray());
     }
+
+    [Fact]
+    public async Task Create_directory_returns_404_for_an_unknown_computer_without_auditing()
+    {
+        var (world, setup, _) = await StartAsync(fixture);
+        await using (world)
+        {
+            using var response = await setup.Admin.SendAsync(HttpMethod.Post, DirectoryPath(setup, Guid.NewGuid()),
+                new { reference = "files", relativePath = "docs", name = "Reports" });
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+            await using var context = fixture.CreatePlatformContext();
+            Assert.Empty(await context.AuditEvents.AsNoTracking()
+                .Where(row => row.Action == AuditActions.FileBrowseDirectoryCreated && row.TenantId == setup.Tenant.Id)
+                .ToListAsync());
+        }
+    }
 }

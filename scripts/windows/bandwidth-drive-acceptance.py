@@ -477,15 +477,11 @@ def preflight():
         listed = state['api'].call('GET', state['tenant'] + '/agents')[1]
         listed = listed if isinstance(listed, list) else listed['items']
         found = {a['hostName']: a for a in listed if a['hostName'] in ('dev-windows-agent', 'dev-linux-agent')}
-        capability = 'backup.upload-bandwidth-limit'
-        info = {n: {'connectivity': a['connectivity'], 'version': a.get('agentVersion'), 'uploadBandwidthCapability': capability in a.get('capabilities', [])} for n, a in found.items()}
+        info = {n: {'connectivity': a['connectivity'], 'version': a.get('agentVersion')} for n, a in found.items()}
         need(found.get('dev-windows-agent', {}).get('connectivity') == 'online', 'dev-windows-agent is not online (VM service / enrollment).')
         state['agents'] = info
-        missing = [n for n, i in info.items() if i['connectivity'] == 'online' and not i['uploadBandwidthCapability']]
         if found.get('dev-linux-agent', {}).get('connectivity') != 'online':
             raise Warn(f'{info}: dev-linux-agent is not online; the tenant scenario would be NOT RUN (scripts/dev/agent.sh start).')
-        if missing:
-            raise Warn(f'{info}: {missing} do not report backup.upload-bandwidth-limit (rebuild/restart them if the backend still gates limited runs on it).')
         return info
 
     def drive_connection():

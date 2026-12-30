@@ -6,7 +6,7 @@ import { linkClass } from '@/components/ui/form-styles'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
 import type { Agent } from '@/features/agents/types'
 import { useDiscoveryAgents, useDiscoveryInstances, useAutoRescan } from '@/features/discovery/hooks'
-import { canCreateJob, isRescanThrottled, supportsDiscovery } from '@/features/discovery/status'
+import { canCreateJob, isRescanThrottled } from '@/features/discovery/status'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { discoveryInstancePath } from '@/lib/routes'
 import { useLargeScreen } from '@/hooks/use-large-screen'
@@ -16,14 +16,13 @@ export function AddedComputerGuide({ agent, agentId, onDismiss }: { agent: Agent
   useLanguage()
   const large = useLargeScreen()
   const { tenantId } = useTenant()
-  const capable = supportsDiscovery(agent?.capabilities)
-  const { data: statuses, scanning: polling } = useDiscoveryAgents(capable, agentId)
-  const { rescan, deciding } = useAutoRescan(agentId, capable, statuses?.items)
-  const instances = useDiscoveryInstances({ agentId }, capable)
+  const { data: statuses, scanning: polling } = useDiscoveryAgents(true, agentId)
+  const { rescan, deciding } = useAutoRescan(agentId, true, statuses?.items)
+  const instances = useDiscoveryInstances({ agentId }, true)
   const dismiss = <Button variant="outline" onClick={onDismiss}>{tx('Kapat')}</Button>
   if (rescan.error && !isRescanThrottled(rescan.error) && !(rescan.error instanceof DesktopRequiredError)) return <ErrorNotice error={rescan.error} onRetry={large ? () => rescan.mutate(agentId) : undefined} />
 
-  const scanning = !capable || deciding || polling || !instances.data
+  const scanning = deciding || polling || !instances.data
   const found = instances.data?.items.filter(item => item.presence === 'Present') ?? []
   const usable = found.find(item => canCreateJob(item) && item.databaseCounts.backupEligible > 0)
   const needsLogin = found.filter(item => item.access === 'CredentialsRequired')

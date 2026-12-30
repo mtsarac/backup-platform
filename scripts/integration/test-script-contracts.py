@@ -113,9 +113,7 @@ class DownloadFixture(unittest.TestCase):
         self.fixture = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.fixture)
         self.clock = 0
-        self.ready_at = 0
         self.polls = 0
-        self.created_jobs = 0
         self.state = {'tenantId': 'tenant', 'agents': {}, 'artifacts': {}}
         self.options = SimpleNamespace(state='/unused/state.json', timeout=3, agent_name='smoke',
                                        sql_host='localhost', sql_port=1433, database='smoke', sql_login_file=None,
@@ -127,11 +125,7 @@ class DownloadFixture(unittest.TestCase):
     def call(self, method, path, *args, **kwargs):
         if path.endswith('/agents'):
             return 200, [{'agentId': 'agent', 'hostName': 'smoke', 'connectivity': 'online'}]
-        if path.endswith('/agents/agent'):
-            caps = [{'identifier': 'backup.multi-destination', 'support': 'Supported'}] if self.clock >= self.ready_at else []
-            return 200, {'capabilities': caps}
         if path.endswith('/backup-jobs'):
-            self.created_jobs += 1
             return 201, {'id': 'job'}
         if path.endswith('/runs'):
             return 202, {'id': 'run'}
@@ -149,22 +143,11 @@ class DownloadFixture(unittest.TestCase):
              patch.object(self.fixture.time, 'sleep', side_effect=self.sleep), redirect_stdout(io.StringIO()):
             self.fixture.backup(self.options)
 
-    def test_current_capability_starts_without_exhausting_timeout(self):
+    def test_starts_without_exhausting_timeout(self):
         self.invoke()
         self.assertEqual(self.state['artifacts']['central']['id'], 'artifact')
         self.assertEqual(self.clock, 1)
 
-    def test_capability_timeout_does_not_create_a_job(self):
-        self.ready_at = 10
-        with self.assertRaisesRegex(self.fixture.FixtureFailure, 'capability'):
-            self.invoke()
-        self.assertEqual(self.created_jobs, 0)
-
-    def test_backup_gets_its_own_deadline_after_readiness(self):
-        self.ready_at = 2
-        self.invoke()
-        self.assertEqual(self.state['artifacts']['central']['id'], 'artifact')
-        self.assertEqual(self.polls, 2)
 
 
 class BackendRunners(unittest.TestCase):

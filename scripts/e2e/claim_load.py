@@ -116,7 +116,7 @@ def seed_tenant(group, options, index, stamp):
             raise RuntimeError(f"enroll -> {enrolled.status_code} {enrolled.text[:200]}")
         credential = enrolled.json()["credential"]
         headers = {**PROTOCOL, "Authorization": f"BackupAgent {credential['credentialId'].replace('-', '')}.{credential['secret']}"}
-        sync_capabilities(client, headers, ["backup.multi-destination", "mssql.backup.full", "storage.central-upload"])
+        sync_capabilities(client, headers, ["mssql.backup.full", "storage.central-upload"])
         agents.append({"tenant": tenant_id, "agent": enrolled.json()["agentId"], "session": client, "pending": 0,
                        "headers": headers, "tenantSession": session, "lock": lock, "refills": 0, "refillFailures": 0})
     ineligible_job = call(session, "POST", f"/api/tenants/{tenant_id}/backup-jobs", {**JOB, "name": f"claim-load-ineligible-{stamp}-{index}", "agentId": agents[0]["agent"]})
