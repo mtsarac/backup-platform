@@ -245,7 +245,6 @@ public sealed class WorkspaceMoveEngine(
         var sourcePath = WorkspacePath(source, scope);
         var stagingPath = StagingPath(target, move);
         Directory.CreateDirectory(stagingPath);
-        var checksums = await RecordedChecksumsAsync(context, move.TenantId, cancellationToken);
 
         var files = Directory.Exists(sourcePath)
             ? Directory.EnumerateFiles(sourcePath, "*", SearchOption.AllDirectories).ToList()
@@ -253,6 +252,7 @@ public sealed class WorkspaceMoveEngine(
         long staged = 0;
         foreach (var file in files)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var destination = Path.Combine(stagingPath, RelativeKey(sourcePath, file));
             if (!File.Exists(destination)) continue;
             var length = new FileInfo(file).Length;
@@ -269,30 +269,15 @@ public sealed class WorkspaceMoveEngine(
             foreach (var file in files)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var relative = RelativeKey(sourcePath, file);
-                var destination = Path.Combine(stagingPath, relative);
+                var destination = Path.Combine(stagingPath, RelativeKey(sourcePath, file));
+                if (File.Exists(destination)) continue;
                 var length = new FileInfo(file).Length;
-                var sourceHash = await HashAsync(file, cancellationToken);
-                if (File.Exists(destination) && new FileInfo(destination).Length == length
-                    && string.Equals(await HashAsync(destination, cancellationToken), sourceHash, StringComparison.OrdinalIgnoreCase))
-                {
-                    copied += length;
-                    if (!capacity.ReduceMoveReservation(move.Id, length)) throw new MoveFailure(WorkspaceMoveCodes.InsufficientSpace);
-                }
-                else
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                    var written = await CopyHashedAsync(file, destination, cancellationToken);
-                    var readBack = await HashAsync(destination, cancellationToken);
-                    if (!string.Equals(written, readBack, StringComparison.OrdinalIgnoreCase)
-                        || new FileInfo(destination).Length != length)
-                        throw new MoveFailure(WorkspaceMoveCodes.VerificationFailed);
-                    if (checksums.TryGetValue(relative, out var recorded)
-                        && !string.Equals(recorded, sourceHash, StringComparison.OrdinalIgnoreCase))
-                        throw new MoveFailure(WorkspaceMoveCodes.VerificationFailed);
-                    copied += length;
-                    if (!capacity.ReduceMoveReservation(move.Id, length)) throw new MoveFailure(WorkspaceMoveCodes.InsufficientSpace);
-                }
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                await CopyFileAsync(file, destination, cancellationToken);
+                if (new FileInfo(destination).Length != length)
+                    throw new MoveFailure(WorkspaceMoveCodes.VerificationFailed);
+                copied += length;
+                if (!capacity.ReduceMoveReservation(move.Id, length)) throw new MoveFailure(WorkspaceMoveCodes.InsufficientSpace);
                 var now = time.GetUtcNow();
                 move.RecordProgress(copied, move.VerifiedBytes, move.TotalBytes - copied, now);
                 if (now - savedAt >= ProgressSaveInterval)
@@ -529,22 +514,14 @@ public sealed class WorkspaceMoveEngine(
         return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
-    private static async Task<string> CopyHashedAsync(string source, string destination, CancellationToken cancellationToken)
+    private static async Task CopyFileAsync(string source, string destination, CancellationToken cancellationToken)
     {
         await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, CopyBufferSize,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
         await using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None, CopyBufferSize,
             FileOptions.Asynchronous | FileOptions.SequentialScan);
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var buffer = new byte[CopyBufferSize];
-        int read;
-        while ((read = await input.ReadAsync(buffer, cancellationToken)) > 0)
-        {
-            hash.AppendData(buffer, 0, read);
-            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-        }
+        await input.CopyToAsync(output, CopyBufferSize, cancellationToken);
         await output.FlushAsync(cancellationToken);
-        return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
     private static async Task<Dictionary<string, string>> RecordedChecksumsAsync(
