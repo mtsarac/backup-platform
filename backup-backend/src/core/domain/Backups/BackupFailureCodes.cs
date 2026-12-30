@@ -35,7 +35,6 @@ public static class BackupFailureCodes
     public const string StagingDiskFull = "StagingDiskFull";
 
     public const string AgentNotConfigured = "AgentNotConfigured";
-    public const string WalSegmentRemoved = "WalSegmentRemoved";
     public const string ResultRefused = "ResultRefused";
     public const string ResultNotAccepted = "ResultNotAccepted";
     public const string ServerOutdated = "ServerOutdated";
@@ -72,7 +71,6 @@ public static class BackupFailureCodes
         [ServerTlsUnavailable] = false,
         [NetworkDenied] = false,
         [AgentNotConfigured] = false,
-        [WalSegmentRemoved] = true,
         [StorageScopeNotConfigured] = false,
         [StagingInvalid] = false,
         [SnapshotFailed] = true,

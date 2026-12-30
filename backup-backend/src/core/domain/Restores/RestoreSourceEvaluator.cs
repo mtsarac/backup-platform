@@ -38,7 +38,7 @@ public static class RestoreSourceEvaluator
         bool allowChainTypes = false)
     {
         if (!allowChainTypes && source.BackupType != BackupTypes.Full) return RestoreSourceDecision.Reject(RestoreSourceRejection.BackupTypeUnsupported);
-        if (BackupArtifactEngine.Read(source.SourceMetadataJson) is null || BackupArtifactEngine.IsPhysical(source.SourceMetadataJson)) return RestoreSourceDecision.Reject(RestoreSourceRejection.BackupTypeUnsupported);
+        if (BackupArtifactEngine.Read(source.SourceMetadataJson) is null) return RestoreSourceDecision.Reject(RestoreSourceRejection.BackupTypeUnsupported);
         if (!SoundCopy.HasUsableState(source, now))
             return RestoreSourceDecision.Reject(RestoreSourceRejection.ReplicaNotRestorable);
         if (!SoundCopy.IsVerified(source)) return RestoreSourceDecision.Reject(RestoreSourceRejection.ReplicaNotVerified);

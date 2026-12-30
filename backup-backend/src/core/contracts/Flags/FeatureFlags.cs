@@ -11,8 +11,6 @@ public static class Features
     public static readonly Feature Smb = Register("smb", enabledByDefault: false);
     public static readonly Feature SizeAnomaly = Register("sizeAnomaly", enabledByDefault: false);
     public static readonly Feature WindowsVss = Register("windowsVss", enabledByDefault: false);
-    public static readonly Feature LinuxSnapshots = Register("linuxSnapshots", enabledByDefault: false);
-    public static readonly Feature ExternalSecrets = Register("externalSecrets", enabledByDefault: false);
     public static readonly Feature ReplicaRepair = Register("replicaRepair", enabledByDefault: true);
     public static readonly Feature MountedCentral = Register("mountedCentral", enabledByDefault: false);
 

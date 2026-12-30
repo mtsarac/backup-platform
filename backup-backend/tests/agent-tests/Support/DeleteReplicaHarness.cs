@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Agent.Core.Tasks;
+using BackupPlatform.Agent.Core.Updates;
 using BackupPlatform.Agent.Host;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
@@ -26,7 +27,7 @@ internal sealed class DeleteReplicaHarness : IAsyncDisposable
     public DeleteReplicaTaskWorker Worker { get; }
     public DeletionScopedStorageFactory External { get; }
 
-    public DeleteReplicaHarness(bool externalFactory = true, ILogger<DeleteReplicaTaskWorker>? logger = null)
+    public DeleteReplicaHarness(bool externalFactory = true, ILogger<DeleteReplicaTaskWorker>? logger = null, AgentUpdateGate? updates = null)
     {
         Directory.CreateDirectory(Root);
         Local = new LocalStorageProvider(new LocalStorageOptions(Root));
@@ -34,7 +35,7 @@ internal sealed class DeleteReplicaHarness : IAsyncDisposable
         Client = new DeletionClient(Time);
         External = new DeletionScopedStorageFactory(Storage);
         Worker = new DeleteReplicaTaskWorker(Client, Store, new RecordingDeletionResolver(Local, Storage), Time, logger ?? NullLogger<DeleteReplicaTaskWorker>.Instance,
-            externalFactory ? External : null);
+            externalFactory ? External : null, updates);
     }
 
     public AgentTaskEnvelope ExternalEnvelope(string provider, string? target = null)

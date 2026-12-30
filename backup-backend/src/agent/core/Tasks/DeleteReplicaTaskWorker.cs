@@ -1,4 +1,4 @@
-using System.Threading.Channels;
+using BackupPlatform.Agent.Core.Updates;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
@@ -9,26 +9,17 @@ namespace BackupPlatform.Agent.Core.Tasks;
 
 public sealed partial class DeleteReplicaTaskWorker : IAgentTaskSink
 {
-    private readonly Channel<DeleteReplicaTaskSnapshot> _queue = Channel.CreateBounded<DeleteReplicaTaskSnapshot>(new BoundedChannelOptions(1)
-    {
-        FullMode = BoundedChannelFullMode.Wait,
-        SingleReader = true,
-        AllowSynchronousContinuations = false
-    });
-    private readonly object _gate = new();
-    private readonly Dictionary<Claim, DateTimeOffset> _seen = [];
+    private readonly LeasedTaskQueue<DeleteReplicaTaskSnapshot> _queue;
     private readonly IDeleteReplicaTaskClient _client;
     private readonly IAgentCredentialStore _identities;
     private readonly IDeleteReplicaProviderResolver _providers;
     private readonly ITaskStorageProviderFactory? _external;
     private readonly TimeProvider _time;
     private readonly ILogger<DeleteReplicaTaskWorker> _logger;
-    private Claim? _active;
-    private int _started;
 
     public DeleteReplicaTaskWorker(IDeleteReplicaTaskClient client, IAgentCredentialStore identities,
         IDeleteReplicaProviderResolver providers, TimeProvider timeProvider, ILogger<DeleteReplicaTaskWorker> logger,
-        ITaskStorageProviderFactory? external = null)
+        ITaskStorageProviderFactory? external = null, AgentUpdateGate? updates = null)
     {
         _client = client;
         _identities = identities;
@@ -36,6 +27,7 @@ public sealed partial class DeleteReplicaTaskWorker : IAgentTaskSink
         _external = external;
         _time = timeProvider;
         _logger = logger;
+        _queue = new(timeProvider, updates);
     }
 
     public bool TryPublish(AgentTaskEnvelope envelope)
@@ -49,63 +41,13 @@ public sealed partial class DeleteReplicaTaskWorker : IAgentTaskSink
         {
             return false;
         }
-        var claim = Claim.From(task);
-        lock (_gate)
-        {
-            foreach (var pair in _seen)
-            {
-                if (pair.Value <= now && pair.Key != _active)
-                {
-                    _seen.Remove(pair.Key);
-                }
-            }
-            if (_seen.ContainsKey(claim) || !_queue.Writer.TryWrite(task))
-            {
-                return false;
-            }
-            _seen.Add(claim, task.LeaseExpiresAt);
-            return true;
-        }
+        return _queue.TryEnqueue(task, task.LeaseToken, task.LeaseExpiresAt);
     }
 
-    public async Task RunAsync(CancellationToken stoppingToken)
-    {
-        if (Interlocked.Exchange(ref _started, 1) != 0)
-        {
-            throw new InvalidOperationException("The deletion worker can only run once.");
-        }
-        try
-        {
-            await foreach (var task in _queue.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
-            {
-                lock (_gate)
-                {
-                    _active = Claim.From(task);
-                }
-                try
-                {
-                    await ExecuteAsync(task, stoppingToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                }
-                catch (Exception exception)
-                {
-                    _logger.LogWarning("Replica deletion {ReplicaId} stopped ({ExceptionType}).", task.ReplicaId, exception.GetType().Name);
-                }
-                finally
-                {
-                    lock (_gate)
-                    {
-                        _active = null;
-                    }
-                }
-            }
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-        }
-    }
+    public Task RunAsync(CancellationToken stoppingToken) =>
+        _queue.RunAsync(ExecuteAsync, (task, exception) =>
+            _logger.LogWarning("Replica deletion {ReplicaId} stopped ({ExceptionType}).", task.ReplicaId, exception.GetType().Name),
+            stoppingToken, reportCancellation: false);
 
     private async Task ExecuteAsync(DeleteReplicaTaskSnapshot task, CancellationToken stoppingToken)
     {
@@ -116,7 +58,7 @@ public sealed partial class DeleteReplicaTaskWorker : IAgentTaskSink
             return;
         }
         using var maintenance = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
-        var renewal = RenewLoopAsync(task, lease, maintenance.Token);
+        var renewal = lease.KeepRenewingAsync(() => AuthorizeAsync(task, lease, maintenance.Token), maintenance.Token, adaptive: true);
         try
         {
             var completion = await DeleteAsync(task, lifetime.Token).ConfigureAwait(false);
@@ -126,10 +68,7 @@ public sealed partial class DeleteReplicaTaskWorker : IAgentTaskSink
         {
             await maintenance.CancelAsync().ConfigureAwait(false);
             await renewal.ConfigureAwait(false);
-            lock (_gate)
-            {
-                _seen[Claim.From(task)] = lease.ExpiresAt;
-            }
+            _queue.RetainUntil(task.LeaseToken, lease.ExpiresAt);
         }
     }
 
@@ -206,9 +145,4 @@ public sealed partial class DeleteReplicaTaskWorker : IAgentTaskSink
         AbsenceVerified = failure is null,
         FailureCode = failure
     };
-
-    private readonly record struct Claim(Guid LeaseToken)
-    {
-        public static Claim From(DeleteReplicaTaskSnapshot task) => new(task.LeaseToken);
-    }
 }

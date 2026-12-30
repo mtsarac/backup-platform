@@ -41,7 +41,6 @@ builder.Services.AddPlatformMetrics();
 builder.Services.AddHostedService<AgentLogRetentionWorker>();
 var featureFlags = new FeatureFlags(key => builder.Configuration.GetValue<bool?>($"Features:{key}"));
 builder.Services.AddSingleton(featureFlags);
-builder.Services.AddExternalSecrets(builder.Configuration, featureFlags);
 builder.Services.AddSingleton(serviceProvider =>
 {
     var configuration = serviceProvider.GetRequiredService<IConfiguration>();

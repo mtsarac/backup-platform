@@ -134,7 +134,6 @@ public sealed class LastBackupWarningTests(PostgreSqlFixture fixture) : IClassFi
     [InlineData("awaits-automatic-deletion")]
     [InlineData("differential")]
     [InlineData("log")]
-    [InlineData("physical")]
     public async Task A_backup_that_cannot_stand_in_for_this_one_does_not_silence_the_warning(string other)
     {
         var seed = await TwoBackupsAsync();
@@ -144,23 +143,10 @@ public sealed class LastBackupWarningTests(PostgreSqlFixture fixture) : IClassFi
             "awaits-automatic-deletion" => $"UPDATE backup_replicas SET \"Status\" = 'DeletePending', \"DeleteReason\" = 'RetentionExpired', \"DeleteRequestedAt\" = now(), \"DeleteAfter\" = now() WHERE \"Id\" = {seed.Older.ReplicaId}",
             "differential" => $"UPDATE backup_artifacts SET \"BackupType\" = 'Differential' WHERE \"Id\" = {seed.Older.ArtifactId}",
             "log" => $"UPDATE backup_artifacts SET \"BackupType\" = 'TransactionLog' WHERE \"Id\" = {seed.Older.ArtifactId}",
-            _ => $"UPDATE backup_artifacts SET \"SourceMetadataJson\" = '{{\"engine\":\"postgres\",\"details\":{{\"archive-format\":\"physical-tar\"}}}}' WHERE \"Id\" = {seed.Older.ArtifactId}"
+            _ => throw new ArgumentOutOfRangeException(nameof(other), other, null)
         });
 
         Assert.Equal(BackupDeleteWarning.LastBackup, await WarningAsync(seed.Store(), seed.Newer));
-    }
-
-    [Fact]
-    public async Task Physical_backups_stand_in_for_each_other_and_the_last_one_is_download_only()
-    {
-        var seed = await TwoBackupsAsync();
-        await ExecuteAsync(seed, $"UPDATE backup_artifacts SET \"SourceMetadataJson\" = '{{\"engine\":\"postgres\",\"details\":{{\"archive-format\":\"physical-tar\"}}}}' WHERE \"Id\" IN ({seed.Older.ArtifactId}, {seed.Newer.ArtifactId})");
-        Assert.Equal(BackupDeleteWarning.None, await WarningAsync(seed.Store(), seed.Newer));
-        await DeleteAsync(seed.Store(), seed.Older, BackupDeleteWarning.None);
-
-        var check = (await seed.Store().CheckDeleteAsync(seed.Newer.TenantId, seed.Newer.ArtifactId, Now, default))!;
-
-        Assert.Equal((BackupDeleteWarning.LastBackup, BackupDeletionCheck.DownloadOnly), (check.Warning, check.Reason));
     }
 
     [Fact]

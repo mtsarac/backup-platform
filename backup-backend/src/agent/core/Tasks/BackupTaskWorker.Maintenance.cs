@@ -11,45 +11,16 @@ public sealed partial class BackupTaskWorker
 {
     private static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(2);
 
-    private async Task RenewLoopAsync(BackupTaskSnapshot task, BackupTaskLease lease, CancellationTokenSource requestedCancel, CancellationTokenSource requestedPause, CancellationTokenSource timeRulePause, CancellationToken cancellationToken)
-    {
-        _time.StartOperation("backup renewal");
-        _time.EnterOperation("backup renewal");
-        try
-        {
-            while (true)
+    private Task RenewLoopAsync(BackupTaskSnapshot task, BackupTaskLease lease, CancellationTokenSource requestedCancel,
+        CancellationTokenSource requestedPause, CancellationTokenSource timeRulePause, CancellationToken cancellationToken) =>
+        lease.KeepRenewingAsync(() => BackupTaskLease.CallAsync(_identities, null, identity => _client.RenewAsync(identity, task.AttemptId,
+            new BackupTaskLeaseRequest { LeaseToken = task.LeaseToken }, cancellationToken), cancellationToken),
+            async response =>
             {
-                await _time.ObserveAsync("backup renewal", Task.Delay(BackupTaskLease.RenewalInterval, _time, cancellationToken)).ConfigureAwait(false);
-                var response = await BackupTaskLease.CallAsync(_identities, null, identity => _client.RenewAsync(identity, task.AttemptId,
-                    new BackupTaskLeaseRequest { LeaseToken = task.LeaseToken }, cancellationToken), cancellationToken).ConfigureAwait(false);
-                if (response.IsSuccess)
-                {
-                    if (!lease.Renew(response.Value.LeaseExpiresAt))
-                    {
-                        return;
-                    }
-                    if (response.Value.PauseRequested) await requestedPause.CancelAsync().ConfigureAwait(false);
-                    if (response.Value.TimeRulePauseRequested) await timeRulePause.CancelAsync().ConfigureAwait(false);
-                    if (response.Value.CancellationRequested)
-                    {
-                        await requestedCancel.CancelAsync().ConfigureAwait(false);
-                    }
-                }
-                else if (!BackupTaskLease.IsRetryable(response.Failure))
-                {
-                    await lease.LoseAsync().ConfigureAwait(false);
-                    return;
-                }
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-        finally
-        {
-            _time.EndOperation("backup renewal");
-        }
-    }
+                if (response.PauseRequested) await requestedPause.CancelAsync().ConfigureAwait(false);
+                if (response.TimeRulePauseRequested) await timeRulePause.CancelAsync().ConfigureAwait(false);
+                if (response.CancellationRequested) await requestedCancel.CancelAsync().ConfigureAwait(false);
+            }, cancellationToken, "backup renewal");
 
     private async Task ReportLoopAsync(BackupTaskSnapshot task, TaskProgress progress, CancellationToken cancellationToken)
     {
@@ -194,6 +165,43 @@ internal sealed class BackupTaskLease : IDisposable
             _expiresAt = expiresAt;
             _expiry.CancelAfter(remaining);
             return true;
+        }
+    }
+
+    public Task KeepRenewingAsync(Func<Task<AgentBackendResult<BackupTaskLeaseResponse>>> renew,
+        Func<BackupTaskLeaseResponse, Task> onRenewed, CancellationToken cancellationToken, string? operation = null) =>
+        KeepRenewingAsync(async () =>
+        {
+            var response = await renew().ConfigureAwait(false);
+            if (!response.IsSuccess) return IsRetryable(response.Failure);
+            if (!Renew(response.Value.LeaseExpiresAt)) return false;
+            await onRenewed(response.Value).ConfigureAwait(false);
+            return true;
+        }, cancellationToken, operation: operation);
+
+    public async Task KeepRenewingAsync(Func<Task<bool>> renew, CancellationToken cancellationToken, bool adaptive = false, string? operation = null)
+    {
+        if (operation is not null)
+        {
+            _time.StartOperation(operation);
+            _time.EnterOperation(operation);
+        }
+        try
+        {
+            while (true)
+            {
+                var delay = adaptive ? RenewalDelay(ExpiresAt - _time.GetUtcNow()) : RenewalInterval;
+                var wait = Task.Delay(delay, _time, cancellationToken);
+                await (operation is null ? wait : _time.ObserveAsync(operation, wait)).ConfigureAwait(false);
+                if (await renew().ConfigureAwait(false)) continue;
+                await LoseAsync().ConfigureAwait(false);
+                return;
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
+        finally
+        {
+            if (operation is not null) _time.EndOperation(operation);
         }
     }
 

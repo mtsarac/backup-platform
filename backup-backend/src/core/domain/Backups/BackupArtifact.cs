@@ -303,13 +303,6 @@ public static class BackupArtifactEngine
         return DatabaseEngines.IsValid(engine) ? engine : null;
     }
 
-    public static bool IsPhysical(string metadata)
-    {
-        using var document = JsonDocument.Parse(metadata);
-        return document.RootElement.TryGetProperty("details", out var details) && details.ValueKind == JsonValueKind.Object
-            && details.TryGetProperty("archive-format", out var format) && format.ValueKind == JsonValueKind.String
-            && format.GetString()!.StartsWith("physical", StringComparison.OrdinalIgnoreCase);
-    }
 }
 
 public enum BackupArtifactState

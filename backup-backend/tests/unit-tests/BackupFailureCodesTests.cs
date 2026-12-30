@@ -12,7 +12,6 @@ public sealed class BackupFailureCodesTests
         BackupFailureCodes.StorageUnavailable,
         BackupFailureCodes.ReplicaVerificationFailed,
         BackupFailureCodes.SnapshotFailed,
-        BackupFailureCodes.WalSegmentRemoved
     ];
 
     private static readonly string[] NonRetryable =
@@ -55,7 +54,7 @@ public sealed class BackupFailureCodesTests
         "PreCheckFailed", "SqlBackupFailed", "VerificationFailed", "HashFailed", "StorageWriteFailed", "ReplicaVerificationFailed", "InternalError",
         "DatabaseUnavailable", "OperationTimedOut", "StorageUnavailable", "DatabaseNotFound", "InvalidConfiguration", "UnsupportedCapability",
         "AuthenticationFailed", "PermissionDenied", "StagingInvalid", "QuotaExceeded", "StorageInsufficientSpace", "EncryptionRequired", "SnapshotFailed", "StorageAuthenticationFailed", "StorageHostKeyMismatch",
-        "ServerCertificateUntrusted", "ServerTlsUnavailable", "NetworkDenied", "AgentNotConfigured", "WalSegmentRemoved", "ResultRefused", "ResultNotAccepted", "StorageScopeNotConfigured",
+        "ServerCertificateUntrusted", "ServerTlsUnavailable", "NetworkDenied", "AgentNotConfigured", "ResultRefused", "ResultNotAccepted", "StorageScopeNotConfigured",
         "FileAccessDenied", "FileLocked", "FileBackupFailed", "StagingDiskFull"
     ];
 

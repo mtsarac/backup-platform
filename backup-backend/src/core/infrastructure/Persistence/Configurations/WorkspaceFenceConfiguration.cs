@@ -19,15 +19,3 @@ internal sealed class WorkspaceFenceConfiguration : IEntityTypeConfiguration<Wor
     }
 }
 
-internal sealed class WorkspaceMountAccessConfiguration : IEntityTypeConfiguration<WorkspaceMountAccess>
-{
-    public void Configure(EntityTypeBuilder<WorkspaceMountAccess> builder)
-    {
-        builder.ToTable("workspace_mount_access", table =>
-            table.HasCheckConstraint("ck_workspace_mount_access_workspace", "\"WorkspaceId\" <> '00000000-0000-0000-0000-000000000000'::uuid"));
-        builder.HasKey(access => access.WorkspaceId);
-        builder.Property(access => access.WorkspaceId).HasConversion<TenantIdConverter>().HasColumnType("uuid").ValueGeneratedNever().IsRequired();
-        builder.Property(access => access.EnabledAt).HasColumnType("timestamp with time zone").IsRequired();
-        builder.HasOne<Tenant>().WithMany().HasForeignKey(access => access.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
-    }
-}

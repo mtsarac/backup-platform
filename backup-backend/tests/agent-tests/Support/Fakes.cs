@@ -14,13 +14,15 @@ internal sealed class FakeCredentialStore : IAgentCredentialStore
     public AgentLocalIdentity? Identity { get; set; }
 
     public Exception? LoadFailure { get; set; }
+    public Func<CancellationToken, Task<AgentLocalIdentity?>>? OnLoad { get; set; }
 
     public int LoadCount => Volatile.Read(ref _loadCount);
 
     public Task<AgentLocalIdentity?> LoadAsync(CancellationToken cancellationToken)
     {
         Interlocked.Increment(ref _loadCount);
-        return LoadFailure is { } failure ? Task.FromException<AgentLocalIdentity?>(failure) : Task.FromResult(Identity);
+        return OnLoad?.Invoke(cancellationToken)
+            ?? (LoadFailure is { } failure ? Task.FromException<AgentLocalIdentity?>(failure) : Task.FromResult(Identity));
     }
 
     public Task SaveAsync(AgentLocalIdentity identity, CancellationToken cancellationToken) => throw new NotSupportedException();

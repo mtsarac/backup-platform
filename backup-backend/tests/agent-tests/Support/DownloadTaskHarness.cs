@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Agent.Core.Tasks;
+using BackupPlatform.Agent.Core.Updates;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Contracts.Downloads;
@@ -23,13 +24,13 @@ internal sealed class DownloadTaskHarness : IAsyncDisposable
     public FakeDownloadClient Client { get; }
     public DownloadTaskWorker Worker { get; }
 
-    public DownloadTaskHarness(TimeSpan? offerWaitTimeout = null)
+    public DownloadTaskHarness(TimeSpan? offerWaitTimeout = null, AgentUpdateGate? updates = null)
     {
         Directory.CreateDirectory(Root);
         Client = new FakeDownloadClient(Time);
         Worker = new DownloadTaskWorker(Client, Identities, [new LocalStorageProvider(new LocalStorageOptions(Root))],
             new AgentSoftwareInfo("1.0.0", "linux", null, null), Time, NullLogger<DownloadTaskWorker>.Instance,
-            offerWaitTimeout: offerWaitTimeout);
+            updates: updates, offerWaitTimeout: offerWaitTimeout);
     }
 
     public AgentTaskEnvelope Envelope(byte[] bytes, string key = "tenant/artifact.bak")
