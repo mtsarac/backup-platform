@@ -579,6 +579,59 @@ public sealed class FileSystemErrorHandlingTests
         Assert.Matches(@"^\d{8}-\d{6}-job-[0-9a-f]{6}$", first);
     }
 
+    [LinuxFact]
+    public async Task ExecuteRestoreAsync_cleans_up_read_only_created_folders_without_following_links_on_any_failure()
+    {
+        if (OperatingSystem.IsWindows() || Environment.UserName == "root") return;
+        var temp = Path.Combine(Path.GetTempPath(), "bp-ready-cleanup-" + Guid.NewGuid().ToString("N"));
+        var source = Path.Combine(temp, "source");
+        var staging = Path.Combine(temp, "staging");
+        var ready = Path.Combine(temp, "ready");
+        var outside = Path.Combine(temp, "outside");
+        var outsideMode = UnixFileMode.UserRead | UnixFileMode.UserExecute;
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(staging);
+        Directory.CreateDirectory(ready);
+        Directory.CreateDirectory(outside);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(source, "doc.txt"), "payload");
+            var keep = Path.Combine(outside, "keep.txt");
+            await File.WriteAllTextAsync(keep, "keep");
+            File.SetUnixFileMode(outside, outsideMode);
+            var archives = new FileSystemBackupProvider([], null);
+            var (_, archivePath) = await archives.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default);
+            var engine = new FileSystemBackupEngine(new Dictionary<string, FileSystemRoot> { ["files"] = new(source) }, archives, TimeProvider.System, readyRestoreDirectory: ready);
+            var inspection = await engine.InspectBackupAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestoreInspectionRequest(new DatabaseServerPath(archivePath), false, agentFile: new AgentPath(archivePath)), default);
+            var plan = await engine.PlanRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new RestorePlanRequest("files", DatabaseRestoreMode.NewDatabase, false, inspection.Inspection!), default);
+            var progress = new CallbackProgress<RestoreProgress>(_ =>
+            {
+                var created = Assert.Single(Directory.GetDirectories(ready));
+                var nested = Directory.CreateDirectory(Path.Combine(created, "nested")).FullName;
+                Directory.CreateSymbolicLink(Path.Combine(created, "link"), outside);
+                if (!OperatingSystem.IsWindows())
+                {
+                    File.SetUnixFileMode(nested, UnixFileMode.UserRead);
+                    File.SetUnixFileMode(created, UnixFileMode.UserRead);
+                }
+                throw new NotSupportedException("unexpected restore failure");
+            });
+            await Assert.ThrowsAsync<NotSupportedException>(() => engine.ExecuteRestoreAsync(new(new DatabaseEndpoint("localhost")), IntegratedDatabaseCredential.Instance,
+                new DatabaseRestoreRequest("files", [new DatabaseRestoreStep(new DatabaseServerPath(archivePath), inspection.Inspection!, new AgentPath(archivePath))],
+                    DatabaseRestoreMode.NewDatabase, false, plan.Plan!), progress, default));
+            Assert.Empty(Directory.GetFileSystemEntries(ready));
+            Assert.Equal(outsideMode, File.GetUnixFileMode(outside));
+            Assert.Equal("keep", await File.ReadAllTextAsync(keep));
+        }
+        finally
+        {
+            if (Directory.Exists(outside)) File.SetUnixFileMode(outside, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.Delete(temp, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ExecuteRestoreAsync_deletes_the_created_folder_when_restore_fails()
     {
@@ -652,6 +705,11 @@ public sealed class FileSystemErrorHandlingTests
             Task.FromResult(new BackupPreCheckReport([new BackupPreCheckItem("file-system.source", BackupPreCheckStatus.Failed, reasonCode, "failed", cause) { FailureDetail = failureDetail }]));
         public Task<FullBackupResult> ExecuteFullBackupAsync(DatabaseConnectionSettings connection, DatabaseCredential credential, FullBackupRequest request, IProgress<BackupPlatform.BackupProviders.Abstractions.Database.BackupProgress>? progress, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+    }
+
+    private sealed class CallbackProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
     }
 
     private sealed class ThrowingProgress<T>(Exception error) : IProgress<T>

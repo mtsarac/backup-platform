@@ -121,7 +121,7 @@ class Host:
 
 
 def file_restore(t, agent, artifact_id, rel_dir, paths=None, precheck=False, overwrite=False, expect="Succeeded", replica_id=None):
-    files = {"relativeDirectory": rel_dir}
+    files = {}
     if paths is not None: files["paths"] = paths
     req = {"agentId": agent["agentId"], "target": {"host": "localhost", "port": None, "integratedSecurity": True, "databaseCredentialReference": None, "encrypt": False, "trustServerCertificate": False},
            "databaseName": SRC, "mode": "ReplaceExistingDatabase" if overwrite else "NewDatabase", "options": {"files": files}}
@@ -278,9 +278,8 @@ def path_escape(t, agent):
         assert r.status_code == 400, f"job with {label} accepted: HTTP {r.status_code} {r.text[:200]}"
     art = backup_only(t, agent, "esc-art", paths=["nested"])
     base = {"agentId": agent["agentId"], "target": {"host": "localhost", "port": None, "integratedSecurity": True, "databaseCredentialReference": None, "encrypt": False, "trustServerCertificate": False}, "databaseName": SRC, "mode": "NewDatabase"}
-    for label, files in {"restore relativeDirectory ..": {"relativeDirectory": "../x"}, "restore relativeDirectory absolute": {"relativeDirectory": "/tmp/fp-x"},
-                         "restore relativeDirectory windows": {"relativeDirectory": "C:/fp-x"}, "restore paths ..": {"relativeDirectory": "zz-esc", "paths": ["../nested"]},
-                         "restore paths absolute": {"relativeDirectory": "zz-esc", "paths": ["/etc/passwd"]}}.items():
+    for label, files in {"restore paths ..": {"paths": ["../nested"]},
+                         "restore paths absolute": {"paths": ["/etc/passwd"]}}.items():
         r = t.raw("POST", f"/backup-artifacts/{art['id']}/restore", {**base, "options": {"files": files}})
         out[label] = r.status_code
         assert r.status_code == 400, f"{label} accepted: HTTP {r.status_code} {r.text[:200]}"
@@ -830,7 +829,7 @@ def tamper(t, host, agent, prov):
     finally:
         host.rm(rel)
     req = {"agentId": agent["agentId"], "target": {"host": "localhost", "port": None, "integratedSecurity": True, "databaseCredentialReference": None, "encrypt": False, "trustServerCertificate": False},
-           "databaseName": SRC, "mode": "NewDatabase", "replicaId": rep["id"], "options": {"files": {"relativeDirectory": rel + "p"}}}
+           "databaseName": SRC, "mode": "NewDatabase", "replicaId": rep["id"], "options": {"files": {}}}
     p = t.call("POST", f"/backup-artifacts/{art['id']}/restore-precheck", req)
     pd = t.wait(f"/restores/{p.get('id', p.get('restoreId'))}", timeout=300)
     out["precheckOnTamperedCopy"] = pd["status"]
