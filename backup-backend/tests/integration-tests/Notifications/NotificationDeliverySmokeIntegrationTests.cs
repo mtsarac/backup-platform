@@ -29,13 +29,13 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
 
     private static string Subject(string raw) => MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(raw))).Subject ?? "";
 
-    private async Task<StoreAgent> OfflineAgentTenantAsync(TestSmtpServer smtp, TestHttpsServer hook, string[]? types = null, int perHour = 30)
+    private async Task<StoreAgent> OfflineAgentTenantAsync(TestSmtpServer smtp, TestHttpsServer hook)
     {
         var agent = await Kit.AddAgentAsync();
         await _world.AddEmailAsync(agent.TenantId, "ops@example.com");
         await _world.ConfigureSmtpAsync(smtp.Port);
         await _world.AddWebhookAsync(agent.TenantId, hook.Url(), authentication: "bearer", secret: "hook-token");
-        await _world.EnableAsync(agent.TenantId, types ?? [NotificationEventTypes.AgentOffline], perHour: perHour);
+        await _world.EnableAsync(agent.TenantId);
         await _world.HeartbeatAsync(agent, Now);
         return agent;
     }
@@ -50,12 +50,12 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
     {
         await using var smtp = new TestSmtpServer();
         var quota = _world.Quota;
-        var policy = await quota.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
+        var policy = await quota.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes);
         var agent = await quota.AgentAsync(100, policy.Key);
-        var job = await quota.JobAsync(agent);
+        var job = await quota.JobAsync(agent, createdAt: Now);
         await _world.AddEmailAsync(agent.TenantId);
         await _world.ConfigureSmtpAsync(smtp.Port);
-        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.BackupFailed]);
+        await _world.EnableAsync(agent.TenantId);
         var at = Now.AddMinutes(1);
         var store = quota.RunStore();
         await AdmissionTestKit.StartAsync(store, job, "quota-notification", at);
@@ -133,14 +133,13 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         await _world.AddEmailAsync(agent.TenantId, "ops@example.com");
         await _world.ConfigureSmtpAsync(smtp.Port);
         await _world.AddWebhookAsync(agent.TenantId, hook.Url());
-        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.QuotaCritical]);
+        await _world.EnableAsync(agent.TenantId);
         var store = quota.RunStore();
-        var job = await quota.JobAsync(agent);
         var central = new[] { new ReplicaSpec("central", "default") };
 
         foreach (var bytes in new long[] { 7_900_000_000, 100_000_000, 1_000_000_000, 1_000_000_000 })
         {
-            await quota.PublishAsync(store, agent, job, bytes, central, Now);
+            await quota.PublishAsync(store, agent, await quota.JobAsync(agent, createdAt: Now), bytes, central, Now);
             await _world.Engine().SweepAsync(default);
             await _world.Engine().SweepAsync(default);
             await _world.DeliverAsync();
@@ -159,11 +158,11 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
     {
         await using var smtp = new TestSmtpServer();
         var quota = _world.Quota;
-        var policy = await quota.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, warning: 50, critical: 70);
-        var agent = await quota.AgentAsync(limitBytes: 10 * QuotaWorld.Gb, policyKey: policy.Key);
+        var policyKey = await AdmissionTestKit.CreatePolicyAsync(quota, QuotaAccountingMode.LogicalArtifactBytes, warning: 50, critical: 70);
+        var agent = await quota.AgentAsync(limitBytes: 10 * QuotaWorld.Gb, policyKey: policyKey);
         await _world.AddEmailAsync(agent.TenantId, "ops@example.com");
         await _world.ConfigureSmtpAsync(smtp.Port);
-        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.QuotaCritical]);
+        await _world.EnableAsync(agent.TenantId);
         await quota.Usage().GetQuotaStatusAsync(agent.TenantId, Now, default);
 
         foreach (var (used, reserved) in new[] { (4 * QuotaWorld.Gb, QuotaWorld.Gb / 2), (4 * QuotaWorld.Gb, 1 * QuotaWorld.Gb), (6 * QuotaWorld.Gb, 1 * QuotaWorld.Gb) })
@@ -182,7 +181,7 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
     {
         var smtp = new TestSmtpServer();
         await using var hook = new TestHttpsServer(_ => new TestResponse(500));
-        var agent = await OfflineAgentTenantAsync(smtp, hook, [NotificationEventTypes.AgentOffline, NotificationEventTypes.BackupFailed]);
+        var agent = await OfflineAgentTenantAsync(smtp, hook);
         await smtp.DisposeAsync();
         await SweepAfterAsync(TimeSpan.FromMinutes(20));
 
@@ -232,8 +231,10 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
     {
         await using var smtp = new TestSmtpServer();
         await using var hook = new TestHttpsServer();
-        var first = await OfflineAgentTenantAsync(smtp, hook, perHour: 2);
-        for (var i = 0; i < 4; i++)
+        const int overflow = 3;
+        var agents = NotificationPolicy.DefaultMaxNotificationsPerHour + overflow;
+        var first = await OfflineAgentTenantAsync(smtp, hook);
+        for (var i = 1; i < agents; i++)
         {
             var extra = new StoreAgent(first.TenantId, await Kit.AddAgentToAsync(first.TenantId));
             await _world.HeartbeatAsync(extra, Now);
@@ -242,11 +243,11 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
 
         await _world.DeliverAsync();
 
-        Assert.Equal(2, smtp.Messages.Count);
-        Assert.Equal(2, hook.Requests.Count);
+        Assert.Equal(NotificationPolicy.DefaultMaxNotificationsPerHour, smtp.Messages.Count);
+        Assert.Equal(NotificationPolicy.DefaultMaxNotificationsPerHour, hook.Requests.Count);
         var deliveries = await _world.DeliveriesAsync(first.TenantId);
-        Assert.Equal(10, deliveries.Count);
-        Assert.Equal(6, deliveries.Count(delivery => delivery is { Status: NotificationDeliveryStatus.Suppressed, ErrorCode: NotificationDeliveryCodes.BurstLimited }));
+        Assert.Equal(agents * 2, deliveries.Count);
+        Assert.Equal(overflow * 2, deliveries.Count(delivery => delivery is { Status: NotificationDeliveryStatus.Suppressed, ErrorCode: NotificationDeliveryCodes.BurstLimited }));
     }
 
     [Fact]
@@ -257,7 +258,7 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         var agent = await OfflineAgentTenantAsync(smtp, hook);
         await SweepAfterAsync(TimeSpan.FromMinutes(20));
 
-        await _world.Admin().UpdatePolicyAsync(agent.TenantId, new PolicyCommand(false, ["agent_offline"], "warning", ["email", "webhook"], true, 15, 24, 30), _world.Actor, default);
+        await _world.Admin().UpdatePolicyAsync(agent.TenantId, new PolicyCommand(false, true), _world.Actor, default);
         await _world.DeliverAsync();
 
         Assert.Empty(smtp.Messages);
@@ -274,7 +275,7 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         var a = await OfflineAgentTenantAsync(smtp, hookA);
         var b = await Kit.AddAgentAsync();
         await _world.AddWebhookAsync(b.TenantId, hookB.Url());
-        await _world.EnableAsync(b.TenantId, [NotificationEventTypes.AgentOffline]);
+        await _world.EnableAsync(b.TenantId);
         await _world.HeartbeatAsync(b, Now);
         _world.Clock.Advance(TimeSpan.FromMinutes(10));
         await _world.HeartbeatAsync(b, Now);

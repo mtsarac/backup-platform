@@ -76,16 +76,6 @@ internal sealed class QuotaWorld(PostgreSqlFixture database)
     public async Task<StoreAgent> AgentAsync(long? limitBytes = 5 * Gb, string? policyKey = null, bool subscribe = true)
     {
         var agent = await Harness.AddAgentAsync();
-        await using (var context = Database.CreatePlatformContext())
-        {
-            context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agent.AgentId, agent.TenantId,
-                BackupPlatform.Contracts.Backups.BackupTaskProtocol.QuotaBoundedUploadCapability,
-                BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "quota", T0));
-            context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agent.AgentId, agent.TenantId,
-                BackupPlatform.Contracts.Backups.BackupTaskProtocol.QuotaDecisionCapability,
-                BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "quota", T0));
-            await context.SaveChangesAsync();
-        }
         if (subscribe)
         {
             await AssignAsync(agent.TenantId, await PlanAsync(limitBytes, policyKey));
@@ -93,38 +83,44 @@ internal sealed class QuotaWorld(PostgreSqlFixture database)
         return agent;
     }
 
-    public Task<BackupJob> JobAsync(StoreAgent agent, BackupOverlapPolicy overlap = BackupOverlapPolicy.Queue, BackupStorageExecutionLocation location = BackupStorageExecutionLocation.Backend) =>
-        AddJobAsync(agent, overlap, location);
+    public Task<BackupJob> JobAsync(StoreAgent agent, BackupOverlapPolicy overlap = BackupOverlapPolicy.Queue,
+        BackupStorageExecutionLocation location = BackupStorageExecutionLocation.Backend, DateTimeOffset? createdAt = null) =>
+        AddJobAsync(agent, overlap, location, createdAt);
 
-    private async Task<BackupJob> AddJobAsync(StoreAgent agent, BackupOverlapPolicy overlap, BackupStorageExecutionLocation location)
+    private async Task<BackupJob> AddJobAsync(StoreAgent agent, BackupOverlapPolicy overlap, BackupStorageExecutionLocation location, DateTimeOffset? createdAt)
     {
         var provider = location == BackupStorageExecutionLocation.Agent ? "local" : "central";
         var connection = await BackupStoreHarness.EnsureConnectionAsync(Database, agent.TenantId, provider);
         var configuration = BackupStoreHarness.Configuration(provider, location, connection.Id);
-        var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Database", agent.AgentId, configuration, T0, null, overlap);
+        var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Database", agent.AgentId, configuration, createdAt ?? T0, null, overlap);
         return (await RunStore().CreateJobAsync(job, default))!;
     }
 
     public async Task<(BackupRun Run, Guid ArtifactId)> PublishAsync(
         RunStoreFacade store, StoreAgent agent, BackupJob job, long sizeBytes, IReadOnlyList<ReplicaSpec> replicas, DateTimeOffset at, string? key = null)
     {
-        await using (var capabilityContext = Database.CreatePlatformContext())
-        {
-            var capability = BackupPlatform.Contracts.Backups.BackupTaskProtocol.QuotaBoundedUploadCapability;
-            if (!await capabilityContext.AgentCapabilities.AnyAsync(record => record.AgentId == agent.AgentId && record.Identifier == capability))
-            {
-                capabilityContext.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agent.AgentId, agent.TenantId,
-                    capability, BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "historical-fixture", at));
-                await capabilityContext.SaveChangesAsync();
-            }
-        }
         var started = await RunStore(AdmitAllBackupAdmission.Instance).StartRunAsync(agent.TenantId, job.Id, key ?? $"run-{Guid.NewGuid():N}", at, default);
         Assert.Equal(BackupStartOutcome.Started, started.Outcome);
         await Harness.SnapshotDestinationsAsync(started.Run!.Id, [.. replicas.Select(replica => replica.Provider).Distinct()]);
         var claim = await BackupStoreHarness.ClaimAsync(store, agent, at);
         Assert.NotNull(claim);
         await BackupStoreHarness.StartAttemptAsync(store, claim!, at);
-        await BackupStoreHarness.CompleteAsync(store, claim!, Success(sizeBytes, replicas, at), at);
+        var completion = Success(sizeBytes, replicas, at);
+        var central = completion.Artifact!.Replicas.FirstOrDefault(replica => replica.StorageProvider == "central");
+        bool hadReservation;
+        await using (var reservationContext = Database.CreatePlatformContext())
+            hadReservation = await reservationContext.QuotaReservations.AnyAsync(row => row.RunId == started.Run!.Id && row.TenantId == agent.TenantId);
+        if (central is not null)
+            await BackupStoreHarness.PublishCentralUploadAsync(Database, agent.TenantId, started.Run!.Id, claim!.Attempt.Id, central.Key, central.SizeBytes, central.Checksum, at);
+        await BackupStoreHarness.CompleteAsync(store, claim!, completion, at);
+        if (central is not null && !hadReservation)
+        {
+            await using var cleanupContext = Database.CreatePlatformContext();
+            await cleanupContext.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM central_upload_sessions WHERE "TenantId" = {agent.TenantId.Value} AND "AttemptId" = {claim!.Attempt.Id};
+                DELETE FROM quota_reservations WHERE "TenantId" = {agent.TenantId.Value} AND "RunId" = {started.Run!.Id};
+                """);
+        }
         await using var context = Database.CreatePlatformContext();
         var artifactId = await context.BackupArtifacts.AsNoTracking().Where(artifact => artifact.AttemptId == claim!.Attempt.Id).Select(artifact => artifact.Id).SingleAsync();
         return (started.Run!, artifactId);

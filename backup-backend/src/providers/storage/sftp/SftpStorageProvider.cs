@@ -20,8 +20,6 @@ public sealed class SftpStorageProvider : IStorageProvider, IDefaultFolderProvid
     public static StorageCapabilities SftpCapabilities { get; } = new([
         StorageCapabilityIds.Read,
         StorageCapabilityIds.Delete,
-        StorageCapabilityIds.AtomicPublish,
-        StorageCapabilityIds.Resume,
         StorageCapabilityIds.VerifyAbsence
     ]);
     public const int MaximumFolderEntries = 500;
@@ -345,19 +343,6 @@ public sealed class SftpStorageProvider : IStorageProvider, IDefaultFolderProvid
                 throw new StorageException(
                     StorageFailureKind.IntegrityMismatch,
                     $"Uploaded checksum {actualChecksum} does not match expected checksum {options.ExpectedChecksum}.");
-            }
-
-            using (var readbackCts = new CancellationTokenSource(_network.TransferTimeout))
-            using (var linkedReadbackCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, readbackCts.Token))
-            {
-                await using var readbackStream = await client.OpenAsync(tempRemotePath, FileMode.Open, FileAccess.Read, linkedReadbackCts.Token).ConfigureAwait(false);
-                var readbackChecksum = await ContentHasher.ComputeSha256Async(readbackStream, null, linkedReadbackCts.Token).ConfigureAwait(false);
-                if (readbackChecksum != actualChecksum)
-                {
-                    throw new StorageException(
-                        StorageFailureKind.IntegrityMismatch,
-                        "Readback verification of uploaded file failed.");
-                }
             }
 
             if (options.Overwrite == StorageOverwritePolicy.Replace && existing is not null)

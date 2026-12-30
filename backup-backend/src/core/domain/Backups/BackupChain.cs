@@ -174,9 +174,6 @@ public sealed class BackupChain : ITenantOwned
     public BackupChainAdmissionResult ObserveRequiredMemberUnavailable(DateTimeOffset at) =>
         BreakFor(BackupChainBreakReason.RequiredMember, at);
 
-    public BackupChainAdmissionResult ObserveExternalFull(DateTimeOffset at) =>
-        BreakFor(BackupChainBreakReason.ExternalFull, at);
-
     public BackupChainAdmissionResult ObserveExternalLog(DateTimeOffset at) =>
         BreakFor(BackupChainBreakReason.ExternalLog, at);
 

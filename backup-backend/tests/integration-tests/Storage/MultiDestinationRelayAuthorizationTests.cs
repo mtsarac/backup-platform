@@ -18,7 +18,7 @@ public sealed class MultiDestinationRelayAuthorizationTests(PostgreSqlFixture fi
     {
         var id = Guid.NewGuid();
         await using var db = fixture.CreatePlatformContext();
-        var connection = new StorageConnection(id, tenant, name, provider, StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string>(), false, DateTimeOffset.UtcNow);
+        var connection = new StorageConnection(id, tenant, name, provider, StorageOwnership.TenantManaged, new Dictionary<string, string>(), false, DateTimeOffset.UtcNow);
         connection.AttachSecret($"sc-{id:N}-{provider}", [provider == "sftp" ? "password" : "refreshToken"], DateTimeOffset.UtcNow);
         db.StorageConnections.Add(connection);
         await db.SaveChangesAsync();
@@ -267,8 +267,10 @@ public sealed class MultiDestinationRelayAuthorizationTests(PostgreSqlFixture fi
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
         var a = await ArrangeAsync(scenario);
+        var request = PartialSuccess(a);
+        await scenario.PublishCentralUploadAsync(a.Claim, request.Artifact!.Replicas[0].Key, 1024, new string('b', 64));
 
-        using var response = await scenario.CompleteRawAsync(a.Claim, PartialSuccess(a));
+        using var response = await scenario.CompleteRawAsync(a.Claim, request);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var run = await scenario.RunAsync(a.RunId);

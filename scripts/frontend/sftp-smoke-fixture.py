@@ -30,7 +30,7 @@ def setup(options):
     require(descriptor['availability'] == 'Available' and descriptor['tenantCreatable'], 'SFTP must be tenant-creatable and available.')
     request = {'providerType': 'sftp', 'name': 'Disposable SFTP', 'configuration': config['configuration'], 'secret': {'password': config['password']}}
     _, view = owner.call('POST', route, request, expect=(200, 201))
-    require(view['hasSecret'] and view['quotaScope'] == 'tenant', 'SFTP secret/quota metadata is incorrect.')
+    require(view['hasSecret'], 'SFTP secret metadata is incorrect.')
     require(config['password'] not in json.dumps(view), 'Connection response exposed a credential.')
     state['sftpConnectionId'] = view['id']
     shared.write_private(options.state, state)

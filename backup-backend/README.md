@@ -3,7 +3,6 @@
 [![CI](https://github.com/mtsarac/backup-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/mtsarac/backup-platform/actions/workflows/ci.yml)
 ![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)
 ![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql)
-![Quartz.NET](https://img.shields.io/badge/Quartz.NET-Scheduling-orange)
 
 The backend solution behind Backup Platform: the multi-tenant ASP.NET Core API, background scheduler/workers, outward-polling database/filesystem agents, and modular domain/infrastructure providers. Open `BackupPlatform.sln`.
 
@@ -19,15 +18,16 @@ src/
     domain/          Entities and rules, no framework dependencies
     application/     Use cases and ports
     contracts/       DTOs shared by the API and the agent
+    encryption/      Encryption formats and recovery helpers
     infrastructure/  EF Core, PostgreSQL, migrations
-  modules/           Backend features: agents, audit, backups, identity,
-                     managed-service, notifications, scheduling, storage, tenancy
+  modules/           Backend features: agents, identity, managed-service,
+                     notifications, storage, tenancy
   providers/
-    backup/          mssql, postgresql, file-system
-    storage/         central, local, sftp, google-drive, s3, smb
-    secret/          data-protection (encrypted in the platform database)
-  agent/             core, transport, platform-windows, platform-linux
-tests/               unit, architecture, agent, integration, windows
+    backup/          abstractions, file-system, mssql, postgresql
+    storage/         abstractions, central, local, sftp, google-drive, s3, smb
+    secret/          abstractions, data-protection (encrypted in the platform database)
+  agent/             core, transport, direct-download, platform-windows, platform-linux
+tests/               unit, architecture, agent, integration, windows, windows-test-probe
 deploy/              Agent installers and release README files
 ```
 
@@ -35,22 +35,22 @@ The architecture tests enforce the dependency direction between these layers, so
 
 ## How it fits together
 
-- PostgreSQL is the only source of truth for schedules, run state, leases, and concurrency. Quartz.NET only fires timers.
+- PostgreSQL is the only source of truth for schedules, run state, leases, and concurrency. The backup scheduler sweeps for due jobs and expires unclaimed runs.
 - Agents authenticate with an enrolled identity, poll for tasks, and renew a lease while they work. A stale agent cannot change a run that a newer one owns.
 - Backup and restore engines sit behind provider interfaces. Adding an engine means adding a provider and an agent capability, not changing the pipeline.
 - Secrets are stored encrypted with ASP.NET Data Protection and are not logged or returned by the API.
 - Tenant data and platform-wide work use separate stores and database contexts (ADR [0003](../docs/adr/0003-tenant-and-platform-operations-contexts.md)). Tenant requests go through a tenant store on `PlatformDbContext`, bound to the request's tenant with global query filters and a write guard. Workers, agent identity and leases, authentication and platform administration use a platform-operations store on `PlatformOperationsDbContext`, which is unfiltered. Stores that served both kinds of caller are split into one interface per side. This is application-level isolation, not PostgreSQL row-level security: `PlatformOperationsContextTests` in `tests/architecture-tests` pins which files may name `PlatformOperationsDbContext` or call the `PlatformCompanion`/`PlatformSide` helpers, so a new use is a visible, reviewed allow-list change. Tenant members are all tenant administrators ([ADR 0002](../docs/adr/0002-tenant-members-are-administrators.md)).
-- Successful runs also record advisory size metadata (`sizeAnomalyStatus`, `sizeAnomalyDeviationRatio`, `sizeAnomalyBaselineBytes`, and derived `isSizeAnomaly`) in run list/detail responses. The first three successes establish a baseline; later runs compare against the last ten successful runs of that tenant/job. Only deviations greater than both 30% and two standard deviations raise `SizeAnomalyWarning`. Artifacts, checksums, and success status are unchanged. The warning audit entry and policy-admitted `backup_size_anomaly` event/deliveries commit with completion; email/webhook delivery stays asynchronous through the existing N1 outbox.
+- A successful full backup smaller than half of the previous successful full backup of the same job raises one `backup_size_small` notification with both sizes. Differential, incremental and log backups are not compared, and run completion is unaffected.
 
 Subscription expiry starts a 90-day countdown (`subscription end + 90 days`). Tenant members read it at `GET /api/tenants/{tenantId}/backup-deletion` and platform administrators at `GET /api/platform/tenants/{tenantId}/backup-deletion`; an administrator pauses or resumes it with `PUT` and `{"paused":true|false}` (audited). Assigning any package clears the deadline and takes back deletions still waiting out their grace period. Tenant administrators get an in-app `backup_deletion_warning` 30 and 7 days before the deadline. At the deadline, `BackupDeletionWorker` queues every available backup for deletion through the normal artifact delete path (reason `PlanExpired`, the artifact's own grace period applies, agent-direct destinations are still deleted by their agent), and once all copies are gone writes a content-free record (tenant, job, backup id, size, created and deleted times, reason `subscription_expired`) readable at `GET /api/platform/tenants/{tenantId}/backup-deletion-records` and `GET /api/tenants/{tenantId}/backup-deletion-records`. For development and tests only, `ManagedService:BackupDeletion:GracePeriod` (for example `00:09:00`) shortens the 90 days and the two warnings scale with it; `ManagedService:BackupDeletion:Enabled` and `Interval` control the worker. Pausing also restores deletions still in their grace period; a physical delete that already began is not stopped. Subscriptions that ended before this feature was first deployed get their deadline counted from that deployment (now plus 90 days), never in the past, so no backup is queued on the first worker pass.
 
 Storage packages are plans with decimal byte limits. Every deployment has the standard 1, 2, 5, 20 and 50 GB plans (1,000,000,000, 2,000,000,000, 5,000,000,000, 20,000,000,000 and 50,000,000,000 bytes). A platform administrator assigns or changes a package with `PUT /api/platform/tenants/{tenantId}/subscription` (`{"planId":"..."}`) and removes it with `DELETE` on the same path, which ends the subscription now: new backups are refused with `subscription_required`, and the deletion countdown above starts. Each step is audited (`subscription.assigned`, `subscription.changed`, `subscription.removed`) and the next backup run is admitted or refused against the new limit. The one limit per tenant covers every destination.
 
-A finite storage package is a hard limit across every destination. For a tenant whose plan has a finite limit, the effective quota policy counts all destinations and blocks new backups, central uploads, repairs and the cancellation of a pending backup deletion (`restore_exceeds_quota`) at the limit, whatever scope, `WarnOnly` or `None` the saved quota policy says; the accounting mode and the warning and critical thresholds still come from the policy. The saved scope and enforcement mode only apply to tenants with an unlimited plan. Quota policy responses carry `finitePackageBehavior: "AllDestinationsHardLimit"`, and the platform admin quota policy page and dialog say so in both languages. Projections computed before this rule are rebuilt by the usage maintenance sweep.
+A finite storage package is a hard limit across every destination. The quota policy sets the accounting mode and the warning and critical thresholds; every destination is counted, and new backups, central uploads, repairs and the cancellation of a pending backup deletion (`restore_exceeds_quota`) are refused at the limit. A tenant without a limit is never refused.
 
 Central storage areas are registered at runtime by a platform administrator and every workspace is bound to one area; see [central storage](../README.md#operations). Each tenant's folder under its area is named by its scope: `AllTenants` (true by default) derives one from the tenant id, and tenants listed in `TenantScopes` keep their configured scope. A configured scope may not be another tenant's id. With AllTenants false and no pinned scope, central uploads fail with a scope-not-configured reason instead of retrying. The storage sweep also covers these tenant directories.
 
-Storage areas are administered by a platform administrator at `GET` and `POST /api/platform/storage/areas`. The process-wide catalog reloads from the database immediately after an area write and every `Storage:Areas:CatalogRefreshSeconds` (default 60).
+Storage areas are administered by a platform administrator at `GET`, `POST`, `PUT` and `DELETE /api/platform/storage/areas`. The process-wide catalog reloads from the database immediately after an area write and every `Storage:Areas:CatalogRefreshSeconds` (default 60).
 
 ### Agent logs
 
@@ -74,33 +74,29 @@ periodically and download the displayed (up to 1,000) records as JSON.
 ### Advisory backup health
 
 Tenant members and platform administrators can read `GET /api/tenants/{tenantId}/backup-jobs/{jobId}/health`
-and `GET /api/tenants/{tenantId}/observability/health-summary`. The versioned
-equivalents are `GET /api/v1/backups/jobs/{id}/health` and
-`GET /api/v1/observability/health-summary?tenantId={tenantId}`; tenant membership
+and `GET /api/tenants/{tenantId}/observability/health-summary`; tenant membership
 or platform administrator access is checked before reading that tenant's data.
 
 The deterministic score weights freshness (40), usable verified replicas of the
 latest successful backup (30), latest isolated restore verification (20), and
-the fullest configured destination (10). Freshness uses consecutive UTC
-occurrences of the saved cron schedule, including its time zone. Jobs without a
-schedule get an explicit unavailable freshness factor, not an assumed daily
-schedule. Missing, failed, unknown-quota, future-dated, or over-24-hour-old
-capacity observations earn no capacity points. Capacity probes and health share
-the same thresholds: below 80% earns ten points, 80% up to (but excluding) 90%
-earns five, and 90% or above is Critical and earns zero.
+the fullest configured destination (10). Freshness takes the first scheduled
+occurrence after the latest successful backup, or after job creation when the
+job has never succeeded, using the saved cron schedule and its time zone. It
+earns 40 points until 24 hours after that occurrence and zero with reason
+`backup_stale` after that; jobs without a schedule get an explicit unavailable
+freshness factor, not an assumed daily schedule. Queued, running, paused, failed
+and other non-successful runs do not change freshness. Missing, failed,
+unknown-quota, future-dated, or over-24-hour-old capacity observations earn no
+capacity points. Capacity probes and health share the same thresholds: below
+80% earns ten points, 80% up to (but excluding) 90% earns five, and 90% or above
+is Critical and earns zero.
 If the job's latest backup chain is Broken, the freshness factor is zero with reason `chain_broken`; a new conventional full backup opens an active chain and restores full freshness evaluation.
 
 Scores of at least 80 are Healthy, 50–79 Degraded, and below 50 Critical.
 Untested or expired (over 30 days) successful restore verification earns twenty
 points; a failed latest test earns zero. Empty tenants return null average and
 state rather than a fabricated healthy score. Summaries batch latest evidence
-per job/connection and include tenant-owned capacity risks. `recentSizeAnomalies`
-contains the latest 20 successful `SizeAnomalyWarning` runs completed during the
-seven days ending at `evaluatedAt` (inclusive), ordered by `completedAt` then
-`runId` descending. Each item exposes `runId`, `jobId`, `jobName`, `completedAt`,
-`sizeBytes`, `baselineMeanBytes`, and signed `deviationRatio`.
-`recentSizeAnomaliesTotal` counts all matching runs, including those beyond the
-list limit; legacy runs without advisory metadata are not warnings. The job detail
+per job/connection and include tenant-owned capacity risks. The job detail
 screen explains all four factors. Health reads never change backup admission,
 leases, execution, or completion.
 
@@ -116,7 +112,7 @@ Ordinary retention keeps the latest successful backup of each job that has an av
 
 Archiving also ends the job's unfinished runs in the same transaction: queued, retry-pending and paused runs become `Cancelled` and keep their earlier attempts as history. An attempt already leased or running is not interrupted; if it then fails or is lost, its run ends `Cancelled` instead of scheduling a retry (a success stays a success). Manual retries of an archived job's runs answer `409 retry_not_allowed` (`reason: job_archived`), and nothing of an archived job is dispatched to an agent.
 
-Disabling a job (`POST .../backup-jobs/{jobId}/disable`, `enabled: false` on an update, or revoking its agent) cancels its queued and retry-pending runs in the same transaction; they keep their earlier attempts. Failed runs are not retried while the job is disabled: the claim and the automatic retry scan skip it, and a manual retry answers `409 retry_not_allowed` (`reason: job_disabled`) until the job is enabled again. A run already executing (leased, running or paused) finishes; if it then fails or is lost, its run ends `Cancelled` instead of scheduling a retry.
+Disabling a job (`POST .../backup-jobs/{jobId}/disable`, or revoking its agent) cancels its queued and retry-pending runs in the same transaction; they keep their earlier attempts. Failed runs are not retried while the job is disabled: the claim and the automatic retry scan skip it, and a manual retry answers `409 retry_not_allowed` (`reason: job_disabled`) until the job is enabled again. A run already executing (leased, running or paused) finishes; if it then fails or is lost, its run ends `Cancelled` instead of scheduling a retry.
 
 `GET /api/tenants/{id}/backup-jobs/health-timeline?timeZone=Europe%2FIstanbul` returns `{timeZone, jobs: [{jobId, jobName, days: [{date, status, attemptCount}]}]}` for non-archived jobs in that tenant. The required IANA time zone determines each local calendar day; missing or invalid names return `400`. The 14 days run oldest first through today. `date` is `yyyy-MM-dd`, and `attemptCount` counts backup runs created that day. Status is `NoJob` before the job's local creation date, `NoBackup` for an empty day, `Succeeded` if any run succeeded, `Running` for an active run today when none succeeded, otherwise `Failed`. A successful run takes priority over a running or failed run on the same day.
 
@@ -170,13 +166,12 @@ The cross-site half rests on the browser session cookie: `__Host-BackupPlatform.
 
 ### Engine admission and SQL Server on Linux
 
-A backup run is admitted only if the job's agent reported `<engine>.backup.full` (`mssql`, `postgresql`, `file-system`) as Supported; otherwise the start answers `409 agent_engine_unsupported` and no run is created. A Windows agent always reports SQL Server. A **Linux agent reports SQL Server only with a valid `Mapped` staging area**: `Agent__Backup__Staging__Mapping=Mapped`, an existing, writable `AgentDirectory`, and a `ServerDirectory` (the same directory as the SQL Server process sees it) that differs from it. `SameHost` staging on Linux does not advertise SQL Server. This is capability only; the pre-check at the start of every SQL Server run still proves the login and that the server really sees the staging path (`server-unreachable`, `authentication-failed`, `staging-mapping-mismatch`, ...) and fails the run fast without an artifact.
+A backup run is admitted only if the job's agent reported `<engine>.backup.full` (`mssql`, `postgres`, `file-system`) as Supported; otherwise the start answers `409 agent_engine_unsupported` and no run is created. A Windows agent always reports SQL Server. A **Linux agent reports SQL Server only with a valid `Mapped` staging area**: `Agent__Backup__Staging__Mapping=Mapped`, an existing, writable `AgentDirectory`, and a `ServerDirectory` (the same directory as the SQL Server process sees it) that differs from it. `SameHost` staging on Linux does not advertise SQL Server. This is capability only; the pre-check at the start of every SQL Server run still proves the login and that the server really sees the staging path (`server-unreachable`, `authentication-failed`, `staging-mapping-mismatch`, ...) and fails the run fast without an artifact.
 
 ### Capacity task routing and history
 
 On-prem probes return HTTP 202 with `status: "Pending"` and a task identifier.
-New Agents advertise the `storage.capacity-probe` capability; task envelopes use
-`type: "capacity-probe"`. A Local connection targets its unique configured job
+Task envelopes use `type: "capacity-probe"`. A Local connection targets its unique configured job
 Agent, including jobs using the provider's default connection. Multiple distinct
 job writers are ambiguous and unavailable. Without a job writer, exactly one
 authorized compatible online Agent is required; an offline writer never falls
@@ -242,8 +237,7 @@ existing checkpoint and staged artifact are retained, completion records
 obtains a fresh lease, and pauses again without uploading if the window is
 still active. Leaving a pause window does not automatically resume a run.
 
-Operators pause and resume a run with `POST /api/tenants/{tenantId}/backup-runs/{runId}/pause` and `/resume`
-(also `POST /api/backups/runs/{runId}/pause` and `/resume`, which resolve the tenant from the run). Each
+Operators pause and resume a run with `POST /api/tenants/{tenantId}/backup-runs/{runId}/pause` and `/resume`. Each
 request writes a `backup_run.pause_requested` or `backup_run.resumed` audit event with the acting user
 in the same transaction as the change.
 
@@ -268,7 +262,7 @@ Package restore is locked: each project has a committed `packages.lock.json` (en
 
 In the container image `docker-entrypoint.sh` runs the EF migration bundle (`/app/efbundle`) before the API, retrying up to 30 times two seconds apart when `BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING` is set and the bundle exists. If it never succeeds the script exits with status 1 and does not start the API; `EFBUNDLE` points the script at another bundle (`DockerEntrypointTests` uses this). The API itself connects with `BACKUP_PLATFORM_CONNECTION_STRING` as the restricted runtime role and refuses to start when that role is a superuser, inherits BYPASSRLS or DDL rights, owns protected tables, or holds unexpected privileges. It also refuses to start when a mapped table is missing from the inventory or a protected table has row level security disabled, not forced, or without its expected read and write policy. The release archive's backend never migrates by itself, see `deploy/release/README-backend.txt`.
 
-`--bootstrap-user` reads `BACKUP_PLATFORM_BOOTSTRAP_LOGIN`, `BACKUP_PLATFORM_BOOTSTRAP_EMAIL`, `BACKUP_PLATFORM_BOOTSTRAP_PASSWORD`, and `BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME`. It creates a platform administrator without tenant membership and refuses if one already exists. The password is the real sign-in password, must contain 12–1024 characters, and is never printed. Supply it through a protected environment or secret store, not command-line arguments. Other settings are listed in `.env.example`. The .NET tools do not load dotenv files, so export variables or use a secret store.
+`--bootstrap-user` reads `BACKUP_PLATFORM_BOOTSTRAP_LOGIN`, `BACKUP_PLATFORM_BOOTSTRAP_EMAIL`, `BACKUP_PLATFORM_BOOTSTRAP_PASSWORD`, and `BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME`. It creates a platform administrator without tenant membership and refuses if one already exists. The password is the real sign-in password, must contain 12–1024 characters, and is never printed. Supply it through a protected environment or secret store, not command-line arguments. The .NET tools do not load dotenv files, so export variables or use a secret store.
 
 When `Encryption:PlatformRecoveryKitDirectory` is set, `--bootstrap-user` writes the platform recovery kit there if neither a kit nor a configured recovery key exists; the API reads `recovery-public.pem` from it when `Encryption:PlatformRecoveryPublicKeyPem` is not set. See [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md#install-and-the-recovery-kit).
 
@@ -297,9 +291,9 @@ and changed at `GET`/`PUT /api/platform/settings/audit-retention` (`{ "retention
 hourly; active shares and running downloads are never pruned. The security model is described in
 [SECURITY.md](../SECURITY.md).
 
-To enroll an agent, see "Connecting an agent" in the [root README](../README.md).
+To enroll an agent, see [Agents](../README.md#agents) in the root README.
 
-The `Dockerfile` builds the API image. The image runs as the non-root `app` user (uid 1654) and has a `HEALTHCHECK` that requests `/health/live` on port 5000; `/health/ready` is the traffic and deploy gate. `/app/dp-keys` and `/app/gdrive-staging` belong to `app`; a volume created by an older root-run image keeps root ownership and must be fixed once, for example `docker run --rm -u 0 -v <volume>:/v alpine chown -R 1654:1654 /v`. `docker-compose.yml` in the repository root starts it with PostgreSQL and the frontend (nginx, TLS); the one-time first-admin step is `docker compose run --build --rm bootstrap` (see the [root README](../README.md#quick-start)).
+The `Dockerfile` builds the API image. The image runs as the non-root `app` user (uid 1654) and has a `HEALTHCHECK` that requests `/health/live` on port 5000; `/health/ready` is the traffic and deploy gate. `/app/dp-keys` belongs to `app`; a volume created by an older root-run image keeps root ownership and must be fixed once, for example `docker run --rm -u 0 -v <volume>:/v alpine chown -R 1654:1654 /v`. `docker-compose.yml` in the repository root starts it with PostgreSQL and the frontend (nginx, TLS); the one-time first-admin step is `docker compose run --build --rm bootstrap` (see the [root README](../README.md#quick-start)).
 
 ### Data Protection key ring encryption
 
@@ -327,7 +321,7 @@ Email notifications stay off until three things are set. `Notifications:PublicBa
 
 Platform administrators can list failed deliveries at `GET /api/platform/notifications/deliveries/failed` and retry one with `POST /api/platform/notifications/deliveries/{id}/retry`. Notification history retention is independent of audit retention; `GET` and `PUT /api/platform/notifications/history-retention` read or update `{ "retentionDays": 90 }` (1–36500 days, default 90). Pruning runs hourly and preserves events with pending or in-progress deliveries.
 
-User-addressed events are written with `UserNotificationWriter.RecordAsync` in the business transaction. The inbox infrastructure does not itself produce events; future business event producers must invoke the writer in their deciding transaction. Users list their inbox at `GET /api/notifications/in-app` and mark an item read with `POST /api/notifications/in-app/{id}/read`. The browser hub at `/hubs/notifications` uses PostgreSQL notifications as hints and reconciles against the database. External channel delivery remains at-least-once: a transport can accept a message before a worker crashes, so a retry can send it again. Lease fencing prevents stale database updates, but cannot stop an already-running external send after the lease expires.
+The `backup_stale` warning uses the same freshness rule as the panel: a scheduled job is stale once the first scheduled occurrence after its last successful backup, or after job creation when it has never succeeded, is more than 24 hours in the past. Queued, running, paused, failed and other non-terminal runs do not clear it; only a later successful backup resolves the warning. User-addressed events are written with `UserNotificationWriter.RecordAsync` in the business transaction. The inbox infrastructure does not itself produce events; future business event producers must invoke the writer in their deciding transaction. Users list their inbox at `GET /api/notifications/in-app` and mark an item read with `POST /api/notifications/in-app/{id}/read`. The browser hub at `/hubs/notifications` uses PostgreSQL notifications as hints and reconciles against the database. External channel delivery remains at-least-once: a transport can accept a message before a worker crashes, so a retry can send it again. Lease fencing prevents stale database updates, but cannot stop an already-running external send after the lease expires.
 
 ### Feature flags
 
@@ -337,10 +331,8 @@ A feature that can be switched off is one line in `Features` (`src/core/contract
 |---|---|---|
 | `sms` | off | SMS transport, secrets and channels are hidden or rejected; queued deliveries wait until re-enabled |
 | `smb` | off | SMB connections are hidden or rejected, new backup admissions and credential issuance are blocked, and SMB is not offered as a provider |
-| `sizeAnomaly` | off | runs are not evaluated, the health summary lists none, the `backup_size_anomaly` event cannot be selected |
 | `windowsVss` | off | agent-side: the agent refuses to start with a file source whose `SnapshotKind` is `Vss` (set `Features__windowsVss=true` in the agent's environment). Windows VSS uses the native requester API and needs `NT SERVICE\BackupAgent` in Backup Operators (`install.ps1 -BinaryDirectory .\bin -EnableVss`, see `deploy/release/README-agent-windows.txt`); a missing membership is reported as `PermissionDenied`, other snapshot errors as `SnapshotFailed` / `InvalidConfiguration`, never as `StagingInvalid` |
 | `replicaRepair` | **on** | policy exception so multi-destination repair keeps working; off removes the manual repair routes and stops automatic repair |
-| `mountedCentral` | off | internal-network option: off means a job with a central destination is refused unless its agent reports `storage.central-upload`, and a central backup completes only with the server's own size and SHA-256 evidence; on lets agents with a mounted central share keep writing without the upload protocol |
 
 Disabling SMB or SMS retains existing resources. Re-enabling SMS permits queued deliveries to resume; already-issued SMB credentials cannot be recalled by changing the flag.
 
@@ -362,8 +354,7 @@ Same-site, deleted or failed copies do not satisfy the off-site requirement; a
 successful connection probe alone never establishes compliance. Site/media facts are snapshotted at run
 admission; changing a connection never rewrites an old run's compliance.
 Policy failure keeps every successfully verified copy available and accounted
-for while reporting the run failed. Agents must advertise `backup.three-two-one`
-and the relevant `storage.s3`/`storage.smb` capabilities.
+for while reporting the run failed.
 
 For hard storage limits, admission reserves an estimate from the previous artifact.
 After staging and hashing, the agent requests an atomic adjustment for the actual
@@ -414,7 +405,7 @@ SMB configuration is `host` and `share`; `username`, `password`, and optional
 never global `net use` credentials; apply SMB signing/encryption policy on the
 Windows client and NAS. Linux needs no mount privilege or `cifs-utils`: the agent
 uses a managed SMB client (SMBLibrary, LGPL-3.0, linked dynamically; see
-`THIRD-PARTY-SMBLIBRARY.txt`) over TCP 445 with NTLMv2 and SMB 2.1 to 3.1.1. SMB 3
+`src/providers/storage/smb/THIRD-PARTY-NOTICES.txt`) over TCP 445 with NTLMv2 and SMB 2.1 to 3.1.1. SMB 3
 encryption (AES-128-CCM) is used whenever the server offers or requires it; a
 server without encryption is accepted. Not supported on Linux: Kerberos-only
 servers and servers that allow only AES-GCM. Content is written to a hidden
@@ -484,7 +475,7 @@ Run from this directory.
 | MSSQL integration | `dotnet test tests/integration-tests -c Release --filter "FullyQualifiedName~IntegrationTests.MsSql\|FullyQualifiedName~BackupPipelineSmoke"` | Docker |
 | Windows | `dotnet test tests/windows-tests -c Release` | Windows host |
 
-**Frozen features' tests.** Tests of Windows VSS, Linux snapshots, SMS, backup size anomaly, external secrets and SMB carry `[Trait("Category", "Frozen")]` and are left out of every `dotnet test` run: `Directory.Build.props` points all test projects at `tests/default.runsettings` (`Category!=Frozen`), and a `--filter` you pass is combined with it. Run them on demand with `scripts/integration/run-frozen-tests.sh`, or per project with `dotnet test tests/unit-tests -p:IncludeFrozenTests=true --filter "Category=Frozen"` (the Windows VSS test: `tests/windows-tests`, on Windows). Replica repair stays on by default, so its tests are not frozen. A new test of a frozen feature takes the same trait.
+**Frozen features' tests.** Tests of Windows VSS and SMB carry `[Trait("Category", "Frozen")]` and are left out of every `dotnet test` run: `Directory.Build.props` points all test projects at `tests/default.runsettings` (`Category!=Frozen`), and a `--filter` you pass replaces that filter. Run them on demand with `scripts/integration/run-frozen-tests.sh`, or per project with `dotnet test tests/unit-tests -p:IncludeFrozenTests=true --filter "Category=Frozen"` (the Windows VSS test: `tests/windows-tests`, on Windows). Replica repair stays on by default, so its tests are not frozen. A new test of a frozen feature takes the same trait.
 
 The integration fixtures start their own PostgreSQL 18 Alpine, SQL Server 2025 (plus a second one for the cross-instance restore row) and SFTP (`atmoz/sftp`) containers with Testcontainers, and the real-Agent.Host smokes publish the agent from this repository once per test run (`dotnet publish` without the Go direct-download helper, which these tests never use). Docker and the .NET SDK are the only prerequisites; no variable has to be set.
 
@@ -499,7 +490,7 @@ Other integration test variables:
 - `BACKUP_PLATFORM_TEST_POSTGRES_OLD_TOOLS_DIRECTORY`: required absolute directory containing older `pg_dump` and `pg_restore` for compatibility-refusal tests (PostgreSQL 16 clients work against the test server).
 - Limit collection parallelism on high-core hosts to avoid exhausting the database connection limit.
 
-CI runs the unit, architecture and a fast subset of the agent tests in the Backend job, and the whole integration project in the Integration job; Windows tests run only through the manual `windows.yml`. For the helper scripts that start disposable databases and run the integration suites, see [scripts/README.md](../scripts/README.md).
+CI runs the unit, architecture and a fast subset of the agent tests in the Backend job, and pull requests run affected integration slices in guarded parts; the nightly workflow runs the complete integration suite in six parts. Windows tests run only through the manual `windows.yml`. For the helper scripts that start disposable databases and run the integration suites, see [scripts/README.md](../scripts/README.md).
 
 ## Windows file permissions
 
@@ -567,10 +558,13 @@ Configure agent-local roots, for example
 
 With no `FileSources`, the picker browses the whole computer: `/` on Linux and
 every ready fixed or removable drive on Windows, minus a fixed list of system
-and sensitive paths (`/proc`, `/sys`, `/dev`, `/run`, `/tmp`, `/var/tmp`,
-`/lost+found`, `/etc`, `/root`; on Windows the Windows, Program Files,
-ProgramData and Recovery trees, `$Recycle.Bin`, `System Volume Information` and
-the paging files). Narrow that default at install time with repeated
+and sensitive paths: on Linux `/proc`, `/sys`, `/dev`, `/run`, `/tmp`,
+`/var/tmp`, `/lost+found`, the agent's own directories
+(`/etc/backup-platform-agent*`, `/opt/backup-platform-agent*`,
+`/var/lib/backup-platform-agent*`), active swap files and the configured disk
+folder; on Windows the Windows, Program Files, Program Files (x86), ProgramData
+and Recovery trees, `$Recycle.Bin`, `System Volume Information`, the paging
+files and the agent's own directories. Narrow that default at install time with repeated
 `--file-roots DIR` (Linux installer) or `-FileRoots DIR` (Windows installer); the values
 are stored as `Agent__Backup__BrowseRoots__0=DIR`.
 
@@ -581,29 +575,29 @@ searched by name, and several folders and single files can be ticked in one
 job. Each row shows the name, its kind (folder, file or link) and, for files,
 its size. The selection is stored as the root reference plus root-relative
 paths, never an arbitrary host path, and the full root path is never shown.
-Listing needs an agent that advertises `file-system.browse`; with an older
-agent the wizard keeps the manual reference and relative-path fields. The
-backend re-validates every path and entry, the agent lists one directory level
+The backend re-validates every path and entry, the agent lists one directory level
 at a time (folders first), refuses traversal and absolute paths, and shows a
 symbolic link without ever entering it. An invalid entry (a bad name, a relative
 root, an unknown snapshot kind, or a snapshot whose feature is off) is logged
 and skipped at startup; it never stops the agent or its database backups.
 Include/exclude wildcards and symlink Skip/Preserve apply to
-that selection. Optional root settings are `SnapshotKind` and `SnapshotSource`;
-VSS snapshot sources require the native tools and privileges described in [scripts/README.md](../scripts/README.md).
+that selection. Optional root settings are `SnapshotKind`, `SnapshotSource` and
+`ExcludedPaths`; Windows VSS snapshot sources require the native tools and
+privileges described in [deploy/release/README-agent-windows.txt](deploy/release/README-agent-windows.txt).
 Without a snapshot, locked, unreadable, or changing files fail the backup rather
 than silently producing an incomplete artifact.
 
-Restore uses the original configured reference or another configured root plus a
-relative target directory. The wizard requires a successful precheck and explicit
-confirmation before overwriting. Selected files are manifest/checksum-verified
-before publication; changing the selection or destination invalidates precheck.
+File restore writes a new folder under the agent's ready restore folder and
+never overwrites an existing file. The wizard requires a successful precheck;
+replacing an existing database requires explicit confirmation. Selected files
+are manifest/checksum-verified before publication; changing the selection or
+destination invalidates precheck.
 Preserved symlinks must have confined relative targets without intermediate
 symlink components. Link chains are rejected rather than resolved, including
 chains planned by the selected manifest and paths hidden by `.`/`..` normalization.
-All selected links are checked before replacing any destination file.
+All selected links are checked before any file is restored.
 
-## Sealed audit and backup reports
+## Sealed audit
 
 Enable new audit signatures with `Audit:SigningKeyPemPath` (absolute path to an
 operator-provisioned ECDSA P-256 private key) and `Audit:SigningKeyId`. Keep the key
@@ -616,8 +610,3 @@ optional `after` and `limit` (1–1000), to distinguish Verified, Invalid,
 UnknownKey and Unsealed records. Per-record signatures detect changed payloads,
 not deletion of whole records; export records and public keys to independently
 controlled storage for deletion-resistant audit retention.
-
-Tenant members and platform administrators can query `/api/tenants/{tenantId}/reports/backups` with optional
-`from`/`to` timestamps. The default interval is the last 30 days; the maximum is
-366 days. Results include succeeded, failed and cancelled totals plus daily and
-per-job outcomes, restricted to that tenant.

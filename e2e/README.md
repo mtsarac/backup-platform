@@ -182,7 +182,6 @@ S5 real-agent browser route (required for `tests/s5-real` WebRTC direct download
 | Variable | Default | Used for |
 |---|---|---|
 | `E2E_NETNS_ROUTE` | unset | CIDR added inside the Chromium `pasta` namespace to reach the compose bridge (set to the S5 `S5_NETWORK_PREFIX.0/24`, e.g. `10.97.0.0/24`); no mDNS flag needed |
-| `AGENT_CENTRAL_SCOPE` | tenant id from `realWorld()` | `Agent:Backup:CentralStorage:TenantScope` of the enrolled `s5-agent` container |
 
 ## `/tmp` policy
 
@@ -342,7 +341,7 @@ later clones. Normal process exit drops the template; forced termination may lea
 Frontend tests use two `vmThreads` workers to reuse expensive jsdom environments while retaining file isolation.
 Run `bun run test` from `backup-frontend`, or append a test-file path for an explicit focused selection.
 These startup optimizations do not remove cases or change full-acceptance filters.
-Tests of frozen features (VSS, Linux snapshots, SMS, size anomaly, external secrets, SMB) are excluded from default backend runs;
+Tests of frozen features (VSS, Linux snapshots, SMS, external secrets, SMB) are excluded from default backend runs;
 `scripts/integration/run-frozen-tests.sh [--no-build]` runs them (unit, agent, integration).
 
 Storage connections smoke (real Central backup -> download -> restore,):
@@ -504,7 +503,7 @@ the other. Nothing here is a production agent, provider or database writer.
 
 The fixture syncs the bounded-upload capability and refuses synthetic metadata larger than a claimed hard-quota bound.
 A fresh counted job under a finite hard policy starts without a reservation. The current protocol-only fixture cannot call the measured-size decision endpoint,
-so use an explicit WarnOnly policy or unlimited override for synthetic publication, then restore the hard policy before exercising reservations.
+so use an unlimited override for synthetic publication, then restore the hard policy before exercising reservations.
 Hard-quota decisions are verified separately by PostgreSQL integration tests.
 
 ## Secure download verification (M4)

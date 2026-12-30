@@ -4,16 +4,14 @@ using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Backups;
 using BackupPlatform.Infrastructure.Persistence;
-using BackupPlatform.Notifications;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.IntegrationTests;
 
-internal sealed class RunStoreFacade(DbContextOptions<PlatformDbContext> options, IBackupAdmissionPolicy admission, TimeSpan reservationTimeToLive, BackupExecutionOptions? limits = null, Func<double>? jitter = null,
-    NotificationOptions? notifications = null, ILogger<PostgreSqlBackupRunPlatformStore>? log = null, FeatureFlags? flags = null) : IBackupRunStore, IBackupRunPlatformStore
+internal sealed class RunStoreFacade(DbContextOptions<PlatformDbContext> options, IBackupAdmissionPolicy admission, TimeSpan reservationTimeToLive, BackupExecutionOptions? limits = null, Func<double>? jitter = null, FeatureFlags? flags = null) : IBackupRunStore, IBackupRunPlatformStore
 {
-    private readonly PostgreSqlBackupRunPlatformStore _platform = new(options, reservationTimeToLive, limits, jitter, notifications, log, flags);
+    internal DbContextOptions<PlatformDbContext> Options => options;
+    private readonly PostgreSqlBackupRunPlatformStore _platform = new(options, reservationTimeToLive, limits, jitter);
     private IBackupRunStore For(TenantId tenantId) => new PostgreSqlBackupRunStore(options, new MutableTenantContext(tenantId), admission, flags);
 
     public Task<BackupJob?> CreateJobAsync(BackupJob job, CancellationToken cancellationToken, UserId? actor = null) => For(job.TenantId).CreateJobAsync(job, cancellationToken, actor);
@@ -37,7 +35,6 @@ internal sealed class RunStoreFacade(DbContextOptions<PlatformDbContext> options
     public Task<BackupMutationResult> SetPauseAsync(TenantId tenantId, Guid runId, bool resume, DateTimeOffset now, CancellationToken cancellationToken, UserId? actor = null) => For(tenantId).SetPauseAsync(tenantId, runId, resume, now, cancellationToken, actor);
     public Task<IReadOnlyList<TransferCheckpoint>> GetCheckpointsAsync(TenantId tenantId, Guid attemptId, CancellationToken cancellationToken) => _platform.GetCheckpointsAsync(tenantId, attemptId, cancellationToken);
 
-    public Task<TenantId?> FindRunTenantAsync(Guid runId, CancellationToken cancellationToken) => _platform.FindRunTenantAsync(runId, cancellationToken);
     public Task<BackupClaim?> ClaimNextAsync(TenantId tenantId, AgentId agentId, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken) => _platform.ClaimNextAsync(tenantId, agentId, now, leaseDuration, cancellationToken);
     public Task<BackupClaim?> GetAttemptAsync(TenantId tenantId, AgentId agentId, Guid attemptId, CancellationToken cancellationToken) => _platform.GetAttemptAsync(tenantId, agentId, attemptId, cancellationToken);
     public Task<BackupMutationResult> StartAttemptAsync(BackupLeaseCommand command, CancellationToken cancellationToken) => _platform.StartAttemptAsync(command, cancellationToken);

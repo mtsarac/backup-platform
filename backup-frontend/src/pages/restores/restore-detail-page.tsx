@@ -32,7 +32,7 @@ import { canCancelRestore, databaseStateLabel, isActiveRestore, precheckLabel, v
 import type { RestorePrefill, RestoreStatus, RestoreView } from '@/features/restores/types'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { formatDateTime, formatDuration, formatPercent } from '@/lib/format'
-import { actionLabel, describeFailure } from '@/lib/api/failure-messages'
+import { actionLabel, describeFailure, failureMessage } from '@/lib/api/failure-messages'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { useVisibleTab } from '@/hooks/use-visible-tab'
 import { statusLabel } from '@/lib/status'
@@ -115,7 +115,6 @@ function technicalItems(restore: RestoreView): TechnicalItem[] {
     ...(restore.effectiveTargetTime ? [{ label: restore.status === 'Succeeded' ? tx('Geri yüklenen an (UTC)') : tx('Geri yükleme anı (UTC)'), value: restore.effectiveTargetTime }] : []),
     ...(restore.parts ?? []).filter(part => part.outcome === 'Failed' && part.firstLsn != null && part.lastLsn != null)
       .map(part => ({ label: tx('{0}. parça LSN aralığı', { '0': part.ordinal }), value: `${part.firstLsn} - ${part.lastLsn}` })),
-    ...(restore.reason ? [{ label: tx('Sunucu mesajı'), value: restore.reason }] : []),
     ...(restore.targetState ? [{ label: tx('Hedef durumu kodu'), value: restore.targetState }] : []),
     { label: tx('Kaynak erişimi'), value: restore.sourceAccess === 'AgentLocal' ? tx('Yedekleme bilgisayarındaki kopya') : tx('Merkezi depolama') },
     { label: tx('Kopya koruması'), value: restore.replicaPinned ? tx('Geri yükleme için silmeye karşı korunuyor') : tx('Geri yükleme koruması sona erdi') },
@@ -123,7 +122,7 @@ function technicalItems(restore: RestoreView): TechnicalItem[] {
     ...(restore.cancellationRequestedAt ? [{ label: tx('İptal isteği'), value: formatDateTime(restore.cancellationRequestedAt) }] : []),
     { label: tx('Deneme sayısı'), value: String(restore.attempts.length) },
     ...(restore.purpose === 'Verification' ? (restore.result?.verification?.checks ?? []).filter(check => check.message).map(check => ({ label: verificationCheckLabel(check.checkId), value: check.message })) : []),
-    ...(restore.cleanup?.reason && restore.cleanup.state !== 'Completed' ? [{ label: restore.cleanup.kind === 'RollbackCopy' ? tx('Rollback kopyası sunucu mesajı') : tx('Geçici Database sunucu mesajı'), value: restore.cleanup.reason }] : []),
+    ...(restore.cleanup?.lastFailureCode && restore.cleanup.state !== 'Completed' ? [{ label: tx('Hata kodu'), value: `${failureMessage(restore.cleanup.lastFailureCode, 'restore')} (${restore.cleanup.lastFailureCode})` }] : []),
     ...(restore.result ? technicalChecks(dedupeChecks(restore.result.preCheck ?? [])) : []),
     ...(restore.result?.warnings?.map((warning, index) => ({ label: index === 0 ? warning.code : `${warning.code} (${index + 1})`, value: restoreWarningText(warning) ?? (warning.message || safeRestoreCode(warning.code)) })) ?? []),
   ]
@@ -229,7 +228,7 @@ function RestoreDetail({ id }: { id: string }) {
           {...failure}
           {...(partFailure && restore.status === 'Failed' ? { what: partFailure } : {})}
           {...(restore.status === 'Failed' && restore.failureCode ? {} : { what: restore.status === 'AgentLost' ? tx('Yedekleme bilgisayarıyla bağlantı koptu.') : tx('Geri yükleme iptal edildi.') })}
-          dataImpact={fileRestore ? tx('Başarısız veya iptal edilmiş işlemden sonra hedef dosyaları ve varsa korunan geri dönüş verilerini kontrol edin; elle müdahale gerekebilir.') : tx("Bu durum veritabanının sağlıklı olduğunu göstermez. Hedef veritabanının durumunu kontrol edin; elle müdahale gerekebilir.")}
+          dataImpact={fileRestore ? tx('Başarısız veya iptal edilmiş işlemden sonra hedef dosyaları kontrol edin; elle müdahale gerekebilir.') : tx("Bu durum veritabanının sağlıklı olduğunu göstermez. Hedef veritabanının durumunu kontrol edin; elle müdahale gerekebilir.")}
           control={restore.status === 'Failed' ? failureControl(restore.failureCode) : restore.status === 'Cancelled' ? failureControl(null, true) : undefined} /></section>}
         <Tabs label={tx("Geri yükleme bölümleri")} idPrefix="restore" value={tab} onChange={value => update({ tab: value === 'summary' ? undefined : value }, { state: location.state })} items={[
           { value: 'summary', label: tx('Özet') }, { value: 'details', label: tx('Seçenekler') }, { value: 'attempts', label: tx('Denemeler') }, { value: 'parts', label: tx('Parçalar') }, { value: 'checks', label: tx('Doğrulama sonucu') },
@@ -248,7 +247,7 @@ function RestoreDetail({ id }: { id: string }) {
               {chainDescription && <SettingRow name={tx("Zincir")} value={chainDescription} />}
               <SettingRow name={tx("Yedekleme bilgisayarı")} value={<span className="flex flex-wrap gap-x-4">
                 <span>{computer}</span>
-                <span>{tx("Mod")}: {fileRestore ? restore.mode === 'ReplaceExistingDatabase' ? tx('Mevcut dosyaların üzerine yazmaya izin ver') : tx('Mevcut dosyaların üzerine yazılmaz') : restoreModeLabel(restore.mode)}</span>
+                {!fileRestore && <span>{tx("Mod")}: {restoreModeLabel(restore.mode)}</span>}
               </span>} />
               <SettingRow name={tx("Zaman")} value={<span className="flex flex-wrap gap-x-4">
                 <span>{tx("Başlangıç")}: <RelativeTime value={restore.startedAt} /></span>
@@ -269,7 +268,6 @@ function RestoreDetail({ id }: { id: string }) {
             <Fact label={tx("Dosya bütünlüğü kontrolü istendi")}>{yesNo(restore.options.verifyChecksum)}</Fact>
             <Fact label={tx("Yedek doğrulaması istendi")}>{yesNo(restore.options.verifyBackup)}</Fact>
             {fileRestore ? <>
-              <Fact label={tx('Hedef göreli klasör')}>{fileRestore.relativeDirectory || '.'}</Fact>
               <Fact label={tx('Geri yükleme kapsamı')}>{fileRestore.paths?.join(', ') ?? tx('Tüm dosya ve klasörler')}</Fact>
             </> : <Fact label={tx("Aktif bağlantıları sonlandır")}>{yesNo(restore.options.terminateActiveConnections)}</Fact>}
           </Facts></Section>}
@@ -301,7 +299,7 @@ function RestoreDetail({ id }: { id: string }) {
     <ConfirmDialog destructive open={confirmOpen && mayCancel} onClose={() => setConfirmOpen(false)} title={tx("Geri yükleme iptal edilsin mi?")}
       consequence={{
         what: fileRestore
-          ? tx('Başarısız veya iptal edilmiş işlemden sonra hedef dosyaları ve varsa korunan geri dönüş verilerini kontrol etmeniz gerekebilir.')
+          ? tx('Başarısız veya iptal edilmiş işlemden sonra hedef dosyaları kontrol etmeniz gerekebilir.')
           : tx("İptal isteği yedekleme bilgisayarına iletilir; veritabanı motoru işlemi anında durdurmayabilir. Başlamış bir geri yükleme hedef veritabanını kısmen geri yüklenmiş veya bilinmeyen durumda bırakabilir."),
         who: fileRestore
           ? tx("Hedef klasördeki dosyalar etkilenir. İptal, dosyaların tutarlı durumda olduğunu garanti etmez.")

@@ -9,6 +9,10 @@ public sealed class NotificationPolicy : ITenantOwned
     public const int MinimumAgentOfflineMinutes = 5, MaximumAgentOfflineMinutes = 1440;
     public const int MaximumReminderIntervalHours = 168;
     public const int MinimumPerHour = 1, MaximumPerHour = 200;
+    public const int DefaultAgentOfflineAfterMinutes = 15;
+    public const int DefaultReminderIntervalHours = 24;
+    public const int DefaultMaxNotificationsPerHour = 30;
+    public const NotificationSeverity DefaultMinimumSeverity = NotificationSeverity.Warning;
 
     private NotificationPolicy()
     {
@@ -25,13 +29,13 @@ public sealed class NotificationPolicy : ITenantOwned
         TenantId = tenantId;
         EventTypes = [.. NotificationEventTypes.Selectable];
         ChannelKinds = [NotificationChannelKind.Email, NotificationChannelKind.Webhook, NotificationChannelKind.Sms];
-        MinimumSeverity = NotificationSeverity.Warning;
+        MinimumSeverity = DefaultMinimumSeverity;
         RecoveryNotifications = true;
         Enabled = true;
         ActiveSince = BackupGuard.Timestamp(now);
-        AgentOfflineAfterMinutes = 15;
-        ReminderIntervalHours = 24;
-        MaxNotificationsPerHour = 30;
+        AgentOfflineAfterMinutes = DefaultAgentOfflineAfterMinutes;
+        ReminderIntervalHours = DefaultReminderIntervalHours;
+        MaxNotificationsPerHour = DefaultMaxNotificationsPerHour;
         CreatedAt = BackupGuard.Timestamp(now);
         UpdatedAt = CreatedAt;
     }
@@ -53,33 +57,14 @@ public sealed class NotificationPolicy : ITenantOwned
     public static NotificationPolicy Defaults(TenantId tenantId, DateTimeOffset now) => new(Guid.NewGuid(), tenantId, now);
 
     public bool Admits(string eventType, NotificationSeverity severity) =>
-        Enabled && ChannelKinds.Count > 0 && EventTypes.Contains(eventType) && severity >= MinimumSeverity;
+        Enabled && NotificationEventTypes.IsSelectable(eventType) && severity >= DefaultMinimumSeverity;
 
-    public bool Update(
-        bool enabled, IEnumerable<string> eventTypes, NotificationSeverity minimumSeverity, IEnumerable<NotificationChannelKind> channelKinds,
-        bool recoveryNotifications, int agentOfflineAfterMinutes, int reminderIntervalHours, int maxNotificationsPerHour, DateTimeOffset now)
+    public bool Update(bool enabled, bool recoveryNotifications, DateTimeOffset now)
     {
-        var types = eventTypes.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        var kinds = channelKinds.Distinct().Order().ToList();
-        if (types.Any(type => !NotificationEventTypes.IsSelectable(type))) throw new ArgumentException("Unknown event type.", nameof(eventTypes));
-        if (kinds.Any(kind => !Enum.IsDefined(kind))) throw new ArgumentException("Unknown channel kind.", nameof(channelKinds));
-        if (!Enum.IsDefined(minimumSeverity)) throw new ArgumentException("Unknown severity.", nameof(minimumSeverity));
-        if (agentOfflineAfterMinutes is < MinimumAgentOfflineMinutes or > MaximumAgentOfflineMinutes) throw new ArgumentOutOfRangeException(nameof(agentOfflineAfterMinutes));
-        if (reminderIntervalHours is < 0 or > MaximumReminderIntervalHours) throw new ArgumentOutOfRangeException(nameof(reminderIntervalHours));
-        if (maxNotificationsPerHour is < MinimumPerHour or > MaximumPerHour) throw new ArgumentOutOfRangeException(nameof(maxNotificationsPerHour));
-        var unchanged = Enabled == enabled && EventTypes.SequenceEqual(types) && MinimumSeverity == minimumSeverity && ChannelKinds.SequenceEqual(kinds)
-            && RecoveryNotifications == recoveryNotifications && AgentOfflineAfterMinutes == agentOfflineAfterMinutes
-            && ReminderIntervalHours == reminderIntervalHours && MaxNotificationsPerHour == maxNotificationsPerHour;
-        if (unchanged) return false;
+        if (Enabled == enabled && RecoveryNotifications == recoveryNotifications) return false;
         if (enabled && !Enabled) ActiveSince = BackupGuard.Timestamp(now);
         Enabled = enabled;
-        EventTypes = types;
-        MinimumSeverity = minimumSeverity;
-        ChannelKinds = kinds;
         RecoveryNotifications = recoveryNotifications;
-        AgentOfflineAfterMinutes = agentOfflineAfterMinutes;
-        ReminderIntervalHours = reminderIntervalHours;
-        MaxNotificationsPerHour = maxNotificationsPerHour;
         UpdatedAt = BackupGuard.Timestamp(now);
         return true;
     }

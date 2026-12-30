@@ -90,7 +90,7 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
 
     private static byte[] Content(int length) => Enumerable.Range(0, length).Select(i => (byte)(i * 31 + 7)).ToArray();
 
-    private async Task<Arrangement> ArrangeAsync(long? limit = null, long? reservation = null, QuotaEnforcementMode? enforcement = null, bool kestrel = false, bool firstBackup = false, MutableClock? clock = null, bool bound = true, IReadOnlyDictionary<string, string?>? configuration = null)
+    private async Task<Arrangement> ArrangeAsync(long? limit = null, long? reservation = null, bool kestrel = false, bool firstBackup = false, MutableClock? clock = null, bool bound = true, IReadOnlyDictionary<string, string?>? configuration = null)
     {
         var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "central-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -99,19 +99,6 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
             services.RemoveAll<IBackupStorageResolver>();
             services.AddSingleton<IBackupStorageResolver>(bound ? new TenantCentral(root) : new UnboundStorage());
         });
-        await using (var db = fixture.CreatePlatformContext())
-        {
-            db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
-                BackupTaskProtocol.CentralUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
-            if (firstBackup)
-            {
-                db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
-                    BackupTaskProtocol.QuotaBoundedUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
-                db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
-                    BackupTaskProtocol.QuotaDecisionCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
-            }
-            await db.SaveChangesAsync();
-        }
         if (firstBackup && limit is { } packageBytes)
         {
             var quota = new QuotaWorld(fixture);
@@ -135,8 +122,7 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         if (!firstBackup && limit is { } bytes)
         {
             var quota = new QuotaWorld(fixture);
-            var policy = enforcement is { } mode ? await AdmissionTestKit.CreatePolicyAsync(quota, mode) : null;
-            await quota.AssignAsync(scenario.Setup.Tenant.Id, await quota.PlanAsync(bytes, policy));
+            await quota.AssignAsync(scenario.Setup.Tenant.Id, await quota.PlanAsync(bytes));
             scenario.Clock.Advance(TimeSpan.FromSeconds(2));
             var now = DateTimeOffset.UtcNow;
             await AdmissionTestKit.InsertReservationAsync(fixture, scenario.Setup.Tenant.Id, run, reservation ?? 1, now, now.AddHours(6));
@@ -365,18 +351,6 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.NotNull(second_response);
         Assert.False(File.Exists(a.PathOf(second)));
-    }
-
-    [Fact]
-    public async Task FinitePackageOverridesWarnOnlyPolicy()
-    {
-        await using var a = await ArrangeAsync(limit: 100 * Mb, enforcement: QuotaEnforcementMode.WarnOnly);
-        var key = a.NewKey();
-
-        using var response = await PutAsync(a, new ByteArrayContent(Content(1024)), key);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.True(File.Exists(a.PathOf(key)));
     }
 
     [Fact]
@@ -841,20 +815,6 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
             var agents = new List<EnrolledAgent> { scenario.Agent };
             for (var i = 0; i < 3; i++)
                 agents.Add(await scenario.World.DeclareBackupCapabilityAsync(await scenario.World.EnrollAsync(scenario.Setup)));
-
-            await using (var capDb = fixture.CreatePlatformContext())
-            {
-                foreach (var enrolled in agents)
-                {
-                    capDb.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(enrolled.AgentId), tenant,
-                        BackupTaskProtocol.CentralUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
-                    capDb.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(enrolled.AgentId), tenant,
-                        BackupTaskProtocol.QuotaBoundedUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
-                    capDb.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(enrolled.AgentId), tenant,
-                        BackupTaskProtocol.QuotaDecisionCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
-                }
-                await capDb.SaveChangesAsync();
-            }
 
             var starts = new List<(EnrolledAgent Agent, Guid Job, Guid Run, TaskClaim Claim, string Key)>();
             for (var i = 0; i < agents.Count; i++)

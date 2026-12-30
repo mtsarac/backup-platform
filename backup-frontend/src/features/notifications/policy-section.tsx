@@ -7,7 +7,7 @@ import { DesktopNotice, ErrorNotice, Notice } from '@/components/ui/notice'
 import { Section } from '@/components/ui/section'
 import { QueryState } from '@/components/data/query-state'
 import { useNotificationPolicy, useUpdateNotificationPolicy } from './hooks'
-import { visibleEventTypes } from './types'
+import { eventTypes } from './types'
 import { eventTypeLabels } from './labels'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
@@ -19,7 +19,7 @@ function PolicyForm({ policy }: { policy: NotificationPolicy }) {
   const large = useLargeScreen()
   const save = useUpdateNotificationPolicy()
   const { tenant } = useTenant()
-  const [changes, setChanges] = useState<Pick<PolicyInput, 'enabled' | 'recoveryNotifications'>>({})
+  const [changes, setChanges] = useState<PolicyInput>({})
   const enabled = changes.enabled ?? policy.enabled
   const recovery = changes.recoveryNotifications ?? policy.recoveryNotifications
   function change(field: 'enabled' | 'recoveryNotifications', value: boolean) {
@@ -42,7 +42,7 @@ function PolicyForm({ policy }: { policy: NotificationPolicy }) {
       </> : <dl className="space-y-1 text-sm">
         <div><dt className="inline text-muted-foreground">{tx("Bildirimler etkin")}: </dt><dd className="inline text-foreground">{enabled ? tx('Açık') : tx('Kapalı')}</dd></div>
         <div><dt className="inline text-muted-foreground">{tx("Düzelme bildirimleri gönder")}: </dt><dd className="inline text-foreground">{recovery ? tx('Açık') : tx('Kapalı')}</dd></div>
-        <div><dt className="inline text-muted-foreground">{tx("Olaylar")}: </dt><dd className="inline text-foreground">{visibleEventTypes().filter(type => policy.eventTypes.includes(type)).map(type => eventTypeLabels[type] ?? type).join(', ')}</dd></div>
+        <div><dt className="inline text-muted-foreground">{tx("Olaylar")}: </dt><dd className="inline text-foreground">{eventTypes.map(type => eventTypeLabels[type] ?? type).join(', ')}</dd></div>
       </dl>}
       {!large && <DesktopNotice />}
       {save.isError && <ErrorNotice error={save.error} />}

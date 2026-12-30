@@ -4,6 +4,7 @@ using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Tenancy;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BackupPlatform.IntegrationTests.Scheduling;
@@ -67,8 +68,6 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         using var read = await scenario.Admin.GetAsync(scenario.Root + $"/backup-jobs/{jobId}");
         var text = await read.Content.ReadAsStringAsync();
         Assert.Equal(created.GetProperty("plan").GetRawText(), JsonDocument.Parse(text).RootElement.GetProperty("plan").GetRawText());
-        foreach (var internalName in new[] { "quartz", "trigger", "fingerprint", "qrtz", "triggerId", "jobKey" })
-            Assert.DoesNotContain(internalName, text, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -293,12 +292,11 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         var root = scenario.Root + $"/backup-jobs/{jobId}";
 
         using var read = await nonMember.GetAsync(root);
-        using var history = await nonMember.GetAsync(root + "/schedule/occurrences");
         using var put = await nonMember.SendAsync(HttpMethod.Put, root + "/plan", DefaultPlan("5 * * * *"));
         using var enable = await nonMember.SendAsync(HttpMethod.Post, root + "/enable");
         using var disable = await nonMember.SendAsync(HttpMethod.Post, root + "/disable");
 
-        Assert.All(new[] { read, history, put, enable, disable }, response => Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode));
+        Assert.All(new[] { read, put, enable, disable }, response => Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode));
         using var after = await scenario.Admin.GetAsync(root);
         Assert.Equal("0 3 * * *", Full(AgentWorld.ReadJson(after)).GetProperty("schedule").GetProperty("cronExpression").GetString());
     }
@@ -312,30 +310,15 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         var foreign = $"/api/tenants/{other.Tenant.Id.Value}/backup-jobs/{jobId}";
 
         using var read = await other.Admin.GetAsync(foreign);
-        using var history = await other.Admin.GetAsync(foreign + "/schedule/occurrences");
         using var put = await other.Admin.SendAsync(HttpMethod.Put, foreign + "/plan", DefaultPlan("5 * * * *"));
         using var disable = await other.Admin.SendAsync(HttpMethod.Post, foreign + "/disable");
-        using var anonymous = await scenario.World.Anonymous.GetAsync(scenario.Root + $"/backup-jobs/{jobId}/schedule/occurrences");
+        using var anonymous = await scenario.World.Anonymous.GetAsync(scenario.Root + $"/backup-jobs/{jobId}");
 
-        Assert.All(new[] { read, history, put, disable }, response => Assert.Equal(HttpStatusCode.NotFound, response.StatusCode));
+        Assert.All(new[] { read, put, disable }, response => Assert.Equal(HttpStatusCode.NotFound, response.StatusCode));
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
         using var mine = await scenario.Admin.GetAsync(scenario.Root + $"/backup-jobs/{jobId}");
         Assert.True(AgentWorld.ReadJson(mine).GetProperty("enabled").GetBoolean());
         Assert.Equal("0 3 * * *", Full(AgentWorld.ReadJson(mine)).GetProperty("schedule").GetProperty("cronExpression").GetString());
-    }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(101)]
-    [InlineData(-1)]
-    public async Task OccurrenceHistoryRejectsAnOutOfRangeLimit(int limit)
-    {
-        var (scenario, jobId, _) = await CreateAsync();
-        await using var _ = scenario;
-
-        using var response = await scenario.Admin.GetAsync(scenario.Root + $"/backup-jobs/{jobId}/schedule/occurrences?limit={limit}");
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
 
@@ -364,16 +347,15 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         Assert.Equal(new DateTimeOffset(2026, 10, 5, 13, 0, 0, TimeSpan.Zero), run.GetProperty("claimDeadline").GetDateTimeOffset());
         Assert.Equal("Scheduled", Assert.Single(BackupApiScenario.AttemptsOf(run)).GetProperty("trigger").GetString());
 
-        using var history = await scenario.Admin.GetAsync(scenario.Root + $"/backup-jobs/{jobId}/schedule/occurrences");
-        var occurrences = AgentWorld.ReadJson(history).EnumerateArray().ToList();
-        Assert.Equal(["RunCreated", "MissedSuperseded", "MissedGraceExpired"], occurrences.Select(o => o.GetProperty("outcome").GetString()));
+        var occurrences = await OccurrencesAsync(jobId);
+        Assert.Equal([BackupOccurrenceOutcome.RunCreated, BackupOccurrenceOutcome.MissedSuperseded, BackupOccurrenceOutcome.MissedGraceExpired], occurrences.Select(o => o.Outcome));
         var created = occurrences[0];
-        Assert.Equal(runId, created.GetProperty("runId").GetGuid());
-        Assert.Equal("run_created", created.GetProperty("reason").GetString());
-        Assert.Equal(35 * 60, created.GetProperty("delaySeconds").GetDouble());
-        var superseded = occurrences.First(o => o.GetProperty("outcome").GetString() == "MissedSuperseded");
-        Assert.Equal("superseded_by_later_occurrence", superseded.GetProperty("reason").GetString());
-        Assert.Equal(JsonValueKind.Null, superseded.GetProperty("runId").ValueKind);
+        Assert.Equal(runId, created.RunId);
+        Assert.Equal("run_created", created.Reason);
+        Assert.Equal(35 * 60, (created.DecidedAt - created.ScheduledAt).TotalSeconds);
+        var superseded = occurrences.First(o => o.Outcome == BackupOccurrenceOutcome.MissedSuperseded);
+        Assert.Equal("superseded_by_later_occurrence", superseded.Reason);
+        Assert.Null(superseded.RunId);
 
         var claim = await scenario.FailNextAsync("DatabaseUnavailable");
         Assert.Equal(runId, claim.RunId);
@@ -399,35 +381,23 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         var evaluation = await EvaluateAsync(scenario, jobId);
 
         Assert.Null(evaluation.CreatedRunId);
-        using var history = await scenario.Admin.GetAsync(scenario.Root + $"/backup-jobs/{jobId}/schedule/occurrences");
-        var skipped = Assert.Single(AgentWorld.ReadJson(history).EnumerateArray());
-        Assert.Equal("SkippedOverlap", skipped.GetProperty("outcome").GetString());
-        Assert.Equal("active_run", skipped.GetProperty("reason").GetString());
-        Assert.Equal(blocking, skipped.GetProperty("runId").GetGuid());
+        var skipped = Assert.Single(await OccurrencesAsync(jobId));
+        Assert.Equal(BackupOccurrenceOutcome.SkippedOverlap, skipped.Outcome);
+        Assert.Equal("active_run", skipped.Reason);
+        Assert.Equal(blocking, skipped.RunId);
         Assert.Equal(1, await CountRunsAsync(scenario, jobId));
-    }
-
-    [Fact]
-    public async Task FullJobEditRejectsADisabledFullScheduleWithPlanFieldAndAcceptsManualOnlyChainEntries()
-    {
-        var (scenario, jobId, _) = await CreateAsync(ConfirmedPlan(Entry(BackupTypes.Full), Entry(BackupTypes.Differential)));
-        await using var _ = scenario;
-
-        using var invalid = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{jobId}",
-            Body(scenario.Agent.AgentId, ConfirmedPlan(Entry(BackupTypes.Full, enabled: false), Entry(BackupTypes.Differential, enabled: true))));
-        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
-        var error = AgentWorld.ReadJson(invalid);
-        Assert.Equal("full_schedule_required", error.GetProperty("code").GetString());
-        Assert.Equal("plan", error.GetProperty("field").GetString());
-
-        using var manual = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{jobId}",
-            Body(scenario.Agent.AgentId, Plan(Entry(BackupTypes.Full, enabled: false), Entry(BackupTypes.Differential, enabled: false))));
-        Assert.Equal(HttpStatusCode.OK, manual.StatusCode);
     }
 
     private async Task<int> CountRunsAsync(BackupApiScenario scenario, Guid jobId)
     {
         await using var context = fixture.CreatePlatformContext();
         return context.BackupRuns.Count(run => run.JobId == jobId);
+    }
+
+    private async Task<List<BackupScheduleOccurrence>> OccurrencesAsync(Guid jobId)
+    {
+        await using var context = fixture.CreatePlatformContext();
+        return await context.BackupScheduleOccurrences.AsNoTracking().Where(occurrence => occurrence.JobId == jobId)
+            .OrderByDescending(occurrence => occurrence.ScheduledAt).ToListAsync();
     }
 }

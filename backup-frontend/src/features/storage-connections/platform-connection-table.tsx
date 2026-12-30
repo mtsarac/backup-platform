@@ -48,7 +48,6 @@ export function PlatformConnectionTable({ rows, providers, ops, showTenant, empt
   ]
   const details = (row: ConnectionView) => [
     { label: tx("Bağlantı kimliği"), value: row.id },
-    { label: tx("Kota kapsamı"), value: row.quotaScope },
     { label: tx("Replica"), value: tx("{0} Replica", { "0": formatNumber(row.replicaCount) }) },
     { label: tx("Tam boyut (bayt)"), value: formatNumber(row.storedBytes) },
     { label: tx("Sahiplik"), value: statusLabel('ownership', row.ownership) },

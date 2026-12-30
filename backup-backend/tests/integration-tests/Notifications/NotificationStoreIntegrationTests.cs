@@ -223,37 +223,17 @@ public sealed class NotificationStoreIntegrationTests : IAsyncLifetime
         Assert.Null(before.UpdatedAt);
         var switchedOn = _world.Clock.GetUtcNow();
 
-        await _world.EnableAsync(tenant, ["backup_failed"], "critical", ["email"], recovery: false, offlineMinutes: 30, reminderHours: 0, perHour: 5);
+        await _world.EnableAsync(tenant, recovery: false);
         _world.Clock.Advance(TimeSpan.FromHours(1));
-        var again = await _world.Admin().UpdatePolicyAsync(tenant, new PolicyCommand(true, ["backup_failed"], "critical", ["email"], false, 30, 0, 5), _world.Actor, default);
+        var again = await _world.Admin().UpdatePolicyAsync(tenant, new PolicyCommand(true, false), _world.Actor, default);
 
         Assert.Equal(NotificationOutcome.Unchanged, again.Outcome);
         await using var context = fixture.CreatePlatformContext();
         var row = await context.NotificationPolicies.AsNoTracking().SingleAsync(policy => policy.TenantId == tenant);
         Assert.Equal(switchedOn, row.ActiveSince);
-        Assert.Equal((NotificationSeverity.Critical, 30, 0, 5), (row.MinimumSeverity, row.AgentOfflineAfterMinutes, row.ReminderIntervalHours, row.MaxNotificationsPerHour));
-        Assert.Equal(["backup_failed"], row.EventTypes);
-        Assert.Equal([NotificationChannelKind.Email], row.ChannelKinds);
-    }
-
-    [Theory]
-    [InlineData("agentOfflineAfterMinutes", 4)]
-    [InlineData("reminderIntervalHours", 169)]
-    [InlineData("maxNotificationsPerHour", 201)]
-    public async Task A_threshold_outside_its_range_is_rejected(string field, int value)
-    {
-        var tenant = await TenantAsync();
-        var command = new PolicyCommand(true, ["backup_failed"], "warning", ["email"], true, 15, 24, 30);
-        command = field switch
-        {
-            "agentOfflineAfterMinutes" => command with { AgentOfflineAfterMinutes = value },
-            "reminderIntervalHours" => command with { ReminderIntervalHours = value },
-            _ => command with { MaxNotificationsPerHour = value }
-        };
-
-        var failure = await Assert.ThrowsAsync<InvalidNotificationException>(() => _world.Admin().UpdatePolicyAsync(tenant, command, _world.Actor, default));
-
-        Assert.Equal(field, failure.Field);
+        Assert.Equal((NotificationSeverity.Warning, 15, 24, 30), (row.MinimumSeverity, row.AgentOfflineAfterMinutes, row.ReminderIntervalHours, row.MaxNotificationsPerHour));
+        Assert.Equal(NotificationEventTypes.Selectable, row.EventTypes);
+        Assert.Equal([NotificationChannelKind.Email, NotificationChannelKind.Webhook, NotificationChannelKind.Sms], row.ChannelKinds);
     }
 
     [Fact]
@@ -444,7 +424,7 @@ public sealed class NotificationStoreIntegrationTests : IAsyncLifetime
         Assert.All(disabled, work => Assert.Null(work.Target));
 
         var (tenant2, _) = await SeedDueAsync(1);
-        await _world.Admin().UpdatePolicyAsync(tenant2, new PolicyCommand(false, ["agent_offline"], "warning", ["email"], true, 15, 24, 30), _world.Actor, default);
+        await _world.Admin().UpdatePolicyAsync(tenant2, new PolicyCommand(false, true), _world.Actor, default);
         Assert.Equal(NotificationDeliveryCodes.PolicyDisabled, Assert.Single(await store.ClaimDueAsync("w1", now, 10, TimeSpan.FromMinutes(2), 4, default)).Skip!.Code);
 
         var (tenant3, channel3) = await SeedDueAsync(1);

@@ -58,7 +58,6 @@ internal sealed class AgentHostSmokeProcess : IAsyncDisposable
         start.Environment["Agent__CredentialStoreDirectory"] = identityDirectory;
         start.Environment["Agent__Connectivity__HeartbeatInterval"] = "00:00:05";
         start.Environment["Agent__Connectivity__PollInterval"] = "00:00:05";
-        start.Environment["Agent__Connectivity__PushFallbackDelay"] = "00:00:00";
         start.Environment["Agent__Connectivity__MinimumPollSpacing"] = "00:00:01";
         var sql = stagingServer ?? MsSqlServer.ForAgentHost;
         var serverStaging = sql.StagingServerDirectory;

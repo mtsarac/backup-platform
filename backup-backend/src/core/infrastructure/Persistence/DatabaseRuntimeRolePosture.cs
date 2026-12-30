@@ -131,7 +131,7 @@ public static class DatabaseRuntimeRolePosture
             FROM pg_class relation
             JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace
             CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('DELETE')) privilege(name)
-            WHERE namespace.nspname IN ('public', 'quartz') AND relation.relkind IN ('r', 'p')
+            WHERE namespace.nspname = 'public' AND relation.relkind IN ('r', 'p')
             ORDER BY namespace.nspname, relation.relname, privilege.name
             """, connection))
         await using (var reader = await tables.ExecuteReaderAsync(cancellationToken))
@@ -140,8 +140,8 @@ public static class DatabaseRuntimeRolePosture
             {
                 var schema = reader.GetString(0);
                 var table = reader.GetString(1);
-                if (schema == "public" && !inventory.Contains(table)) continue;
-                if (schema == "public" && table == "user_notifications" && reader.GetString(2) == "UPDATE") continue;
+                if (!inventory.Contains(table)) continue;
+                if (table == "user_notifications" && reader.GetString(2) == "UPDATE") continue;
                 if (!reader.GetBoolean(3))
                     failures.Add($"runtime role \"{currentUser}\" is missing the {reader.GetString(2)} grant on table \"{schema}.{table}\"");
             }
@@ -185,7 +185,7 @@ public static class DatabaseRuntimeRolePosture
                    has_sequence_privilege(current_user, sequence.oid, 'SELECT')
             FROM pg_class sequence
             JOIN pg_namespace namespace ON namespace.oid = sequence.relnamespace
-            WHERE namespace.nspname IN ('public', 'quartz') AND sequence.relkind = 'S'
+            WHERE namespace.nspname = 'public' AND sequence.relkind = 'S'
             ORDER BY namespace.nspname, sequence.relname
             """, connection))
         await using (var reader = await sequences.ExecuteReaderAsync(cancellationToken))
@@ -201,7 +201,7 @@ public static class DatabaseRuntimeRolePosture
         await using (var schemas = new NpgsqlCommand("""
             SELECT namespace.nspname, has_schema_privilege(current_user, namespace.oid, 'USAGE')
             FROM pg_namespace namespace
-            WHERE namespace.nspname IN ('public', 'quartz')
+            WHERE namespace.nspname = 'public'
             ORDER BY namespace.nspname
             """, connection))
         await using (var reader = await schemas.ExecuteReaderAsync(cancellationToken))

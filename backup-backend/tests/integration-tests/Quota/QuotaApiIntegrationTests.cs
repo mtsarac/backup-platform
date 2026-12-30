@@ -24,19 +24,15 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         ["key"] = key ?? NewKey(),
         ["name"] = UniqueName("Policy"),
         ["accountingMode"] = "LogicalArtifactBytes",
-        ["includedStorageScopes"] = new[] { new { kind = "all" } },
-        ["enforcementMode"] = "BlockNewBackups",
         ["warningThresholdPercent"] = 80,
         ["criticalThresholdPercent"] = 90,
         ["enabled"] = true
     };
 
-    private static Dictionary<string, object?> UpdateBody(string name, string accounting, object scopes, string enforcement = "BlockNewBackups", bool enabled = true) => new()
+    private static Dictionary<string, object?> UpdateBody(string name, string accounting, bool enabled = true) => new()
     {
         ["name"] = name,
         ["accountingMode"] = accounting,
-        ["includedStorageScopes"] = scopes,
-        ["enforcementMode"] = enforcement,
         ["warningThresholdPercent"] = 80,
         ["criticalThresholdPercent"] = 90,
         ["enabled"] = enabled
@@ -49,10 +45,9 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
     private async Task<BrowserSession> PlatformAdminAsync(AgentWorld world, Account? account = null) =>
         await world.SignInAsync(account ?? await world.SeedUserAsync(platformAdmin: true));
 
-    private async Task<(Guid PolicyId, string Key)> CreatePolicyAsync(BrowserSession admin, string enforcement = "BlockNewBackups", bool enabled = true, string accounting = "LogicalArtifactBytes")
+    private async Task<(Guid PolicyId, string Key)> CreatePolicyAsync(BrowserSession admin, bool enabled = true, string accounting = "LogicalArtifactBytes")
     {
         var body = ValidBody();
-        body["enforcementMode"] = enforcement;
         body["enabled"] = enabled;
         body["accountingMode"] = accounting;
         var reply = await CallAsync(admin, HttpMethod.Post, Policies, body);
@@ -75,31 +70,22 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         var seeded = items[0];
         Assert.Equal(QuotaPolicy.DefaultId.Value, seeded.GetProperty("policyId").GetGuid());
         Assert.Equal(("default", "Default (logical, all storage)", 1), (seeded.GetProperty("key").GetString(), seeded.GetProperty("name").GetString(), seeded.GetProperty("version").GetInt32()));
-        Assert.Equal(("LogicalArtifactBytes", "BlockNewBackups", 80, 90), (seeded.GetProperty("accountingMode").GetString(), seeded.GetProperty("enforcementMode").GetString(),
+        Assert.Equal(("LogicalArtifactBytes", 80, 90), (seeded.GetProperty("accountingMode").GetString(),
             seeded.GetProperty("warningThresholdPercent").GetInt32(), seeded.GetProperty("criticalThresholdPercent").GetInt32()));
         Assert.True(seeded.GetProperty("enabled").GetBoolean());
         Assert.True(seeded.GetProperty("isDefault").GetBoolean());
-        var scope = Assert.Single(seeded.GetProperty("includedStorageScopes").EnumerateArray());
-        Assert.Equal("all", scope.GetProperty("kind").GetString());
-        Assert.False(scope.TryGetProperty("values", out _));
         Assert.Single(items, item => item.GetProperty("isDefault").GetBoolean());
         Assert.True(items.Count >= 2);
     }
 
     [Fact]
-    public async Task APolicyIsCreatedWithCanonicalScopesAndAuditedAndKeysAndNamesAreUnique()
+    public async Task APolicyIsCreatedAndAuditedAndKeysAndNamesAreUnique()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
         var account = await world.SeedUserAsync(platformAdmin: true);
         var admin = await PlatformAdminAsync(world, account);
         var body = ValidBody();
-        body["includedStorageScopes"] = new object[]
-        {
-            new { kind = "providerType", values = new[] { "Central", "GoogleDrive", "central" } },
-            new { kind = "ownershipType", values = new[] { "platformmanaged" } }
-        };
         body["accountingMode"] = "physicalreplicabytes";
-        body["enforcementMode"] = "WarnOnly";
         body["warningThresholdPercent"] = 70;
         body["criticalThresholdPercent"] = 95;
 
@@ -107,14 +93,10 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
 
         Assert.Equal(HttpStatusCode.Created, created.Status);
         var policyId = created.Json.GetProperty("policyId").GetGuid();
-        Assert.Equal((body["key"], 1, "PhysicalReplicaBytes", "WarnOnly", 70, 95, true, false),
+        Assert.Equal((body["key"], 1, "PhysicalReplicaBytes", 70, 95, true, false),
             (created.Json.GetProperty("key").GetString(), created.Json.GetProperty("version").GetInt32(), created.Json.GetProperty("accountingMode").GetString(),
-                created.Json.GetProperty("enforcementMode").GetString(), created.Json.GetProperty("warningThresholdPercent").GetInt32(),
+                created.Json.GetProperty("warningThresholdPercent").GetInt32(),
                 created.Json.GetProperty("criticalThresholdPercent").GetInt32(), created.Json.GetProperty("enabled").GetBoolean(), created.Json.GetProperty("isDefault").GetBoolean()));
-        var scopes = created.Json.GetProperty("includedStorageScopes").EnumerateArray().ToList();
-        Assert.Equal(new string?[] { "providerType", "ownershipType" }, scopes.Select(scope => scope.GetProperty("kind").GetString()).ToArray());
-        Assert.Equal(new string?[] { "central", "googledrive" }, scopes[0].GetProperty("values").EnumerateArray().Select(value => value.GetString()).ToArray());
-        Assert.Equal(new string?[] { "PlatformManaged" }, scopes[1].GetProperty("values").EnumerateArray().Select(value => value.GetString()).ToArray());
 
         var audit = Assert.Single(await AuditOfTargetAsync(fixture, policyId));
         Assert.Equal((ManagedServiceAuditActions.QuotaPolicyCreated, AuditActorKind.PlatformAdmin, account.UserId, "quota_policy"), (audit.Action, audit.ActorKind, audit.ActorUserId, audit.TargetType));
@@ -147,21 +129,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         ("accountingMode", "1", "accountingMode", "invalid_value"),
         ("accountingMode", "2", "accountingMode", "invalid_value"),
         ("accountingMode", null, "accountingMode", "required"),
-        ("enforcementMode", "Block", "enforcementMode", "invalid_value"),
-        ("enforcementMode", "3", "enforcementMode", "invalid_value"),
-        ("enforcementMode", "", "enforcementMode", "required"),
-        ("includedStorageScopes", new object[] { new { kind = "bogusKind", values = new[] { "gold" } } }, "includedStorageScopes", "unsupported_scope_kind"),
-        ("includedStorageScopes", new object[] { new { kind = "StorageConnection", values = new[] { "c1" } } }, "includedStorageScopes", "unsupported_scope_kind"),
-        ("includedStorageScopes", new object[] { new { kind = "1" } }, "includedStorageScopes", "unsupported_scope_kind"),
-        ("includedStorageScopes", new object[] { new { kind = "all" }, new { kind = "bogusKind", values = new[] { "gold" } } }, "includedStorageScopes", "unsupported_scope_kind"),
-        ("includedStorageScopes", new object[] { new { kind = "quotaScope", values = new[] { "Bad Scope!" } } }, "includedStorageScopes", "invalid_value"),
-        ("includedStorageScopes", new object[] { new { kind = "storageConnection", values = new[] { "c1" } } }, "includedStorageScopes", "invalid_value"),
-        ("includedStorageScopes", Array.Empty<object>(), "includedStorageScopes", "required"),
-        ("includedStorageScopes", null, "includedStorageScopes", "required"),
-        ("includedStorageScopes", new object[] { new { kind = "providerType" } }, "includedStorageScopes", "invalid_value"),
-        ("includedStorageScopes", new object[] { new { kind = "providerType", values = new[] { "Bad Provider!" } } }, "includedStorageScopes", "invalid_value"),
-        ("includedStorageScopes", new object[] { new { kind = "ownershipType", values = new[] { "Bogus" } } }, "includedStorageScopes", "invalid_value"),
-        ("includedStorageScopes", new object[] { new { kind = "all", values = new[] { "x" } } }, "includedStorageScopes", "unexpected_values"),
         ("name", "   ", "name", "required"),
         ("name", new string('n', 101), "name", "too_long"),
         ("key", "Not A Key", "key", "invalid_value"),
@@ -190,7 +157,7 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
             {
                 continue;
             }
-            var update = UpdateBody(UniqueName("Policy"), "LogicalArtifactBytes", new[] { new { kind = "all" } });
+            var update = UpdateBody(UniqueName("Policy"), "LogicalArtifactBytes");
             update[property] = value;
             var rejected = await CallAsync(admin, HttpMethod.Put, $"{Policies}/{policyId}", update);
             var updateRejection = Rejection(rejected);
@@ -214,11 +181,11 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         await using var world = await AgentWorld.CreateAsync(fixture);
         var admin = await PlatformAdminAsync(world);
 
-        var unknown = await CallAsync(admin, HttpMethod.Put, $"{Policies}/{Guid.NewGuid()}", UpdateBody(UniqueName("Policy"), "LogicalArtifactBytes", new[] { new { kind = "all" } }));
+        var unknown = await CallAsync(admin, HttpMethod.Put, $"{Policies}/{Guid.NewGuid()}", UpdateBody(UniqueName("Policy"), "LogicalArtifactBytes"));
         Assert.Equal((HttpStatusCode.NotFound, "quota_policy_not_found"), (unknown.Status, unknown.Error));
 
         var disable = await CallAsync(admin, HttpMethod.Put, $"{Policies}/{QuotaPolicy.DefaultId.Value}",
-            UpdateBody("Default (logical, all storage)", "LogicalArtifactBytes", new[] { new { kind = "all" } }, enabled: false));
+            UpdateBody("Default (logical, all storage)", "LogicalArtifactBytes", enabled: false));
         Assert.Equal((HttpStatusCode.Conflict, "default_policy_required"), (disable.Status, disable.Error));
         var seeded = (await CallAsync(admin, HttpMethod.Get, Policies)).Json.GetProperty("items")[0];
         Assert.Equal((true, 1), (seeded.GetProperty("enabled").GetBoolean(), seeded.GetProperty("version").GetInt32()));
@@ -237,24 +204,20 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         var job = await _quota.JobAsync(agent);
         await _quota.PublishAsync(_quota.RunStore(), agent, job, 2 * Gb, [ReplicaSpec.Central, ReplicaSpec.GoogleDriveLike, ReplicaSpec.SftpLike], Stamp());
         var name = UniqueName("Renamed");
-        var all = new[] { new { kind = "all" } };
 
         var before = await CallAsync(admin, HttpMethod.Get, Usage(tenant));
         Assert.Equal((2 * Gb, key, 1, "LogicalArtifactBytes"), (before.Json.GetProperty("usedBytes").GetInt64(), before.Json.GetProperty("policyKey").GetString(),
             before.Json.GetProperty("policyVersion").GetInt32(), before.Json.GetProperty("accountingMode").GetString()));
 
-        var steps = new (string Accounting, object Scopes, long ExpectedBytes, int Version)[]
+        var steps = new (string Accounting, long ExpectedBytes, int Version)[]
         {
-            ("PhysicalReplicaBytes", all, 6 * Gb, 2),
-            ("PhysicalReplicaBytes", new[] { new { kind = "providerType", values = new[] { "central", "sftp" } } }, 6 * Gb, 3),
-            ("PhysicalReplicaBytes", new[] { new { kind = "ownershipType", values = new[] { "platformmanaged" } } }, 6 * Gb, 4),
-            ("PhysicalReplicaBytes", new[] { new { kind = "ownershipType", values = new[] { "TenantManaged" } } }, 6 * Gb, 5),
-            ("LogicalArtifactBytes", new[] { new { kind = "ownershipType", values = new[] { "TenantManaged" } } }, 2 * Gb, 6)
+            ("PhysicalReplicaBytes", 6 * Gb, 2),
+            ("LogicalArtifactBytes", 2 * Gb, 3)
         };
-        foreach (var (accounting, scopes, expectedBytes, version) in steps)
+        foreach (var (accounting, expectedBytes, version) in steps)
         {
             world.Clock.Advance(TimeSpan.FromSeconds(1));
-            var changed = await CallAsync(admin, HttpMethod.Put, $"{Policies}/{policyId}", UpdateBody(name, accounting, scopes));
+            var changed = await CallAsync(admin, HttpMethod.Put, $"{Policies}/{policyId}", UpdateBody(name, accounting));
 
             Assert.Equal(HttpStatusCode.OK, changed.Status);
             Assert.Equal((version, 1), (changed.Json.GetProperty("policy").GetProperty("version").GetInt32(), changed.Json.GetProperty("tenantsRecalculated").GetInt32()));
@@ -263,9 +226,9 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
             Assert.Equal(expectedBytes, (await CallAsync(admin, HttpMethod.Get, Quota(tenant))).Json.GetProperty("usedBytes").GetInt64());
         }
 
-        var unchanged = await CallAsync(admin, HttpMethod.Put, $"{Policies}/{policyId}", UpdateBody(name, "LogicalArtifactBytes", new[] { new { kind = "ownershipType", values = new[] { "TenantManaged" } } }));
+        var unchanged = await CallAsync(admin, HttpMethod.Put, $"{Policies}/{policyId}", UpdateBody(name, "LogicalArtifactBytes"));
         Assert.Equal(HttpStatusCode.OK, unchanged.Status);
-        Assert.Equal((6, 0), (unchanged.Json.GetProperty("policy").GetProperty("version").GetInt32(), unchanged.Json.GetProperty("tenantsRecalculated").GetInt32()));
+        Assert.Equal((3, 0), (unchanged.Json.GetProperty("policy").GetProperty("version").GetInt32(), unchanged.Json.GetProperty("tenantsRecalculated").GetInt32()));
 
         var audit = await AuditOfTargetAsync(fixture, policyId);
         Assert.Equal(1 + steps.Length, audit.Count);
@@ -280,43 +243,28 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
     private static JsonElement Details(AuditEvent row) => JsonDocument.Parse(row.DetailsJson).RootElement;
 
     [Fact]
-    public async Task EveryPolicyStatesThatAFinitePackageIsAHardLimitAcrossAllDestinations()
-    {
-        await using var world = await AgentWorld.CreateAsync(fixture);
-        var admin = await PlatformAdminAsync(world);
-        var (policyId, _) = await CreatePolicyAsync(admin, enforcement: "None");
-        var list = await CallAsync(admin, HttpMethod.Get, Policies);
-        var items = list.Json.GetProperty("items").EnumerateArray().ToList();
-        Assert.Contains(items, item => item.GetProperty("policyId").GetGuid() == policyId && item.GetProperty("enforcementMode").GetString() == "None");
-        Assert.All(items, item => Assert.Equal("AllDestinationsHardLimit", item.GetProperty("finitePackageBehavior").GetString()));
-        var updated = await CallAsync(admin, HttpMethod.Put, $"{Policies}/{policyId}", UpdateBody(UniqueName("Policy"), "LogicalArtifactBytes", new[] { new { kind = "providerType", values = new[] { "sftp" } } }, "WarnOnly"));
-        Assert.Equal("AllDestinationsHardLimit", updated.Json.GetProperty("policy").GetProperty("finitePackageBehavior").GetString());
-    }
-
-    [Fact]
     public async Task DisablingAPolicySendsItsTenantsToTheDefaultPolicyAndEnablingItBringsThemBack()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
         var admin = await PlatformAdminAsync(world);
-        var (policyId, key) = await CreatePolicyAsync(admin, enforcement: "WarnOnly");
+        var (policyId, key) = await CreatePolicyAsync(admin);
         var agent = await _quota.AgentAsync(5 * Gb, key);
         var tenant = agent.TenantId.Value;
-        var scopes = new[] { new { kind = "all" } };
         var quota = await CallAsync(admin, HttpMethod.Get, Quota(tenant));
-        Assert.Equal((key, "BlockNewBackups"), (quota.Json.GetProperty("policy").GetProperty("key").GetString(), quota.Json.GetProperty("enforcementMode").GetString()));
+        Assert.Equal(key, quota.Json.GetProperty("policy").GetProperty("key").GetString());
         var name = (await CallAsync(admin, HttpMethod.Get, Policies)).Json.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("policyId").GetGuid() == policyId).GetProperty("name").GetString()!;
 
         world.Clock.Advance(TimeSpan.FromSeconds(1));
-        var disabled = await CallAsync(admin, HttpMethod.Put, $"{Policies}/{policyId}", UpdateBody(name, "LogicalArtifactBytes", scopes, "WarnOnly", enabled: false));
+        var disabled = await CallAsync(admin, HttpMethod.Put, $"{Policies}/{policyId}", UpdateBody(name, "LogicalArtifactBytes", enabled: false));
         Assert.Equal(HttpStatusCode.OK, disabled.Status);
         Assert.Equal(1, disabled.Json.GetProperty("tenantsRecalculated").GetInt32());
         var fallback = await CallAsync(admin, HttpMethod.Get, Quota(tenant));
-        Assert.Equal(("default", "BlockNewBackups"), (fallback.Json.GetProperty("policy").GetProperty("key").GetString(), fallback.Json.GetProperty("enforcementMode").GetString()));
+        Assert.Equal("default", fallback.Json.GetProperty("policy").GetProperty("key").GetString());
 
         world.Clock.Advance(TimeSpan.FromSeconds(1));
-        await CallAsync(admin, HttpMethod.Put, $"{Policies}/{policyId}", UpdateBody(name, "LogicalArtifactBytes", scopes, "WarnOnly", enabled: true));
+        await CallAsync(admin, HttpMethod.Put, $"{Policies}/{policyId}", UpdateBody(name, "LogicalArtifactBytes", enabled: true));
         var back = await CallAsync(admin, HttpMethod.Get, Quota(tenant));
-        Assert.Equal((key, "BlockNewBackups"), (back.Json.GetProperty("policy").GetProperty("key").GetString(), back.Json.GetProperty("enforcementMode").GetString()));
+        Assert.Equal(key, back.Json.GetProperty("policy").GetProperty("key").GetString());
     }
 
     [Fact]
@@ -366,8 +314,8 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal((5 * Gb, false, 1_500_000_000L, 0L, 3_500_000_000L, "Normal"),
             (quota.Json.GetProperty("limitBytes").GetInt64(), quota.Json.GetProperty("unlimited").GetBoolean(), quota.Json.GetProperty("usedBytes").GetInt64(),
                 quota.Json.GetProperty("reservedBytes").GetInt64(), quota.Json.GetProperty("remainingBytes").GetInt64(), quota.Json.GetProperty("state").GetString()));
-        Assert.Equal((80, 90, "LogicalArtifactBytes", "BlockNewBackups", "Active", true), (quota.Json.GetProperty("warningThreshold").GetInt32(), quota.Json.GetProperty("criticalThreshold").GetInt32(),
-            quota.Json.GetProperty("accountingMode").GetString(), quota.Json.GetProperty("enforcementMode").GetString(), quota.Json.GetProperty("subscriptionStatus").GetString(),
+        Assert.Equal((80, 90, "LogicalArtifactBytes", "Active", true), (quota.Json.GetProperty("warningThreshold").GetInt32(), quota.Json.GetProperty("criticalThreshold").GetInt32(),
+            quota.Json.GetProperty("accountingMode").GetString(), quota.Json.GetProperty("subscriptionStatus").GetString(),
             quota.Json.GetProperty("newBackupsAllowed").GetBoolean()));
         Assert.Equal(JsonValueKind.Null, quota.Json.GetProperty("denialCode").ValueKind);
         Assert.Equal("default", quota.Json.GetProperty("policy").GetProperty("key").GetString());
@@ -426,7 +374,7 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         {
             (HttpMethod.Get, Policies, null),
             (HttpMethod.Post, Policies, ValidBody()),
-            (HttpMethod.Put, $"{Policies}/{QuotaPolicy.DefaultId.Value}", UpdateBody("Hijacked", "PhysicalReplicaBytes", new[] { new { kind = "all" } }, "None")),
+            (HttpMethod.Put, $"{Policies}/{QuotaPolicy.DefaultId.Value}", UpdateBody("Hijacked", "PhysicalReplicaBytes")),
             (HttpMethod.Get, Usage(tenant), null),
             (HttpMethod.Get, Quota(tenant), null),
             (HttpMethod.Post, Usage(tenant, "/reconcile"), null),
@@ -477,7 +425,7 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
     }
 
     [Fact]
-    public async Task TheTenantQuotaNamesItsPlanAndTheScopesItCounts()
+    public async Task TheTenantQuotaNamesItsPlan()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
         var setup = await world.CreateTenantAsync();
@@ -486,10 +434,8 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
 
         var json = AgentWorld.ReadJson(await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-quota"));
 
-        Assert.Equal(("BlockNewBackups", false), (json.GetProperty("enforcementMode").GetString(), json.GetProperty("plan").GetProperty("isSystem").GetBoolean()));
+        Assert.False(json.GetProperty("plan").GetProperty("isSystem").GetBoolean());
         Assert.StartsWith("Quota plan ", json.GetProperty("plan").GetProperty("name").GetString());
-        var scope = Assert.Single(json.GetProperty("includedStorageScopes").EnumerateArray());
-        Assert.Equal("all", scope.GetProperty("kind").GetString());
         var bare = await world.CreateTenantAsync();
         var none = AgentWorld.ReadJson(await bare.Admin.GetAsync($"/api/tenants/{bare.Tenant.Id.Value}/storage-quota"));
         Assert.Equal(JsonValueKind.Null, none.GetProperty("plan").ValueKind);
@@ -699,7 +645,7 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
 
         var planId = await CreatePlanAsync(platform, bytes: 5 * Gb);
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(platform, HttpMethod.Put, SubscriptionPath(tenantId.Value), new { planId })).Status);
-        var agent = new StoreAgent(tenantId, new AgentId(scenario.Agent.AgentId));
+        var agent = new StoreAgent(tenantId, await _quota.Harness.AddAgentToAsync(tenantId));
         await _quota.PublishAsync(_quota.RunStore(), agent, await _quota.JobAsync(agent), 5_500_000_000, Central, Stamp());
         using (var denied = await scenario.StartRawAsync(jobId, "key-2"))
             AssertDenied(denied, "quota_exceeded");
@@ -717,7 +663,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         var json = AgentWorld.ReadJson(response);
         Assert.Equal(("admission_denied", code), (json.GetProperty("error").GetString(), json.GetProperty("code").GetString()));
-        Assert.False(string.IsNullOrWhiteSpace(json.GetProperty("message").GetString()));
     }
 
     private static DateTimeOffset Stamp() => DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());

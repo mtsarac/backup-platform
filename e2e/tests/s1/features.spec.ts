@@ -7,7 +7,7 @@ test('GET /api/features is public and returns every flag as a boolean', async ()
   const r = await ctx.get('/api/features')
   expect(r.status()).toBe(200)
   const flags = (await r.json()) as Record<string, unknown>
-  for (const k of ['sms', 'smb', 'sizeAnomaly', 'windowsVss', 'replicaRepair']) {
+  for (const k of ['sms', 'smb', 'windowsVss', 'replicaRepair']) {
     expect(typeof flags[k], k).toBe('boolean')
   }
   await ctx.dispose()

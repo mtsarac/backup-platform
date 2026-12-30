@@ -158,9 +158,9 @@ public sealed class WindowsBackupPrivilegeTests
             });
         }
         var target = dir.CreateDirectory("restore");
-        await Assert.ThrowsAsync<FileAccessFailureException>(() => Provider().RestoreAsync(archivePath, target, false, null, null, default));
+        await Assert.ThrowsAsync<FileAccessFailureException>(() => Provider().RestoreAsync(archivePath, target, null, null, default));
         Assert.Empty(Directory.GetFileSystemEntries(target));
-        await Provider().RestoreAsync(archivePath, target, false, ["😀.txt"], null, default);
+        await Provider().RestoreAsync(archivePath, target, ["😀.txt"], null, default);
         Assert.Equal("emoji", File.ReadAllText(Path.Combine(target, "😀.txt")));
     }
 

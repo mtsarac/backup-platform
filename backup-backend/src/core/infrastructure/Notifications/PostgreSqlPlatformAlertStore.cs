@@ -1,7 +1,5 @@
 using BackupPlatform.Application.Monitoring;
-using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Backups;
-using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Monitoring;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Domain.Tenancy;
@@ -10,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Notifications;
 
-public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbContext> options, TimeProvider time) : IPlatformAlertStore
+public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbContext> options) : IPlatformAlertStore
 {
     private PlatformOperationsDbContext Open() => PlatformOperationsDbContext.Create(options);
 
@@ -48,42 +46,6 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
     {
         var value = await context.Database.SqlQuery<DateTime>($"SELECT now() AS \"Value\"").SingleAsync(cancellationToken);
         return new DateTimeOffset(value.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(value, DateTimeKind.Utc) : value.ToUniversalTime());
-    }
-
-    public async Task<PlatformAlertSettings> GetSettingsAsync(PlatformAlertSettingsDefaults defaults, CancellationToken cancellationToken)
-    {
-        await using var context = Open();
-        return await context.PlatformAlertSettings.AsNoTracking().SingleOrDefaultAsync(settings => settings.Id == PlatformAlertSettings.SingletonId, cancellationToken)
-            ?? new PlatformAlertSettings(defaults.ReminderHours, defaults.HourlyCap, defaults.RecoveryNotificationsEnabled, UserId.System, time.GetUtcNow());
-    }
-
-    public async Task<PlatformAlertSettings> UpdateSettingsAsync(
-        int reminderHours, int hourlyCap, bool recoveryNotificationsEnabled, UserId actor, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        await using var context = Open();
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended('platform-alerts', 0))", cancellationToken);
-        var settings = await context.PlatformAlertSettings.SingleOrDefaultAsync(row => row.Id == PlatformAlertSettings.SingletonId, cancellationToken);
-        if (settings is null)
-        {
-            settings = new PlatformAlertSettings(reminderHours, hourlyCap, recoveryNotificationsEnabled, actor, now);
-            context.PlatformAlertSettings.Add(settings);
-        }
-        else if (!settings.Update(reminderHours, hourlyCap, recoveryNotificationsEnabled, actor, now))
-        {
-            await transaction.CommitAsync(cancellationToken);
-            return settings;
-        }
-        context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, PlatformAlertAuditActions.SettingsChanged, null,
-            PlatformAlertAuditActions.SettingsTarget, PlatformAlertSettings.SingletonId.ToString(), new Dictionary<string, object?>
-            {
-                ["reminderHours"] = reminderHours,
-                ["hourlyCap"] = hourlyCap,
-                ["recoveryNotifications"] = recoveryNotificationsEnabled
-            }));
-        await context.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return settings;
     }
 
     public async Task<IReadOnlyList<PlatformAlertCondition>> ListConditionsAsync(CancellationToken cancellationToken)
@@ -147,7 +109,7 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
     }
 
     public async Task<bool> CompleteAsync(
-        Guid deliveryId, string owner, NotificationDeliveryStatus status, string? code, DateTimeOffset? nextAttemptAt, DateTimeOffset now, CancellationToken cancellationToken)
+        Guid deliveryId, string owner, int attempt, NotificationDeliveryStatus status, string? code, DateTimeOffset? nextAttemptAt, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = Open();
         if (status == NotificationDeliveryStatus.Pending
@@ -162,18 +124,15 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
             status = NotificationDeliveryStatus.Cancelled;
             code = "condition_recovered";
         }
-        var terminal = status != NotificationDeliveryStatus.Pending;
-        DateTimeOffset? next = terminal ? null : nextAttemptAt ?? now;
-        DateTimeOffset? sentAt = status == NotificationDeliveryStatus.Sent ? now : null;
-        DateTimeOffset? completedAt = terminal ? now : null;
+        var completion = NotificationDeliveryTransitions.Complete(status, code, nextAttemptAt, now);
         var rows = await context.PlatformAlertDeliveries
-            .Where(delivery => delivery.Id == deliveryId && delivery.Status == NotificationDeliveryStatus.InProgress && delivery.LeaseOwner == owner)
+            .Where(delivery => delivery.Id == deliveryId && delivery.Status == NotificationDeliveryStatus.InProgress && delivery.LeaseOwner == owner && delivery.AttemptCount == attempt)
             .ExecuteUpdateAsync(set => set
-                .SetProperty(delivery => delivery.Status, status)
-                .SetProperty(delivery => delivery.ErrorCode, code)
-                .SetProperty(delivery => delivery.NextAttemptAt, next)
-                .SetProperty(delivery => delivery.SentAt, sentAt)
-                .SetProperty(delivery => delivery.CompletedAt, completedAt)
+                .SetProperty(delivery => delivery.Status, completion.Status)
+                .SetProperty(delivery => delivery.ErrorCode, completion.ErrorCode)
+                .SetProperty(delivery => delivery.NextAttemptAt, completion.NextAttemptAt)
+                .SetProperty(delivery => delivery.SentAt, completion.SentAt)
+                .SetProperty(delivery => delivery.CompletedAt, completion.CompletedAt)
                 .SetProperty(delivery => delivery.LeaseOwner, (string?)null)
                 .SetProperty(delivery => delivery.LeaseExpiresAt, (DateTimeOffset?)null)
                 .SetProperty(delivery => delivery.UpdatedAt, now), cancellationToken);
@@ -316,10 +275,4 @@ public sealed class PostgreSqlPlatformAlertStore(DbContextOptions<PlatformDbCont
                 """).ToListAsync();
         public void AddDelivery(PlatformAlertDelivery delivery) => context.PlatformAlertDeliveries.Add(delivery);
     }
-}
-
-public static class PlatformAlertAuditActions
-{
-    public const string SettingsChanged = "platform_alert_settings.changed";
-    public const string SettingsTarget = "platform_alert_settings";
 }

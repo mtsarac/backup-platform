@@ -39,8 +39,8 @@ public sealed class S3StorageProvider(HttpClient http, S3StorageOptions configur
     public StorageProviderId Id { get; } = new("s3");
     public StorageTopology Topology => StorageTopology.AgentDirect;
     public StorageCapabilities Capabilities { get; } = new(configuration.ObjectLockMode is null
-        ? [StorageCapabilityIds.Read, StorageCapabilityIds.Delete, StorageCapabilityIds.AtomicPublish, StorageCapabilityIds.Multipart, StorageCapabilityIds.Resume, StorageCapabilityIds.VerifyAbsence]
-        : [StorageCapabilityIds.Read, StorageCapabilityIds.Delete, StorageCapabilityIds.AtomicPublish, StorageCapabilityIds.Multipart, StorageCapabilityIds.Resume, StorageCapabilityIds.VerifyAbsence, StorageCapabilityIds.ImmutableStorage]);
+        ? [StorageCapabilityIds.Read, StorageCapabilityIds.Delete, StorageCapabilityIds.VerifyAbsence]
+        : [StorageCapabilityIds.Read, StorageCapabilityIds.Delete, StorageCapabilityIds.VerifyAbsence, StorageCapabilityIds.ImmutableStorage]);
 
     public async Task CheckAccessAsync(CancellationToken cancellationToken)
     {

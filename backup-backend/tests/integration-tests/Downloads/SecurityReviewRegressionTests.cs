@@ -148,8 +148,7 @@ public sealed class SecurityReviewRegressionTests(PostgreSqlFixture fixture) : I
         Assert.Equal(HttpStatusCode.OK, prepared.StatusCode);
         var session = AgentWorld.ReadJson(prepared);
         var connection = new BackupPlatform.Domain.Storage.StorageConnection(Guid.NewGuid(), scenario.TenantId, "Customer S3", "s3",
-            BackupPlatform.Domain.Storage.StorageOwnership.TenantManaged, BackupPlatform.Domain.Storage.StorageQuotaScopes.Tenant,
-            new Dictionary<string, string>(), isDefault: true, DateTimeOffset.UtcNow);
+            BackupPlatform.Domain.Storage.StorageOwnership.TenantManaged, new Dictionary<string, string>(), isDefault: true, DateTimeOffset.UtcNow);
         await using (var setup = scenario.World.Database.CreatePlatformContext())
         {
             setup.StorageConnections.Add(connection);
@@ -282,7 +281,7 @@ public sealed class SecurityReviewRegressionTests(PostgreSqlFixture fixture) : I
         var keys = scenario.World.Factory.Services.GetRequiredService<BackupPlatform.Application.Backups.ITenantWrapKeyPlatformStore>();
         var artifactId = Guid.Parse(scenario.ArtifactPath.Split('/').Last());
         var (artifact, replica, _, encrypted) = await BackupPlatform.Api.Downloads.BackupArchiveAccess.ResolveAsync(
-            scenario.TenantId, artifactId, store, storage, keys, default);
+            scenario.TenantId, artifactId, store, storage, keys, DateTimeOffset.UtcNow, default);
 
         var indexService = new BackupPlatform.Api.Downloads.BackupArchiveIndexService(
             new BackupPlatform.Api.Downloads.BackupArchiveIndexCache(),

@@ -72,7 +72,6 @@ public static class AgentAdministrationEndpoints
         tenant.MapGet("/agent-enrollment-tokens/{tokenId:guid}", GetTokenStatusAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<EnrollmentTokenStatusResponse>();
         tenant.MapDelete("/agent-enrollment-tokens/{tokenId:guid}", RevokeTokenAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
         tenant.MapGet("/agents", ListAgentsAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<AgentResponse[]>();
-        tenant.MapGet("/agents/connectivity-summary", GetConnectivitySummaryAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
         tenant.MapGet("/agents/{agentId:guid}", GetAgentAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<AgentResponse>();
         tenant.MapPost("/agents/{agentId:guid}/revoke", RevokeAgentAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
         return endpoints;
@@ -191,21 +190,6 @@ public static class AgentAdministrationEndpoints
         view.Capabilities?.Revision, view.Capabilities?.ReportedAt,
         (view.Capabilities?.Capabilities ?? []).Select(capability => new AgentCapabilityResponse(
             capability.Identifier, capability.Support.ToString(), null, capability.Metadata)).ToList());
-
-    private static async Task<IResult> GetConnectivitySummaryAsync(
-        ITenantContext tenantContext, AgentConnectivityQueryService service, CancellationToken cancellationToken)
-    {
-        var summary = await service.SummarizeAsync(tenantContext.TenantId!, cancellationToken);
-        return Results.Ok(new
-        {
-            online = summary.Online,
-            offline = summary.Offline,
-            unknown = summary.Unknown,
-            disabled = summary.Disabled,
-            revoked = summary.Revoked,
-            total = summary.Total
-        });
-    }
 
     private static bool TryParseFilter(string? value, out AgentConnectivityFilter filter)
     {

@@ -87,7 +87,7 @@ public sealed class RestorePointOneRuleTests(PostgreSqlFixture fixture) : IClass
     }
 
     [Fact]
-    public async Task A_backup_that_waits_in_grace_is_not_offered_anywhere()
+    public async Task A_backup_that_waits_in_grace_is_offered_until_the_grace_time_ends()
     {
         var world = await WorldAsync();
         await FullAsync(world, "full", T0, Lsn);
@@ -96,7 +96,12 @@ public sealed class RestorePointOneRuleTests(PostgreSqlFixture fixture) : IClass
         var deleted = await new RetentionWorld(fixture).Store().RequestDeleteAsync(world.Agent.TenantId, log, Guid.NewGuid(), now, default);
         Assert.Equal(BackupArtifactDeleteKind.Requested, deleted.Kind);
 
-        await AssertNotOfferedAsync(world, now, T0.AddHours(1).AddMinutes(1), T0.AddMinutes(1));
+        var offered = await ListAsync(world, now, T0.AddDays(-1), now, T0.AddHours(1).AddMinutes(1));
+        Assert.True(offered.Target!.IsCovered);
+        await using var db = fixture.CreatePlatformContext();
+        var deleteAfter = (await db.BackupReplicas.AsNoTracking().Where(replica => replica.ArtifactId == log)
+            .Select(replica => replica.DeleteAfter).ToListAsync()).First()!.Value;
+        await AssertNotOfferedAsync(world, deleteAfter, T0.AddHours(1).AddMinutes(1), T0.AddMinutes(1));
     }
 
     [Fact]
@@ -124,7 +129,8 @@ public sealed class RestorePointOneRuleTests(PostgreSqlFixture fixture) : IClass
 
         Assert.NotEmpty(before);
         Assert.Equal(before, await ShownAsync(world, now, cutoff));
-        var listing = await ListAsync(world, now, T0, now, T0.AddMinutes(1));
+        var afterGrace = now.AddHours(2);
+        var listing = await ListAsync(world, afterGrace, T0, afterGrace, T0.AddMinutes(1));
         Assert.False(listing.Target!.IsCovered);
         Assert.DoesNotContain(listing.Paths, path => path.AnchorArtifactId == old);
     }
@@ -222,7 +228,7 @@ public sealed class RestorePointOneRuleTests(PostgreSqlFixture fixture) : IClass
         await BackupStoreHarness.StartAttemptAsync(world.Store, claim, at);
         var done = at.AddMinutes(1);
         var provider = world.Job.Configuration.Destinations[0].StorageProvider;
-        await BackupStoreHarness.CompleteAsync(world.Store, claim, new BackupPlatform.Application.Backups.BackupCompletion("Succeeded", null,
+        await BackupStoreHarness.CompleteWithCentralAsync(world.Store, claim, new BackupPlatform.Application.Backups.BackupCompletion("Succeeded", null,
             new BackupArtifactResult(100, BackupStoreHarness.SourceHash, BackupStoreHarness.ArtifactHash, "sha256", done,
                 "{\"Engine\":\"mssql\",\"DatabaseName\":\"Database\"}", "{\"CopyOnly\":false}",
                 [new BackupReplicaResult(provider, "default", $"{world.Job.Id:N}/{key}.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", done, done)],

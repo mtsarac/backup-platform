@@ -9,7 +9,7 @@ namespace BackupPlatform.Agent.Core.Tasks;
 public sealed class RestoreTaskRequestFactory(
     IBackupTaskCredentialResolver credentials,
     IEnumerable<StagingArea> stagingAreas,
-    ITaskStorageProviderFactory? storageFactory = null, LocalVolumes? volumes = null, IArtifactKeyClient? artifactKeys = null, bool centralUpload = false)
+    ITaskStorageProviderFactory? storageFactory = null, LocalVolumes? volumes = null, IArtifactKeyClient? artifactKeys = null)
 {
     private const int MaxDatabaseNameLength = 128;
     private const int MaxHostLength = 253;
@@ -50,11 +50,9 @@ public sealed class RestoreTaskRequestFactory(
                     ExpectedChecksum = new ContentChecksum(ChecksumAlgorithm.Sha256, part.Source.Checksum),
                     Decryption = decryption,
                     BackupType = part.BackupType,
-                    StorageOverride = part.Source.Access is "BackendRelayed" or "AgentDirect"
+                    StorageOverride = part.Source.Access is "AgentDirect" or "CentralStorage"
                         ? (storageFactory ?? throw new RestoreTaskRequestException(RestoreAgentFailureCodes.AgentNotConfigured)).CreateRestore(task, part)
-                        : centralUpload && part.Source.Access == "CentralStorage"
-                            ? (storageFactory ?? throw new RestoreTaskRequestException(RestoreAgentFailureCodes.AgentNotConfigured)).CreateRestore(task, part)
-                            : LocalVolumeOverride(part.Source)
+                        : LocalVolumeOverride(part.Source)
                 });
             }
             catch (ArgumentException)
@@ -93,7 +91,7 @@ public sealed class RestoreTaskRequestFactory(
                 },
                 stopAt: task.StopAt)
             {
-                Files = task.Options.Files is { } files ? new FileRestoreSelection(files.Paths, files.RelativeDirectory, task.Options.SourcePaths) : null,
+                Files = task.Options.Files is { } files ? new FileRestoreSelection(files.Paths, task.Options.SourcePaths) : null,
                 EndOfLogAfterClockChange = task.EndOfLogAfterClockChange,
                 ClockChangeMinutes = task.ClockChangeMinutes
             };
@@ -214,7 +212,7 @@ public sealed class RestoreTaskRequestFactory(
         && string.Equals(source.ChecksumAlgorithm, "sha256", StringComparison.Ordinal)
         && ((source.Access, source.StorageProvider, source.StorageExecutionLocation) is
             ("AgentLocal", "local", "Agent") or ("CentralStorage", "central", "Backend")
-            || (source.Access, source.StorageProvider, source.StorageExecutionLocation) is ("BackendRelayed" or "AgentDirect", AgentStorageProviders.Sftp or AgentStorageProviders.GoogleDrive or AgentStorageProviders.S3 or AgentStorageProviders.Smb, "Backend" or "Agent")
+            || (source.Access, source.StorageProvider, source.StorageExecutionLocation) is ("AgentDirect", AgentStorageProviders.Sftp or AgentStorageProviders.GoogleDrive or AgentStorageProviders.S3 or AgentStorageProviders.Smb, "Backend" or "Agent")
             && Guid.TryParse(source.StorageTarget, out var connectionId) && connectionId != Guid.Empty
             && storageFactory is not null);
 

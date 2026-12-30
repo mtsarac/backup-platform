@@ -108,6 +108,10 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
         var testObj = testResult.GetProperty("test");
         Assert.True(testObj.GetProperty("status").GetString() == "Succeeded", $"Test failed: {testObj}");
         Assert.Equal("ok", testObj.GetProperty("code").GetString());
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            Assert.False(await db.GoogleDriveFileMetadata.AnyAsync(m => m.TenantId == tenantId && m.ConnectionId == connectionId));
+        }
 
         var disconnectResp = await session.SendAsync(
             HttpMethod.Post, $"/api/tenants/{tenantId.Value}/storage-connections/{connectionId}/google-drive/disconnect", new { });
@@ -276,7 +280,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
             var connection = await db.StorageConnections.SingleAsync(c => c.Id == connIdA);
             Assert.Equal(StorageProviderTypes.GoogleDrive, connection.ProviderType);
             Assert.Equal(StorageOwnership.TenantManaged, connection.Ownership);
-            Assert.Equal("tenant", connection.QuotaScope);
         }
     }
 
@@ -305,7 +308,7 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
             db.Tenants.Add(tenant);
             var conn = new StorageConnection(
                 connectionId, tenantId, "Drive Target", StorageProviderTypes.GoogleDrive,
-                StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string>(), isDefault: false, DateTimeOffset.UtcNow);
+                StorageOwnership.TenantManaged, new Dictionary<string, string>(), isDefault: false, DateTimeOffset.UtcNow);
             conn.AttachSecret($"sc-{connectionId:N}-123", ["refreshToken"], DateTimeOffset.UtcNow);
             db.StorageConnections.Add(conn);
             await db.SaveChangesAsync();
@@ -398,7 +401,7 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
         {
             db.Tenants.AddRange(tenant, foreign);
             var connection = new StorageConnection(connectionId, tenant.Id, "Drive Reconciliation",
-                StorageProviderTypes.GoogleDrive, StorageOwnership.TenantManaged, "tenant",
+                StorageProviderTypes.GoogleDrive, StorageOwnership.TenantManaged,
                 new Dictionary<string, string>(), false, DateTimeOffset.UtcNow);
             connection.AttachSecret(secretReference, ["refreshToken"], DateTimeOffset.UtcNow);
             db.StorageConnections.Add(connection);
@@ -441,7 +444,7 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
     }
 
     [Fact]
-    public async Task GoogleDrive_CatalogConcurrentPublishAndConditionalDeletePreserveReplacement()
+    public async Task GoogleDrive_CatalogConcurrentPublishPreservesReplacement()
     {
         var tenantId = Guid.NewGuid();
         var connectionId = Guid.NewGuid();
@@ -452,7 +455,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
         await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => catalog.SaveAsync(tenantId, connectionId, key, initial, default)));
         var replacement = initial with { FileId = "new-file" };
         await catalog.SaveAsync(tenantId, connectionId, key, replacement, default);
-        await catalog.DeleteAsync(tenantId, connectionId, key, initial.FileId, default);
         Assert.Equal(replacement, await catalog.FindAsync(tenantId, connectionId, key, default));
         Assert.Single(await catalog.ListAsync(tenantId, connectionId, default));
         await catalog.ReportFindingAsync(tenantId, connectionId, new("missing", replacement.FileId, null), default);

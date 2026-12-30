@@ -74,85 +74,28 @@ public sealed class PostgreSqlBackupShareStore(DbContextOptions<PlatformDbContex
                 ErrorMessage: "Cannot extend an expired share.");
         }
 
-        DateTimeOffset newExpiresAtUtc;
-        if (request.ExpiresAtUtc.HasValue)
-        {
-            newExpiresAtUtc = request.ExpiresAtUtc.Value.ToUniversalTime();
-        }
-        else if (request.DurationHours.HasValue)
-        {
-            if (request.DurationHours.Value <= 0 || request.DurationHours.Value > 72)
-            {
-                return new BackupShareModifyResult(
-                    BackupShareModifyOutcome.InvalidExpiry,
-                    ErrorCode: "invalid_duration",
-                    ErrorMessage: "Duration must be positive and not exceed 72 hours.");
-            }
-            newExpiresAtUtc = share.CreatedAtUtc + TimeSpan.FromHours(request.DurationHours.Value);
-        }
-        else if (request.AdditionalHours.HasValue)
-        {
-            if (request.AdditionalHours.Value <= 0)
-            {
-                return new BackupShareModifyResult(
-                    BackupShareModifyOutcome.InvalidExpiry,
-                    ErrorCode: "invalid_duration",
-                    ErrorMessage: "Additional hours must be positive.");
-            }
-            if (request.AdditionalHours.Value > BackupShare.MaximumDuration.TotalHours)
-            {
-                return new BackupShareModifyResult(
-                    BackupShareModifyOutcome.InvalidExpiry,
-                    ErrorCode: "duration_exceeded",
-                    ErrorMessage: "Share duration cannot exceed 72 hours from creation.");
-            }
-            newExpiresAtUtc = share.ExpiresAtUtc + TimeSpan.FromHours(request.AdditionalHours.Value);
-        }
-        else if (request.Duration.HasValue)
-        {
-            if (request.Duration.Value <= TimeSpan.Zero || request.Duration.Value > BackupShare.MaximumDuration)
-            {
-                return new BackupShareModifyResult(
-                    BackupShareModifyOutcome.InvalidExpiry,
-                    ErrorCode: "invalid_duration",
-                    ErrorMessage: "Duration must be positive and not exceed 72 hours.");
-            }
-            newExpiresAtUtc = share.CreatedAtUtc + request.Duration.Value;
-        }
-        else if (request.Extension.HasValue)
-        {
-            if (request.Extension.Value <= TimeSpan.Zero)
-            {
-                return new BackupShareModifyResult(
-                    BackupShareModifyOutcome.InvalidExpiry,
-                    ErrorCode: "invalid_duration",
-                    ErrorMessage: "Extension must be positive.");
-            }
-            if (request.Extension.Value > BackupShare.MaximumDuration)
-            {
-                return new BackupShareModifyResult(
-                    BackupShareModifyOutcome.InvalidExpiry,
-                    ErrorCode: "duration_exceeded",
-                    ErrorMessage: "Share duration cannot exceed 72 hours from creation.");
-            }
-            newExpiresAtUtc = share.ExpiresAtUtc + request.Extension.Value;
-        }
-        else
+        if (request.AdditionalHours is not { } additionalHours)
         {
             return new BackupShareModifyResult(
                 BackupShareModifyOutcome.InvalidExpiry,
                 ErrorCode: "missing_expiry",
-                ErrorMessage: "New expiry or duration must be provided.");
+                ErrorMessage: "Additional hours must be provided.");
         }
-
-        if (newExpiresAtUtc <= share.ExpiresAtUtc)
+        if (additionalHours <= 0)
         {
             return new BackupShareModifyResult(
                 BackupShareModifyOutcome.InvalidExpiry,
-                ErrorCode: "cannot_shorten",
-                ErrorMessage: "New expiry must be later than the current expiry.");
+                ErrorCode: "invalid_duration",
+                ErrorMessage: "Additional hours must be positive.");
         }
-
+        if (additionalHours > BackupShare.MaximumDuration.TotalHours)
+        {
+            return new BackupShareModifyResult(
+                BackupShareModifyOutcome.InvalidExpiry,
+                ErrorCode: "duration_exceeded",
+                ErrorMessage: "Share duration cannot exceed 72 hours from creation.");
+        }
+        var newExpiresAtUtc = share.ExpiresAtUtc + TimeSpan.FromHours(additionalHours);
         if (newExpiresAtUtc > share.CreatedAtUtc + BackupShare.MaximumDuration)
         {
             return new BackupShareModifyResult(

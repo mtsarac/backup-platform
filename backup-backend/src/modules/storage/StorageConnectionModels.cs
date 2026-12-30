@@ -16,7 +16,6 @@ public static class StorageConnectionAuditActions
     public const string Tested = "storage_connection.tested";
     public const string SecretRotated = "storage_connection.secret_rotated";
     public const string SecretCleared = "storage_connection.secret_cleared";
-    public const string QuotaScopeChanged = "storage_connection.quota_scope_changed";
     public const string SftpFolderCreated = "storage_connection.sftp_folder_created";
 
     public const string TargetType = "storage_connection";
@@ -47,18 +46,18 @@ public sealed record StorageActor(UserId UserId, AuditActorKind Kind);
 
 public sealed record StorageConnectionRecord(StorageConnection Connection, string? TenantName, int ReplicaCount, long StoredBytes);
 
-public sealed record StorageConnectionPermissions(bool CanEdit, bool CanSetQuotaScope, bool CanToggle, bool CanDelete, bool CanManageSecret, bool CanTest);
+public sealed record StorageConnectionPermissions(bool CanEdit, bool CanToggle, bool CanDelete, bool CanManageSecret, bool CanTest);
 
 public sealed record StorageTestSummary(StorageTestStatus Status, string? Code, string Message, DateTimeOffset TestedAt);
 
 public sealed record StorageConnectionView(
     Guid Id, Guid TenantId, string? TenantName, string Name, string ProviderType, string ProviderDisplayName, StorageProviderAvailability Availability,
-    StorageOwnership Ownership, string QuotaScope, bool Enabled, bool IsDefault, IReadOnlyList<string> Capabilities,
+    StorageOwnership Ownership, bool Enabled, bool IsDefault, IReadOnlyList<string> Capabilities,
     IReadOnlyDictionary<string, string> Configuration, bool HasSecret, IReadOnlyList<string> SecretFieldNames, DateTimeOffset? SecretUpdatedAt,
     StorageTestSummary? LastTest, int ReplicaCount, long StoredBytes, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? StateChangedAt,
     StorageConnectionPermissions Permissions, bool AdministrativelyDisabled, bool EffectiveEnabled);
 
-public sealed record StorageTestResult(StorageTestStatus Status, string? Code, string Message, string? ResolvedFolder = null);
+public sealed record StorageTestResult(StorageTestStatus Status, string? Code, string? ResolvedFolder = null);
 
 public sealed record StorageTestOutcome(StorageConnectionView Connection, StorageTestSummary Test, double DurationMilliseconds);
 
@@ -82,7 +81,7 @@ public sealed record StorageConnectionResult(StorageConnectionOutcome Outcome, S
 public sealed record StorageAuditEntry(string Action, IReadOnlyDictionary<string, object?> Details);
 
 public sealed record StorageMutationResult(
-    bool Changed, IReadOnlyList<StorageAuditEntry>? Audit = null, bool AffectsQuota = false, string? RejectionCode = null)
+    bool Changed, IReadOnlyList<StorageAuditEntry>? Audit = null, string? RejectionCode = null)
 {
     public static StorageMutationResult NoChange { get; } = new(false);
 

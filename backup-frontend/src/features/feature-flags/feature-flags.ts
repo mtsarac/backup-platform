@@ -1,6 +1,6 @@
 import { apiRequest } from '@/lib/api/client'
 
-export type FeatureKey = 'sms' | 'smb' | 'sizeAnomaly' | 'windowsVss' | 'replicaRepair'
+export type FeatureKey = 'sms' | 'smb' | 'windowsVss' | 'replicaRepair'
 
 let flags: Partial<Record<FeatureKey, boolean>> = {}
 

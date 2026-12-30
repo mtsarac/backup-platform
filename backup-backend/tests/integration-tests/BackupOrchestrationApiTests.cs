@@ -275,14 +275,12 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
                 VerifiedByteOffset = 123, ProviderState = "provider-session" } };
         using var checkpoint = await world.SendAgentAsync(HttpMethod.Post, taskRoot + "/progress", agent.CredentialId, agent.Secret, body: progress);
         Assert.Equal(HttpStatusCode.NoContent, checkpoint.StatusCode);
-        using var denied = await other.Admin.SendAsync(HttpMethod.Post, $"/api/backups/runs/{runId}/pause");
-        using var deniedResume = await other.Admin.SendAsync(HttpMethod.Post, $"/api/backups/runs/{runId}/resume");
-        Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, deniedResume.StatusCode);
         using var hidden = await other.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{other.Tenant.Id.Value}/backup-runs/{runId}/pause");
+        using var hiddenResume = await other.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{other.Tenant.Id.Value}/backup-runs/{runId}/resume");
         Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, hiddenResume.StatusCode);
         var platform = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
-        using var pause = await platform.SendAsync(HttpMethod.Post, $"/api/backups/runs/{runId}/pause").WaitAsync(TimeSpan.FromSeconds(5));
+        using var pause = await platform.SendAsync(HttpMethod.Post, root + $"/backup-runs/{runId}/pause").WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(HttpStatusCode.OK, pause.StatusCode);
         progress = progress with { Checkpoint = progress.Checkpoint! with { VerifiedByteOffset = 456 } };
         using var flushed = await world.SendAgentAsync(HttpMethod.Post, taskRoot + "/progress", agent.CredentialId, agent.Secret, body: progress).WaitAsync(TimeSpan.FromSeconds(5));
@@ -300,7 +298,7 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
         using var foreignCleanup = await world.SendAgentAsync(HttpMethod.Get, taskRoot + "/retained-transfer-release", foreignAgent.CredentialId, foreignAgent.Secret);
         Assert.Equal(HttpStatusCode.NotFound, foreignCleanup.StatusCode);
         Assert.DoesNotContain("provider-session", await detail.Content.ReadAsStringAsync());
-        using var resume = await platform.SendAsync(HttpMethod.Post, $"/api/backups/runs/{runId}/resume");
+        using var resume = await platform.SendAsync(HttpMethod.Post, root + $"/backup-runs/{runId}/resume");
         Assert.Equal(HttpStatusCode.OK, resume.StatusCode);
         using var repoll = await world.PollAsync(agent);
         var resumed = Assert.Single(AgentWorld.ReadJson(repoll).GetProperty("tasks").EnumerateArray()).GetProperty("backup")
@@ -331,7 +329,7 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
         var setup = await world.CreateTenantAsync();
         await world.EntitleAsync(setup.Tenant);
         var agent = await world.EnrollAsync(setup);
-        var withoutEngine = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(BackupTaskProtocol.MultiDestinationCapability));
+        var withoutEngine = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport("postgres.backup.full"));
         using (var sync = await world.SyncCapabilitiesAsync(agent, withoutEngine)) Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
         var root = $"/api/tenants/{setup.Tenant.Id.Value}";
         var job = Job(agent.AgentId);
@@ -345,7 +343,7 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
         using var runs = await setup.Admin.SendAsync(HttpMethod.Get, root + $"/backup-jobs/{jobId}/runs");
         Assert.Empty(AgentWorld.ReadJson(runs).GetProperty("items").EnumerateArray());
 
-        var reported = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(BackupTaskProtocol.MultiDestinationCapability), AgentWorld.CapabilityReport(engine + ".backup.full"));
+        var reported = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(engine + ".backup.full"));
         using (var sync = await world.SyncCapabilitiesAsync(agent, reported)) Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
         using var started = await StartAsync(setup.Admin, root, jobId, "engine-supported");
         Assert.Equal(HttpStatusCode.OK, started.StatusCode);
@@ -358,7 +356,7 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
         var setup = await world.CreateTenantAsync();
         await world.EntitleAsync(setup.Tenant);
         var agent = await world.EnrollAsync(setup);
-        var legacy = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(BackupTaskProtocol.MultiDestinationCapability));
+        var legacy = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport("mssql.backup.full"));
         using (var sync = await world.SyncCapabilitiesAsync(agent, legacy)) Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
         var root = $"/api/tenants/{setup.Tenant.Id.Value}";
         var job = Job(agent.AgentId);
@@ -371,8 +369,7 @@ public sealed class BackupOrchestrationApiTests(PostgreSqlFixture fixture) : ICl
         using var refused = await StartAsync(setup.Admin, root, jobId, "files-unsupported");
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Equal("agent_engine_unsupported", AgentWorld.ReadJson(refused).GetProperty("code").GetString());
-        var capable = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(BackupTaskProtocol.MultiDestinationCapability),
-            AgentWorld.CapabilityReport("file-system.backup.full"));
+        var capable = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport("file-system.backup.full"));
         using (var sync = await world.SyncCapabilitiesAsync(agent, capable)) Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
         using var started = await StartAsync(setup.Admin, root, jobId, "files-supported");
         Assert.Equal(HttpStatusCode.OK, started.StatusCode);

@@ -14,20 +14,8 @@ public sealed class CentralUploadRecoveryWorker(
     private readonly BackupRetentionOptions _retention = retention ?? new BackupRetentionOptions();
     private readonly CentralUploadSessionStore _sessions = new(options);
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30), time);
-        try
-        {
-            do
-            {
-                try { await RunOnceAsync(stoppingToken); }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-                catch (Exception exception) { logger.LogError(exception, "Central upload recovery failed."); }
-            } while (await timer.WaitForNextTickAsync(stoppingToken));
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        PeriodicLoop.RunAsync(TimeSpan.FromSeconds(30), time, logger, "Central upload recovery failed; it will run again on its next tick.", RunOnceAsync, stoppingToken);
 
     public async Task RunOnceAsync(CancellationToken cancellationToken)
     {

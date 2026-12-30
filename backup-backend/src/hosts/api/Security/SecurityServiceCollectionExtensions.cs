@@ -153,15 +153,11 @@ public static class SecurityServiceCollectionExtensions
             provider.GetRequiredService<DbContextOptions<PlatformDbContext>>(),
             provider.GetRequiredService<QuotaOptions>().ReservationTimeToLive,
             provider.GetService<BackupExecutionOptions>(),
-            notifications: provider.GetService<NotificationOptions>(),
-            log: provider.GetService<ILogger<PostgreSqlBackupRunPlatformStore>>(),
-            flags: provider.GetService<BackupPlatform.Contracts.Flags.FeatureFlags>(),
             metrics: provider.GetService<BackupPlatform.Application.Observability.PlatformMetrics>()));
         services.AddScoped<CentralUploadSessionStore>();
         services.AddSingleton<BackupPlatform.Api.Endpoints.CentralUploadFaults>();
         services.AddScoped<IBackupUiStore, PostgreSqlBackupUiStore>();
         services.AddScoped<IBackupHealthStore, PostgreSqlBackupHealthStore>();
-        services.AddScoped<IBackupHealthPlatformStore, PostgreSqlBackupHealthPlatformStore>();
         services.AddScoped<BackupHealthEvaluator>();
         services.AddScoped<ITenantWrapKeyStore, PostgreSqlTenantWrapKeyStore>();
         services.AddScoped<ITenantWrapKeyPlatformStore, PostgreSqlTenantWrapKeyPlatformStore>();
@@ -290,10 +286,6 @@ public static class SecurityServiceCollectionExtensions
             var config = provider.GetRequiredService<IConfiguration>().GetSection(BackupPlatform.Api.Backups.GoogleDrivePlatformOptions.SectionName);
             return Microsoft.Extensions.Options.Options.Create(config.Get<BackupPlatform.Api.Backups.GoogleDrivePlatformOptions>() ?? new());
         });
-        services.TryAddSingleton<BackupPlatform.Api.Backups.PostgreSqlGoogleDriveStagingStore>();
-        services.TryAddSingleton<BackupPlatform.StorageProviders.GoogleDrive.IGoogleDriveStagingStore>(provider =>
-            provider.GetRequiredService<BackupPlatform.Api.Backups.PostgreSqlGoogleDriveStagingStore>());
-        services.AddHostedService(provider => provider.GetRequiredService<BackupPlatform.Api.Backups.PostgreSqlGoogleDriveStagingStore>());
         services.TryAddSingleton<BackupPlatform.StorageProviders.GoogleDrive.IGoogleDriveFileCatalog>(provider =>
             new BackupPlatform.Api.Backups.EfGoogleDriveFileCatalog(
                 provider.GetRequiredService<Microsoft.EntityFrameworkCore.DbContextOptions<PlatformDbContext>>(),
@@ -306,7 +298,6 @@ public static class SecurityServiceCollectionExtensions
             var secretStore = provider.GetRequiredService<ISecretStore>();
             var dbOptions = provider.GetRequiredService<Microsoft.EntityFrameworkCore.DbContextOptions<PlatformDbContext>>();
             return new BackupPlatform.Api.Backups.GoogleDriveConnectionProviderFactory(http, options, catalog, secretStore, dbOptions,
-                provider.GetRequiredService<BackupPlatform.StorageProviders.GoogleDrive.IGoogleDriveStagingStore>(),
                 provider.GetRequiredService<ILogger<BackupPlatform.Api.Backups.GoogleDriveConnectionProviderFactory>>());
         });
         services.AddScoped(provider =>
@@ -322,7 +313,8 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<IStorageConnectionTester>(provider =>
         {
             var factory = provider.GetRequiredService<BackupPlatform.Api.Backups.GoogleDriveConnectionProviderFactory>();
-            return new GoogleDriveConnectionTester((connection, secrets) => factory.Create(connection, secrets));
+            return new GoogleDriveConnectionTester((connection, secrets) =>
+                factory.Create(connection, secrets, new BackupPlatform.StorageProviders.GoogleDrive.InMemoryGoogleDriveFileCatalog()));
         });
         services.AddScoped<StorageConnectionService>();
         services.AddScoped<BackupPlatform.Storage.IStorageCapacitySnapshotStore, BackupPlatform.Infrastructure.Storage.PostgreSqlStorageCapacitySnapshotStore>();
@@ -353,7 +345,6 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformStatusSnapshotSource>(provider => provider.GetRequiredService<BackupPlatform.Api.Monitoring.SystemStatusService>());
         services.AddScoped<BackupPlatform.Application.Monitoring.IPlatformAlertStore, BackupPlatform.Infrastructure.Notifications.PostgreSqlPlatformAlertStore>();
         services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertService>();
-        services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertSettingsService>();
         services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertMailer>();
         services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformAlertSender, BackupPlatform.Api.Monitoring.PlatformAlertEmailSender>();
         services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformAlertSender, BackupPlatform.Api.Monitoring.PlatformAlertWebhookSender>();

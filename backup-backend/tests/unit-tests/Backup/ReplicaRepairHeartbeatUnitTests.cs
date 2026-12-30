@@ -51,7 +51,7 @@ public sealed class ReplicaRepairHeartbeatUnitTests
         var time = new FakeTimeProvider(T0);
         var targetConnId = Guid.NewGuid();
         var (artifact, sourceReplica, admission) = CreateSetup(targetConnId);
-        var store = new FakeRepairStore();
+        var store = new FakeRepairStore { Admission = admission };
         var provider = new FakeStorageProvider(ArtifactData, Checksum);
 
         provider.OnVerifyAsync = async ct =>
@@ -82,13 +82,7 @@ public sealed class ReplicaRepairHeartbeatUnitTests
         var claimedOp = new ReplicaRepairOperation(operationId, Tenant, artifact.Id, targetConnId, "sftp", sourceReplica.Id, T0);
         claimedOp.Claim(Guid.NewGuid(), "worker-1", T0, TimeSpan.FromMinutes(10));
 
-        var result = await service.ExecuteRepairAsync(
-            Tenant,
-            artifact.Id,
-            operationId,
-            admission,
-            externalToken: CancellationToken.None,
-            claimedOperation: claimedOp);
+        var result = await service.ExecuteClaimedRepairAsync(claimedOp, CancellationToken.None);
 
         Assert.NotNull(result);
         Assert.True(store.RenewLeaseCallCount >= 30, $"Expected >= 30 renewals during verify, got {store.RenewLeaseCallCount}");
@@ -107,8 +101,8 @@ public sealed class ReplicaRepairHeartbeatUnitTests
         var targetConnId = Guid.NewGuid();
         var (artifact, sourceReplica, admission) = CreateSetup(targetConnId);
         var store = leaseLost
-            ? new FakeRepairStore { ShouldRenewSucceed = false }
-            : new FakeRepairStore { RenewLeaseThrows = new InvalidOperationException("Simulated DB connection failure") };
+            ? new FakeRepairStore { Admission = admission, ShouldRenewSucceed = false }
+            : new FakeRepairStore { Admission = admission, RenewLeaseThrows = new InvalidOperationException("Simulated DB connection failure") };
         var provider = new FakeStorageProvider(ArtifactData, Checksum);
         provider.OnVerifyAsync = async ct =>
         {
@@ -141,13 +135,7 @@ public sealed class ReplicaRepairHeartbeatUnitTests
         var claimedOp = new ReplicaRepairOperation(operationId, Tenant, artifact.Id, targetConnId, "sftp", sourceReplica.Id, T0);
         claimedOp.Claim(Guid.NewGuid(), "worker-1", T0, TimeSpan.FromMinutes(10));
 
-        var result = await service.ExecuteRepairAsync(
-            Tenant,
-            artifact.Id,
-            operationId,
-            admission,
-            externalToken: CancellationToken.None,
-            claimedOperation: claimedOp);
+        var result = await service.ExecuteClaimedRepairAsync(claimedOp, CancellationToken.None);
 
         Assert.NotNull(result);
         Assert.Null(store.CompletedReplica);
@@ -161,7 +149,7 @@ public sealed class ReplicaRepairHeartbeatUnitTests
         var time = new FakeTimeProvider(T0);
         var targetConnId = Guid.NewGuid();
         var (artifact, sourceReplica, admission) = CreateSetup(targetConnId);
-        var store = new FakeRepairStore();
+        var store = new FakeRepairStore { Admission = admission };
         var provider = new FakeStorageProvider(ArtifactData, Checksum);
         using var hostCts = new CancellationTokenSource();
 
@@ -178,13 +166,7 @@ public sealed class ReplicaRepairHeartbeatUnitTests
         var claimedOp = new ReplicaRepairOperation(operationId, Tenant, artifact.Id, targetConnId, "sftp", sourceReplica.Id, T0);
         claimedOp.Claim(Guid.NewGuid(), "worker-1", T0, TimeSpan.FromMinutes(10));
 
-        var result = await service.ExecuteRepairAsync(
-            Tenant,
-            artifact.Id,
-            operationId,
-            admission,
-            externalToken: hostCts.Token,
-            claimedOperation: claimedOp);
+        var result = await service.ExecuteClaimedRepairAsync(claimedOp, hostCts.Token);
 
         Assert.NotNull(result);
         Assert.Null(store.CompletedReplica);
@@ -198,7 +180,7 @@ public sealed class ReplicaRepairHeartbeatUnitTests
         var time = new FakeTimeProvider(T0);
         var targetConnId = Guid.NewGuid();
         var (artifact, sourceReplica, admission) = CreateSetup(targetConnId);
-        var store = new FakeRepairStore();
+        var store = new FakeRepairStore { Admission = admission };
         var provider = new FakeStorageProvider(ArtifactData, Checksum);
 
         var resolver = new FakeStorageResolver(provider);
@@ -226,13 +208,7 @@ public sealed class ReplicaRepairHeartbeatUnitTests
                 new ContentChecksum(ChecksumAlgorithm.Sha256, Checksum));
         };
 
-        var result = await service.ExecuteRepairAsync(
-            Tenant,
-            artifact.Id,
-            operationId,
-            admission,
-            externalToken: CancellationToken.None,
-            claimedOperation: claimedOp);
+        var result = await service.ExecuteClaimedRepairAsync(claimedOp, CancellationToken.None);
 
         Assert.NotNull(result);
         Assert.Null(store.CompletedReplica);
@@ -293,6 +269,7 @@ public sealed class ReplicaRepairHeartbeatUnitTests
 
     private sealed class FakeRepairStore : IReplicaRepairStore, IReplicaRepairPlatformStore
     {
+        public ReplicaRepairAdmissionResult Admission = default!;
         public Action? OnRenewLease { get; set; }
         public int RenewLeaseCallCount;
         public bool ShouldRenewSucceed { get; set; } = true;
@@ -338,9 +315,8 @@ public sealed class ReplicaRepairHeartbeatUnitTests
         public Task<bool> UpdateProgressAsync(TenantId tenantId, Guid operationId, Guid leaseToken, long transferredBytes, long totalBytes, DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<bool> RequestCancellationAsync(TenantId tenantId, Guid artifactId, Guid operationId, DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task RecordRepairOrphanAsync(TenantId tenantId, Guid artifactId, Guid storageConnectionId, string storageProvider, string storageTarget, string key, long sizeBytes, string checksum, DateTimeOffset now, CancellationToken cancellationToken, bool quarantine = false) => Task.CompletedTask;
-        public Task<ReplicaRepairAdmissionResult> AdmitRepairAsync(TenantId tenantId, Guid artifactId, Guid? storageConnectionId, string? storageProvider, DateTimeOffset now, CancellationToken cancellationToken, Guid? excludeOperationId = null) => throw new NotSupportedException();
+        public Task<ReplicaRepairAdmissionResult> AdmitRepairAsync(TenantId tenantId, Guid artifactId, Guid? storageConnectionId, string? storageProvider, DateTimeOffset now, CancellationToken cancellationToken, Guid? excludeOperationId = null) => Task.FromResult(Admission);
         public Task<ReplicaRepairAdmissionResult> CreateOperationAsync(ReplicaRepairOperation operation, CancellationToken cancellationToken) => Task.FromResult(new ReplicaRepairAdmissionResult(true, null, null));
-        public Task<ReplicaRepairOperation?> ClaimOperationAsync(TenantId tenantId, Guid operationId, Guid leaseToken, string leaseOwner, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<ReplicaRepairOperation?> ClaimDueRepairAsync(string leaseOwner, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken, TenantId? tenantId = null, bool backendExecutedOnly = false) => throw new NotSupportedException();
         public Task<ReplicaRepairOperation?> ClaimAgentRepairAsync(BackupPlatform.Application.Agents.AgentIdentity identity, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<ReplicaRepairOperation?> FindOperationAsync(TenantId tenantId, Guid operationId, CancellationToken cancellationToken) => throw new NotSupportedException();

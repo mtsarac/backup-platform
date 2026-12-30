@@ -254,17 +254,15 @@ public sealed class CentralUploadClientTests
         public IStorageProvider CreateScoped(DirectStorageScope scope) => throw new NotSupportedException();
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Only_an_agent_set_up_for_central_upload_sends_central_backups_over_the_platform_route(bool centralUpload)
+    [Fact]
+    public async Task Central_backups_go_through_the_platform_route()
     {
         var storage = new RecordingFactory();
-        var factory = new BackupTaskRequestFactory(new TaskCredentials(), [StagingArea.SameHost(Path.GetTempPath())], storage, centralUpload: centralUpload);
+        var factory = new BackupTaskRequestFactory(new TaskCredentials(), [StagingArea.SameHost(Path.GetTempPath())], storage);
 
         var request = await factory.CreateAsync(Snapshot(), default);
 
-        Assert.Equal(centralUpload ? 1 : 0, storage.Created);
-        Assert.Equal(centralUpload, request.Destinations.Single().StorageOverride is not null);
+        Assert.Equal(1, storage.Created);
+        Assert.NotNull(request.Destinations.Single().StorageOverride);
     }
 }

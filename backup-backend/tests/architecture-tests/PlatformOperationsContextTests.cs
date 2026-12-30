@@ -15,7 +15,6 @@ public sealed class PlatformOperationsContextTests
         "core/infrastructure/Backups/BackupCapacityLedger.cs",
         "core/infrastructure/Backups/BackupTransferLease.cs",
         "core/infrastructure/Backups/PostgreSqlAgentReplicaDeletionStore.cs",
-        "core/infrastructure/Backups/PostgreSqlBackupHealthPlatformStore.cs",
         "core/infrastructure/Backups/PostgreSqlBackupRetentionPlatformStore.cs",
         "core/infrastructure/Backups/DatabaseRetentionClock.cs",
         "core/infrastructure/Backups/PostgreSqlBackupRunPlatformStore.cs",
@@ -50,7 +49,6 @@ public sealed class PlatformOperationsContextTests
         "core/infrastructure/Platform/PostgreSqlPlatformAdministrationStore.cs",
         "core/infrastructure/Platform/PostgreSqlTenantPurgeService.cs",
         "core/infrastructure/Restores/PostgreSqlRestorePlatformStore.cs",
-        "core/infrastructure/Scheduling/SchedulingServiceCollectionExtensions.cs",
         "core/infrastructure/Secrets/PostgreSqlSecretCiphertextRepository.cs",
         "core/infrastructure/Storage/PostgreSqlStorageCapacitySnapshotStore.cs",
         "core/infrastructure/Storage/PostgreSqlStorageCapacityTaskQueue.cs",
@@ -60,7 +58,6 @@ public sealed class PlatformOperationsContextTests
         "hosts/api/Backups/CentralUploadRecoveryWorker.cs",
         "hosts/api/Backups/GoogleDriveOAuthService.cs",
         "hosts/api/Backups/GoogleDriveRefreshSession.cs",
-        "hosts/api/Backups/PostgreSqlGoogleDriveStagingStore.cs",
         "hosts/api/Backups/StorageSecretReauthorizationMarker.cs",
         "hosts/api/Databases/IdempotencyFingerprintKey.cs",
         "hosts/api/Downloads/ShareRevocationCancellationWorker.cs",
@@ -86,7 +83,7 @@ public sealed class PlatformOperationsContextTests
     [
         "core/infrastructure/Backups/BackupShareQueries.cs",
         "core/infrastructure/Backups/PostgreSqlBackupShareStore.cs",
-        "core/infrastructure/Discovery/DiscoveryStoreCore.cs",
+        "core/infrastructure/Discovery/PostgreSqlDiscoveryStore.cs",
         "core/infrastructure/Persistence/PlatformDbContext.cs",
         "core/infrastructure/Storage/StorageConnectionStoreCore.cs",
     ];

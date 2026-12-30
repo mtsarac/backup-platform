@@ -47,7 +47,7 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
     };
     public NotificationOptions Notifications { get; } = new() { AllowedPrivateNetworks = ["127.0.0.0/8"], PublicBaseUrl = "https://backup.example.com" };
 
-    public PostgreSqlPlatformAlertStore Store() => new(Database.Options, Clock);
+    public PostgreSqlPlatformAlertStore Store() => new(Database.Options);
 
     public PlatformAlertService Service(IPlatformStatusSnapshotSource source) =>
         new(Store(), source, Monitoring, Notifications, Clock, NullLogger<PlatformAlertService>.Instance);
@@ -200,12 +200,6 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
     public NotificationTransportService TransportService() => new(
         new PostgreSqlNotificationStore(Database.Options, Clock), Secrets, Notifications, Clock, NullLogger<NotificationTransportService>.Instance);
 
-    public async Task<IReadOnlyList<AuditEvent>> AlertAuditAsync()
-    {
-        await using var context = Database.CreatePlatformContext();
-        return await context.AuditEvents.AsNoTracking().Where(audit => audit.Action.StartsWith("platform_alert_settings")).OrderBy(audit => audit.At).ToListAsync();
-    }
-
     public async Task<(Guid TenantId, string TenantName, Guid JobId, Guid RunId)> SeedFailedRunAsync(
         DateTimeOffset completedAt, string tenantName = "Acme", string? reason = BackupFailureCodes.InternalError,
         BackupStatus status = BackupStatus.Failed, Guid? tenantId = null)
@@ -266,7 +260,7 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
             checksum, checksum, "sha256", completedAt, "{}", "{}");
         var connectionId = Guid.NewGuid();
         context.StorageConnections.Add(new StorageConnection(connectionId, run.TenantId, $"Central {Guid.NewGuid():N}"[..20], "central",
-            StorageOwnership.PlatformManaged, StorageQuotaScopes.Managed, new Dictionary<string, string>(), false, completedAt));
+            StorageOwnership.PlatformManaged, new Dictionary<string, string>(), false, completedAt));
         artifact.AddReplica(new BackupReplica(Guid.NewGuid(), run.TenantId, artifact.Id, "central", "default",
             "backup.bak", 1024, checksum, "sha256", "Verified", "ReadBack", completedAt, completedAt,
             BackupStorageExecutionLocation.Backend, storageConnectionId: connectionId));

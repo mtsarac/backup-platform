@@ -11,7 +11,7 @@ public sealed partial class AgentConnectivityService
         var clockSkewed = false;
         while (true)
         {
-            var attempt = await WaitForRestrictionAsync("heartbeat", cancellationToken).ConfigureAwait(false);
+            var attempt = await WaitForRestrictionAsync(cancellationToken).ConfigureAwait(false);
             var identity = Identity;
             var request = _software.ToHeartbeat(_capabilities.GetRevision());
             var sentAt = _time.GetTimestamp();
@@ -33,8 +33,6 @@ public sealed partial class AgentConnectivityService
                         else LogClockSkewResolved(identity.AgentId);
                     }
                 }
-                var acknowledgedAt = _time.GetUtcNow();
-                Update(s => s with { ConsecutiveHeartbeatFailures = 0, LastSuccessfulHeartbeatUtc = acknowledgedAt });
                 LogHeartbeatSucceeded(identity.AgentId, result.Value.ServerTime);
                 if (result.Value.CapabilitySyncRequested)
                 {
@@ -50,7 +48,6 @@ public sealed partial class AgentConnectivityService
             {
                 failures++;
                 var failure = result.Failure;
-                Update(s => s with { ConsecutiveHeartbeatFailures = failures });
                 delay = _backoff.AddJitter(_effectiveHeartbeatInterval);
                 switch (failure.Kind)
                 {
@@ -66,7 +63,7 @@ public sealed partial class AgentConnectivityService
                 }
                 LogHeartbeatFailed(identity.AgentId, failure.Kind, failure.Description, failures, delay, _backendHost);
             }
-            await _time.ObserveAsync("heartbeat", Task.Delay(delay, _time, cancellationToken)).ConfigureAwait(false);
+            await Task.Delay(delay, _time, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -76,16 +73,14 @@ public sealed partial class AgentConnectivityService
         {
             return;
         }
-        _time.StartOperation("capability sync");
         _capabilitySync = Task.Run(() => RunCapabilitySyncAsync(identity, cancellationToken), CancellationToken.None);
     }
 
     private async Task RunCapabilitySyncAsync(AgentLocalIdentity identity, CancellationToken cancellationToken)
     {
-        _time.EnterOperation("capability sync");
         try
         {
-            if (await _time.ObserveAsync("capability sync", _capabilities.SyncAsync(identity, cancellationToken)).ConfigureAwait(false))
+            if (await _capabilities.SyncAsync(identity, cancellationToken).ConfigureAwait(false))
             {
                 LogCapabilitySyncSucceeded(identity.AgentId);
             }
@@ -104,10 +99,8 @@ public sealed partial class AgentConnectivityService
         finally
         {
             Volatile.Write(ref _capabilitySyncRunning, 0);
-            _time.EndOperation("capability sync");
         }
     }
-
     private void ApplyServerHeartbeatInterval(Guid agentId, AgentHeartbeatResponse response)
     {
         var effective = _options.HeartbeatInterval;

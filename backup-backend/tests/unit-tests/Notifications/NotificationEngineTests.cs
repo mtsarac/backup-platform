@@ -30,7 +30,7 @@ public sealed class NotificationEngineTests
         Set(NotificationEventTypes.AgentOffline, true, keys.Select(key => Condition(NotificationEventTypes.AgentOffline, key)).ToArray());
 
     [Fact]
-    public async Task An_event_fans_out_to_every_enabled_channel_of_a_permitted_kind_and_to_no_other()
+    public async Task An_event_fans_out_to_every_enabled_channel_and_to_no_other()
     {
         _session.Channels.Add(Email("off@example.com", "Off").Also(channel => channel.SetEnabled(false, Start)));
 
@@ -38,14 +38,6 @@ public sealed class NotificationEngineTests
 
         Assert.Equal([NotificationChannelKind.Email, NotificationChannelKind.Webhook], _session.Deliveries.Select(d => d.ChannelKind).Order());
         Assert.All(_session.Deliveries, d => Assert.Equal(NotificationDeliveryStatus.Pending, d.Status));
-
-        _session.Deliveries.Clear();
-        _session.Events.Clear();
-        _session.Conditions.Clear();
-        _session.Policy = EnabledPolicy(Start, policy => policy.Update(true, NotificationEventTypes.Selectable, NotificationSeverity.Warning, [NotificationChannelKind.Webhook], true, 15, 24, 30, Start));
-        await ApplyAsync(Offline("agent_offline:a"));
-
-        Assert.Equal(NotificationChannelKind.Webhook, Assert.Single(_session.Deliveries).ChannelKind);
     }
 
     [Fact]
@@ -129,14 +121,10 @@ public sealed class NotificationEngineTests
     }
 
     [Fact]
-    public async Task A_policy_that_is_off_or_does_not_list_the_type_or_severity_creates_no_event()
+    public async Task A_policy_that_is_off_creates_no_event()
     {
-        _session.Policy = EnabledPolicy(Start, policy => policy.Update(true, [NotificationEventTypes.BackupStale], NotificationSeverity.Warning, [NotificationChannelKind.Email], true, 15, 24, 30, Start));
+        _session.Policy = EnabledPolicy(Start, policy => policy.Update(false, true, Start));
         await ApplyAsync(Offline("agent_offline:a"));
-        _session.Policy = EnabledPolicy(Start, policy => policy.Update(true, NotificationEventTypes.Selectable, NotificationSeverity.Critical, [NotificationChannelKind.Email], true, 15, 24, 30, Start));
-        await ApplyAsync(Set(NotificationEventTypes.AgentOffline, true, Condition(NotificationEventTypes.AgentOffline, "agent_offline:w", NotificationSeverity.Warning)));
-        _session.Policy = EnabledPolicy(Start, policy => policy.Update(false, NotificationEventTypes.Selectable, NotificationSeverity.Info, [NotificationChannelKind.Email], true, 15, 24, 30, Start));
-        await ApplyAsync(Offline("agent_offline:b"));
 
         Assert.Empty(_session.Events);
     }
@@ -154,25 +142,24 @@ public sealed class NotificationEngineTests
     [Fact]
     public async Task A_burst_beyond_the_hourly_cap_is_recorded_but_its_deliveries_are_suppressed()
     {
-        _session.Policy = EnabledPolicy(Start, perHour: 3);
-        var keys = Enumerable.Range(0, 6).Select(i => $"agent_offline:{i}").ToArray();
+        const int cap = NotificationPolicy.DefaultMaxNotificationsPerHour;
+        var keys = Enumerable.Range(0, cap + 3).Select(i => $"agent_offline:{i}").ToArray();
 
         await ApplyAsync(Offline(keys));
 
-        Assert.Equal(6, _session.Events.Count);
+        Assert.Equal(cap + 3, _session.Events.Count);
         var byEvent = _session.Deliveries.GroupBy(d => d.EventId).ToDictionary(g => g.Key, g => g.ToList());
         var sent = byEvent.Values.Count(group => group.All(d => d.Status == NotificationDeliveryStatus.Pending));
         var suppressed = byEvent.Values.Count(group => group.All(d => d.Status == NotificationDeliveryStatus.Suppressed && d.ErrorCode == NotificationDeliveryCodes.BurstLimited));
-        Assert.Equal(3, sent);
+        Assert.Equal(cap, sent);
         Assert.Equal(3, suppressed);
     }
 
     [Fact]
     public async Task Events_already_sent_this_hour_count_towards_the_cap_across_sweeps()
     {
-        _session.Policy = EnabledPolicy(Start, perHour: 2);
-        _session.PriorEvents.Add(("x", Start.AddMinutes(-10)));
-        _session.PriorEvents.Add(("y", Start.AddMinutes(-20)));
+        for (var i = 0; i < NotificationPolicy.DefaultMaxNotificationsPerHour; i++)
+            _session.PriorEvents.Add(($"prior:{i}", Start.AddMinutes(-10)));
 
         await ApplyAsync(Offline("agent_offline:a"));
 
@@ -180,12 +167,12 @@ public sealed class NotificationEngineTests
     }
 
     [Fact]
-    public async Task A_condition_that_stays_active_is_reminded_at_the_policy_interval()
+    public async Task A_condition_that_stays_active_is_reminded_at_the_reminder_interval()
     {
-        _session.Policy = EnabledPolicy(Start, reminderHours: 6);
+        var reminder = TimeSpan.FromHours(NotificationPolicy.DefaultReminderIntervalHours);
         await ApplyAsync(Offline("agent_offline:a"));
 
-        _time.Advance(TimeSpan.FromHours(5));
+        _time.Advance(reminder - TimeSpan.FromHours(1));
         await ApplyAsync(Offline("agent_offline:a"));
         _time.Advance(TimeSpan.FromHours(1));
         await ApplyAsync(Offline("agent_offline:a"));
@@ -197,7 +184,7 @@ public sealed class NotificationEngineTests
     [Fact]
     public async Task A_new_policy_admitting_a_waiting_condition_announces_it_without_waiting_for_the_next_change()
     {
-        _session.Policy = EnabledPolicy(Start, policy => policy.Update(false, NotificationEventTypes.Selectable, NotificationSeverity.Warning, [NotificationChannelKind.Email], true, 15, 24, 30, Start));
+        _session.Policy = EnabledPolicy(Start, policy => policy.Update(false, true, Start));
         await ApplyAsync(Offline("agent_offline:a"));
         Assert.Empty(_session.Events);
 

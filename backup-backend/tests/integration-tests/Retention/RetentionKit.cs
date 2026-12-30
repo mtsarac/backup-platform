@@ -48,7 +48,7 @@ internal static class RetentionKit
         var completion = new Completion("Succeeded", null, new BackupArtifactResult(100, BackupStoreHarness.SourceHash, BackupStoreHarness.ArtifactHash,
             "sha256", agentReportedAt, sourceMetadataJson ?? "{\"DatabaseName\":\"Database\"}", "{\"CopyOnly\":true}",
             [new BackupReplicaResult(storageProvider, storageTarget, storedKey, 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", agentReportedAt, agentReportedAt)]));
-        await BackupStoreHarness.CompleteAsync(store, claim, completion with { SkippedFiles = skippedFiles }, acceptedAt);
+        await BackupStoreHarness.CompleteWithCentralAsync(store, claim, completion with { SkippedFiles = skippedFiles }, acceptedAt);
         await using var context = harness.Database.CreatePlatformContext();
         var artifact = context.BackupArtifacts.Where(candidate => candidate.AttemptId == attemptId).Select(candidate => candidate.Id).Single();
         var replica = context.BackupReplicas.Where(candidate => candidate.ArtifactId == artifact).Select(candidate => candidate.Id).Single();
@@ -68,7 +68,7 @@ internal static class RetentionKit
         if (connection is null)
         {
             connection = new StorageConnection(Guid.NewGuid(), agent.TenantId, "Default " + storageProvider, storageProvider,
-                StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string>(), true, acceptedAts[0]);
+                StorageOwnership.TenantManaged, new Dictionary<string, string>(), true, acceptedAts[0]);
             context.StorageConnections.Add(connection);
             await context.SaveChangesAsync();
         }

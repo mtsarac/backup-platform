@@ -72,11 +72,10 @@ internal static class NotificationTestData
     public static readonly TenantId Tenant = new(Guid.Parse("11111111-1111-1111-1111-111111111111"));
     public static readonly DateTimeOffset Start = new(2026, 10, 14, 8, 0, 0, TimeSpan.Zero);
 
-    public static NotificationPolicy EnabledPolicy(DateTimeOffset now, Action<NotificationPolicy>? adjust = null, int perHour = 30, int reminderHours = 24, bool recovery = true)
+    public static NotificationPolicy EnabledPolicy(DateTimeOffset now, Action<NotificationPolicy>? adjust = null, bool recovery = true)
     {
         var policy = NotificationPolicy.Defaults(Tenant, now.AddDays(-30));
-        policy.Update(true, NotificationEventTypes.Selectable, NotificationSeverity.Warning, [NotificationChannelKind.Email, NotificationChannelKind.Webhook],
-            recovery, 15, reminderHours, perHour, now.AddDays(-30));
+        policy.Update(true, recovery, now.AddDays(-30));
         adjust?.Invoke(policy);
         return policy;
     }

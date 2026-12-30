@@ -42,7 +42,7 @@ internal sealed class PresignedS3StorageProvider(
 
     public StorageTopology Topology => StorageTopology.AgentDirect;
 
-    public StorageCapabilities Capabilities { get; } = new([StorageCapabilityIds.AtomicPublish, StorageCapabilityIds.Multipart, StorageCapabilityIds.Resume]);
+    public StorageCapabilities Capabilities { get; } = StorageCapabilities.None;
 
     public async Task<StorageObjectMetadata> PutAsync(StorageObjectKey key, Stream content, StoragePutOptions options,
         IProgress<long>? progress, CancellationToken cancellationToken)

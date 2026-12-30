@@ -26,7 +26,7 @@ public sealed class AgentCapabilityCatalog
 
     public static AgentCapabilityCatalog CreateDefault() => Create(sqlServer: true);
 
-    public static AgentCapabilityCatalog Create(bool sqlServer, bool centralUpload = false, string? readyRestorePath = null)
+    public static AgentCapabilityCatalog Create(bool sqlServer, string? readyRestorePath = null)
     {
         Func<string, AgentCapabilityReport> sql = sqlServer ? Supported : Unsupported;
         return new(
@@ -59,21 +59,7 @@ public sealed class AgentCapabilityCatalog
         Unsupported(PostgreSqlCapabilityIds.DifferentialBackup.Value),
         Unsupported(PostgreSqlCapabilityIds.IncrementalBackup.Value),
         Unsupported(PostgreSqlCapabilityIds.WalArchiving.Value),
-        Supported(DownloadTaskTypes.Capability),
-        Supported(TaskStorageProtocol.DirectCapability),
-        Supported(ReplicaLifecycleProtocol.Capability),
-        Supported("storage.s3"),
-        Supported("storage.smb"),
-        Supported("backup.three-two-one"),
-        Supported(BackupTaskProtocol.MultiDestinationCapability),
-        Supported(BackupTaskProtocol.QuotaBoundedUploadCapability),
-        Supported(BackupTaskProtocol.QuotaDecisionCapability),
-        .. centralUpload ? (AgentCapabilityReport[])[Supported(BackupTaskProtocol.CentralUploadCapability)] : [],
-        Supported(BackupTaskProtocol.UploadBandwidthLimitCapability),
-        Supported(DiscoveryProtocol.Capability),
-        Supported(BackupPlatform.Contracts.Storage.CapacityProbeProtocol.Capability),
-        Supported(BackupPlatform.Contracts.Files.FileBrowseProtocol.Capability),
-        Supported(BackupPlatform.Contracts.Files.FileBrowseProtocol.CreateDirectoryCapability),
+        Supported(BackupTaskProtocol.CentralUploadCapability),
         sql(SqlServerCapabilityIds.DifferentialBackup.Value),
         sql(SqlServerCapabilityIds.LogBackup.Value)
     ]);

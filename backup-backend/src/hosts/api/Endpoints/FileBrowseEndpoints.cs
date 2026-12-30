@@ -5,7 +5,6 @@ using BackupPlatform.Application.Identity;
 using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Contracts.Files;
 using BackupPlatform.Domain.Audit;
-using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
@@ -72,10 +71,7 @@ public static class FileBrowseEndpoints
             return Invalid("The folder name must be a single valid name without path separators.", "invalid_name");
         var tenantId = tenant.TenantId!.Value;
         var agent = await agents.GetAsync(new TenantId(tenantId), new AgentId(agentId), cancellationToken);
-        if (agent?.Capabilities?.Capabilities.Any(capability => capability.Identifier == FileBrowseProtocol.CreateDirectoryCapability
-                && capability.Support == CapabilitySupport.Supported) != true)
-            return Results.Json(new { error = "capability_missing", message = "The computer does not support creating folders." },
-                statusCode: StatusCodes.Status409Conflict);
+        if (agent is null) return Results.NotFound();
         var status = store.CreateDirectory(tenantId, agentId, request.Reference!, relativePath, name!);
         context.RecordAudit(AuditEvent.Record(
             time.GetUtcNow(), user.UserId!, AuditActorKind.User, AuditActions.FileBrowseDirectoryCreated,

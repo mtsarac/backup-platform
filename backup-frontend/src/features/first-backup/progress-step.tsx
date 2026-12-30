@@ -14,6 +14,7 @@ import { RestoreTestStarter } from '@/features/restores/verification'
 import { useRestore } from '@/features/restores/hooks'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { formatBytes, formatDateTime, formatPercent } from '@/lib/format'
+import { failureMessage } from '@/lib/api/failure-messages'
 import { restorePath } from '@/lib/routes'
 
 type Phase = 'preparing' | 'backing-up' | 'verifying' | 'done'
@@ -48,9 +49,13 @@ function ItemProgress({ runId, name, onFinished }: { runId: string; name: string
   useEffect(() => { if (finishedNow) onFinished() }, [finishedNow]) // eslint-disable-line react-hooks/exhaustive-deps
   if (query.error) return <ErrorNotice title={name} error={query.error} onRetry={() => void query.refetch()} />
   if (!run) return <p role="status" className="text-sm text-muted-foreground">{tx('{0}: Hazırlanıyor', { '0': name })}</p>
-  if (run.status !== 'Succeeded' && !isActiveRun(run.status)) return <Notice tone="warning" title={tx('{0}: ilk yedek alınamadı', { '0': name })}>
-    {run.reason ?? tx('Ayrıntı için yedeğin sayfasına bakın.')} <Link className="text-primary hover:underline" to={`/tenants/${tenantId}/backup-runs/${run.id}`}>{tx('Ayrıntı')}</Link>
-  </Notice>
+  if (run.status !== 'Succeeded' && !isActiveRun(run.status)) {
+    const failureCode = run.reasonCode ?? run.retry.lastFailureCode ?? (run.status === 'AgentLost' ? 'AgentLost' : null)
+    const failureScope = run.configuration.engine === 'file-system' ? 'fileBackup' : undefined
+    return <Notice tone="warning" title={tx('{0}: ilk yedek alınamadı', { '0': name })}>
+      {failureCode ? failureMessage(failureCode, failureScope) : tx('Ayrıntı için yedeğin sayfasına bakın.')} <Link className="text-primary hover:underline" to={`/tenants/${tenantId}/backup-runs/${run.id}`}>{tx('Ayrıntı')}</Link>
+    </Notice>
+  }
   const phase = runPhase(run)
   const percent = run.attempts.at(-1)?.progressPercent
   const artifact = run.attempts.flatMap(attempt => attempt.artifacts)[0]

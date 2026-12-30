@@ -134,7 +134,6 @@ const sampleTargets: RestoreTargetsResponse = {
       sourceEligible: true,
       sourceAccess: 'CentralStorage',
       rejectionCode: null,
-      rejectionMessage: null,
 
       readyRestorePath: '/var/lib/backup-platform-agent/restored',
     },
@@ -150,7 +149,6 @@ const sampleTargets: RestoreTargetsResponse = {
       sourceEligible: false,
       sourceAccess: null,
       rejectionCode: 'agent_transfer_required',
-      rejectionMessage: 'Replica başka bir Agent üzerinde.',
     },
   ],
   targets: [
@@ -200,9 +198,7 @@ const sampleRestore: RestoreView = {
   completedAt: null,
   cancellationRequestedAt: null,
   failureCode: null,
-  reason: null,
   targetState: null,
-  targetStateSummary: null,
   progress: { stage: 'Restoring', percent: 65.5, at: '2026-10-08T12:11:00Z' },
   replicaPinned: true,
   result: null,
@@ -216,7 +212,6 @@ const sampleRestore: RestoreView = {
       startedAt: '2026-10-08T12:10:05Z',
       completedAt: null,
       failureCode: null,
-      reason: null,
       targetState: null,
       progressStage: 'Restoring',
       progressPercent: 65.5,
@@ -578,7 +573,6 @@ describe('RestoreDetailPage', () => {
       status: 'Cancelled',
       targetState: 'PartiallyRestored',
       failureCode: 'Cancelled',
-      targetStateSummary: 'The restore was cancelled.',
     }
     vi.mocked(RestoreApi.getRestore).mockResolvedValue(failedRestore)
 
@@ -957,7 +951,7 @@ describe('RestoreWizardPage', () => {
   })
 
   it('does not reach Onay when the pre-check fails, and says why in the error pattern', async () => {
-    const failed: RestoreView = { ...sampleRestore, id: 'failed-precheck', purpose: 'Precheck', status: 'Failed', failureCode: 'StorageUnavailable', reason: null }
+    const failed: RestoreView = { ...sampleRestore, id: 'failed-precheck', purpose: 'Precheck', status: 'Failed', failureCode: 'StorageUnavailable' }
     vi.mocked(RestoreApi.startRestorePrecheck).mockResolvedValue(failed)
     vi.mocked(RestoreApi.getRestore).mockResolvedValue(failed)
     renderWithClient(wizardRoutes, wizardUrl)
@@ -1267,7 +1261,7 @@ describe('RestoreWizardPage', () => {
 })
 
 describe('file archive restore', () => {
-  const passed: RestoreView = { ...sampleRestore, id: 'file-precheck', purpose: 'Precheck', status: 'Succeeded', options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: null, relativeDirectory: '' } } }
+  const passed: RestoreView = { ...sampleRestore, id: 'file-precheck', purpose: 'Precheck', status: 'Succeeded', options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: null } } }
   beforeEach(() => {
     vi.mocked(RestoreApi.getRestoreTargets).mockResolvedValue({ ...sampleTargets, engine: 'file-system' })
     vi.mocked(RestoreApi.startRestorePrecheck).mockResolvedValue(passed)
@@ -1279,13 +1273,12 @@ describe('file archive restore', () => {
       ...sampleRestore,
       status: 'Running',
       cancellationRequestedAt: '2026-10-08T12:05:00Z',
-      options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: ['reports', 'notes.txt'], relativeDirectory: 'recovery' } },
+      options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: ['reports', 'notes.txt'] } },
       attempts: [{ ...sampleRestore.attempts[0]!, targetState: 'NotModified' }],
     }
     listRestores({ ...sampleRestorePage, items: [fileRestore] })
     const list = renderWithClient(<RestoresPage />)
     expect(await screen.findByText('Dosya / klasör geri yükleme')).toBeInTheDocument()
-    expect(screen.getByText('recovery')).toBeInTheDocument()
     list.unmount()
     vi.mocked(RestoreApi.getRestore).mockResolvedValue(fileRestore)
     const { container, unmount } = renderWithClient(<Routes><Route path="/tenants/:tenantId/restores/:id" element={<RestoreDetailPage />} /></Routes>, '/tenants/tenant-a/restores/restore-1')
@@ -1294,7 +1287,6 @@ describe('file archive restore', () => {
     expect(screen.queryByText(/veritabanının durumu bekleniyor/)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Seçenekler' }))
     expect(screen.getByText('reports, notes.txt')).toBeInTheDocument()
-    expect(screen.getByText('recovery')).toBeInTheDocument()
     expect(screen.queryByText('Etkin bağlantıları sonlandır')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Denemeler' }))
     expect(screen.getByText('Hedef dosyaların durumu')).toBeInTheDocument()
@@ -1397,24 +1389,23 @@ describe('file archive restore', () => {
     renderWithClient(fileWizard, wizardUrl)
     fireEvent.click(await screen.findByRole('button', { name: /Devam et/ }))
     expect(screen.queryByLabelText(/Hedef dosya kaynağı referansı/)).not.toBeInTheDocument()
-    expect(screen.queryByLabelText(/Hedef göreli klasör/)).not.toBeInTheDocument()
     expect(screen.getByText('/var/lib/backup-platform-agent/restored')).toBeInTheDocument()
     expect(screen.queryByRole('radio', { name: /konum/ })).not.toBeInTheDocument()
     next()
     await screen.findByRole('button', { name: 'Dosyaları geri yükle' })
     expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
       databaseName: 'SalesDB', mode: 'NewDatabase',
-      options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: null, relativeDirectory: '' } },
+      options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: null } },
     }), expect.any(String))
     fireEvent.click(screen.getByRole('button', { name: 'Dosyaları geri yükle' }))
     await waitFor(() => expect(RestoreApi.startRestore).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
-      precheckId: 'file-precheck', options: expect.objectContaining({ files: { paths: null, relativeDirectory: '' } }),
+      precheckId: 'file-precheck', options: expect.objectContaining({ files: { paths: null } }),
     }), expect.any(String)))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(await screen.findByText('File restore started')).toBeInTheDocument()
   })
 
-  it('restores only selected paths under the alternate folder and discards a check that no longer matches the settings', async () => {
+  it('restores only selected paths and discards a check that no longer matches the settings', async () => {
     vi.mocked(ArtifactApi.listBackupFiles).mockResolvedValue({
       path: '',
       items: [
@@ -1436,7 +1427,7 @@ describe('file archive restore', () => {
     next()
     await screen.findByRole('button', { name: 'Dosyaları geri yükle' })
     expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
-      databaseName: 'SalesDB', mode: 'NewDatabase', options: expect.objectContaining({ files: { paths: ['reports', 'notes.txt'], relativeDirectory: '' } }),
+      databaseName: 'SalesDB', mode: 'NewDatabase', options: expect.objectContaining({ files: { paths: ['reports', 'notes.txt'] } }),
     }), expect.any(String))
 
     fireEvent.click(screen.getByRole('button', { name: /^← Geri/ }))
@@ -1448,7 +1439,7 @@ describe('file archive restore', () => {
     await waitFor(() => expect(RestoreApi.startRestorePrecheck).toHaveBeenCalledTimes(2))
     fireEvent.click(await screen.findByRole('button', { name: 'Dosyaları geri yükle' }))
     await waitFor(() => expect(RestoreApi.startRestore).toHaveBeenCalledWith('tenant-a', 'artifact-1', expect.objectContaining({
-      databaseName: 'SalesDB', precheckId: 'file-precheck', options: expect.objectContaining({ files: { paths: ['other.txt'], relativeDirectory: '' } }),
+      databaseName: 'SalesDB', precheckId: 'file-precheck', options: expect.objectContaining({ files: { paths: ['other.txt'] } }),
     }), expect.any(String)))
   })
 
@@ -1914,7 +1905,7 @@ describe('ready restore folder result', () => {
     ...sampleRestore,
     status: 'Succeeded',
     targetState: 'Online',
-    options: { ...sampleRestore.options, files: { paths: null, relativeDirectory: '' } },
+    options: { ...sampleRestore.options, files: { paths: null } },
     result: {
       preCheck: [],
       warnings: [{ code: 'ready-restore', message: folder }],

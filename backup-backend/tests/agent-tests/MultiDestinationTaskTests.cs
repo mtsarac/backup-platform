@@ -66,7 +66,7 @@ public sealed class MultiDestinationTaskTests
         new(new TaskCredentials(), [StagingArea.SameHost(Path.GetTempPath())], storage ?? new RecordingFactory());
 
     [Fact]
-    public async Task The_request_carries_every_snapshot_destination_with_a_relay_provider_per_backend_relayed_one()
+    public async Task The_request_carries_every_snapshot_destination_with_a_storage_provider_per_destination()
     {
         var storage = new RecordingFactory();
 
@@ -76,9 +76,9 @@ public sealed class MultiDestinationTaskTests
         Assert.Equal(2, request.RequiredVerifiedReplicas);
         Assert.Equal(123L, request.MaxArtifactBytes);
         Assert.Equal([Central, Sftp, Drive], request.Destinations.Select(d => d.ConnectionId!.Value));
-        Assert.Null(request.Destinations[0].StorageOverride);
-        Assert.Equal(["sftp", "google-drive"], storage.Destinations.Select(d => d.StorageProvider));
-        Assert.Equal([Sftp, Drive], storage.Destinations.Select(d => d.StorageConnectionId!.Value));
+        Assert.NotNull(request.Destinations[0].StorageOverride);
+        Assert.Equal(["central", "sftp", "google-drive"], storage.Destinations.Select(d => d.StorageProvider));
+        Assert.Equal([Central, Sftp, Drive], storage.Destinations.Select(d => d.StorageConnectionId!.Value));
         Assert.Single(request.Destinations, d => d.IsPrimary);
     }
 
@@ -100,7 +100,7 @@ public sealed class MultiDestinationTaskTests
 
     public static TheoryData<string> Unsupported => new()
     {
-        "unknown-provider", "relayed-on-agent", "relayed-without-connection", "missing-location", "required-too-high", "no-primary", "duplicate"
+        "unknown-provider", "relayed-without-connection", "missing-location", "required-too-high", "no-primary", "duplicate"
     };
 
     [Theory]
@@ -110,7 +110,6 @@ public sealed class MultiDestinationTaskTests
         var destinations = kind switch
         {
             "unknown-provider" => [ThreeDestinations[0], new BackupDestinationContract { StorageProvider = "unknown-custom-storage", StorageConnectionId = Guid.NewGuid(), StorageExecutionLocation = "Backend" }],
-            "relayed-on-agent" => [ThreeDestinations[0], ThreeDestinations[1] with { StorageExecutionLocation = "Agent" }],
             "relayed-without-connection" => [ThreeDestinations[0], ThreeDestinations[1] with { StorageConnectionId = null }],
             "missing-location" => [ThreeDestinations[0], ThreeDestinations[1] with { StorageExecutionLocation = null }],
             "no-primary" => [ThreeDestinations[0] with { IsPrimary = false }, ThreeDestinations[1]],
@@ -259,40 +258,6 @@ public sealed class MultiDestinationTaskTests
     }
 
 
-    [Fact]
-    public async Task The_relay_names_the_destination_of_each_provider_on_every_call()
-    {
-        using var handler = new FakeHttpHandler();
-        handler.Respond = (_, _) => Task.FromResult(FakeHttpHandler.Json(HttpStatusCode.OK, """{"exists":true,"sizeBytes":3,"verificationStatus":"Verified","verificationMethod":"ReadBack"}"""));
-        using var http = new HttpClient(handler);
-        var factory = new HttpTaskStorageProviderFactory(http, new AgentBackendEndpoint(new Uri("https://backup.example.test/")), new FakeCredentialStore(TestIdentity.Create()));
-        var task = Snapshot(ThreeDestinations);
-
-        var sftp = factory.CreateBackup(task, ThreeDestinations[1]);
-        var drive = factory.CreateBackup(task, ThreeDestinations[2]);
-        var key = new StorageObjectKey("t/j/r/a/Sales_20261010T120000Z_aaaaaaaa_FULL.bak");
-        await sftp.VerifyAsync(key, new StorageVerificationExpectation(3, ArtifactChecksum), default);
-        await drive.GetMetadataAsync(key, default);
-
-        var requests = handler.Requests;
-        Assert.Equal(Sftp.ToString("D"), requests[0].Headers[TaskStorageProtocol.DestinationHeader]);
-        Assert.Equal(Drive.ToString("D"), requests[1].Headers[TaskStorageProtocol.DestinationHeader]);
-        Assert.All(requests, r => Assert.Equal(task.LeaseToken.ToString("D"), r.Headers[TaskStorageProtocol.LeaseHeader]));
-    }
-
-    [Fact]
-    public async Task A_relay_that_refuses_the_destination_surfaces_as_a_storage_failure_of_that_destination()
-    {
-        using var handler = new FakeHttpHandler();
-        handler.Respond = (_, _) => Task.FromResult(FakeHttpHandler.Json(HttpStatusCode.Conflict, """{"error":"destination_not_authorized"}"""));
-        using var http = new HttpClient(handler);
-        var factory = new HttpTaskStorageProviderFactory(http, new AgentBackendEndpoint(new Uri("https://backup.example.test/")), new FakeCredentialStore(TestIdentity.Create()));
-        var provider = factory.CreateBackup(Snapshot(ThreeDestinations), ThreeDestinations[1]);
-
-        var failure = await Assert.ThrowsAsync<StorageException>(() => provider.GetMetadataAsync(new StorageObjectKey("a/b"), default));
-
-        Assert.Equal(StorageFailureKind.AccessDenied, failure.Kind);
-    }
 
     [Fact]
     public async Task Direct_sftp_without_remote_base_directory_still_denies_metadata_addresses()

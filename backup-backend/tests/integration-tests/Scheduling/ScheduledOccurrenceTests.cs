@@ -38,8 +38,7 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         var occurrence = Assert.Single(await _kit.OccurrencesAsync(job));
         Assert.Equal((H(1), BackupOccurrenceOutcome.RunCreated, run.Id, H(1, 20)), (occurrence.ScheduledAt, occurrence.Outcome, occurrence.RunId, occurrence.DecidedAt));
         Assert.Equal(BackupOccurrenceReasons.RunCreated, occurrence.Reason);
-        var view = BackupScheduleService.ToView(occurrence);
-        Assert.Equal(20 * 60, view.DelaySeconds);
+        Assert.Equal(20 * 60, (occurrence.DecidedAt - occurrence.ScheduledAt).TotalSeconds);
     }
 
     [Fact]
@@ -212,7 +211,7 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
 
 
     [Fact]
-    public async Task ADisabledJobFiringAStaleWakeUpCreatesNoRunAndTheReasonIsRecorded()
+    public async Task EvaluatingADisabledJobCreatesNoRunAndRecordsTheReason()
     {
         var agent = await _kit.Runs.AddAgentAsync();
         await _kit.SeenAsync(agent, H(1, 5));
@@ -236,7 +235,6 @@ public sealed class ScheduledOccurrenceTests(PostgreSqlFixture fixture) : IClass
         var job = await _kit.AddJobAsync(agent, scheduleEnabled: false);
 
         Assert.DoesNotContain(await _kit.Store().FindDueJobsAsync(H(1, 5), 1000, default), due => due.JobId == job.Id);
-        Assert.DoesNotContain(await _kit.Store().ListScheduledJobsAsync(default), listed => listed.Id == job.Id);
         var evaluation = await EvaluateAsync(_kit, job, H(1, 5));
 
         Assert.Null(evaluation.CreatedRunId);

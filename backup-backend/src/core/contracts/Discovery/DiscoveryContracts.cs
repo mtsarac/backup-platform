@@ -2,8 +2,6 @@ namespace BackupPlatform.Contracts.Discovery;
 
 public static class DiscoveryProtocol
 {
-    public const string Capability = "discovery.database-inventory";
-
     public const int MaximumInstancesPerReport = 64;
     public const int MaximumDatabasesPerInstance = 5000;
     public const int MaximumDatabasesPerReport = 20_000;

@@ -184,7 +184,6 @@ public sealed class RestoreVerificationServiceTests
         Assert.Equal("Failed", failedView.VerificationOutcome);
         Assert.Equal(RestoreCleanupState.Pending, failedView.Cleanup!.State);
         Assert.True(failedView.Cleanup.CanRequest);
-        Assert.Equal("The backup restored, but the restored database did not pass its integrity or data-read checks.", failedView.Reason);
 
         var running = new RestoreOperation(Guid.NewGuid(), Tenant, Guid.NewGuid(), Guid.NewGuid(), RestoreSourceAccess.CentralStorage, AgentId.New(), Target(),
             PlatformDatabaseNames.NewVerificationName(), RestoreMode.NewDatabase, false, null, "k", "f", RequestedUserId, Now, RestorePurpose.Verification);

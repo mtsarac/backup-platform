@@ -111,6 +111,7 @@ public static class FailedRunDigest
         BackupFailureCodes.UnsupportedCapability => tr ? "veritabanı istenen yedekleme özelliğini desteklemiyor" : "the database does not support the requested backup feature",
         BackupFailureCodes.AuthenticationFailed => tr ? "veritabanı kimlik bilgileri reddedildi" : "the database credentials were rejected",
         BackupFailureCodes.PermissionDenied => tr ? "gerekli bir yetki eksik" : "a required permission is missing",
+        BackupFailureCodes.FolderIsLink => tr ? "depolama klasörü bir bağlantı, gerçek klasörü girin" : "the storage folder is a link, enter the real folder",
         BackupFailureCodes.QuotaExceeded => tr ? "depolama kotası aşıldı" : "the storage quota was exceeded",
         BackupFailureCodes.StorageInsufficientSpace => tr ? "depolamada yeterli boş alan yok" : "the backup storage has too little free space",
         BackupFailureCodes.StorageScopeNotConfigured => tr ? "merkezi depolama kapsamı tanımlı değil, platform yöneticisinin ayarlaması gerekiyor" : "the central storage scope is not configured and the platform administrator must fix it",

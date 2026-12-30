@@ -9,7 +9,6 @@ using BackupPlatform.BackupProviders.PostgreSql.Tools;
 using BackupPlatform.Agent.Core.Tasks;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.StorageProviders.Abstractions;
-using BackupPlatform.StorageProviders.Central;
 using BackupPlatform.StorageProviders.Local;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -143,20 +142,10 @@ public static class AgentBackupServiceCollectionExtensions
             {
                 var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
                 return BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser.ResolveAllowedDiskPath(fileSources, full, ready?.Storage, ready?.DiskFolder) is { } resolved
-                    ? pathStores.GetOrAdd(resolved, key => new LocalStorageProvider(new LocalStorageOptions(key), confineWrites: true))
+                    ? pathStores.GetOrAdd(resolved, key => new LocalStorageProvider(new LocalStorageOptions(key)))
                     : null;
             });
         });
-
-        if (options.CentralStorage is { RootDirectory: { } centralRoot, TenantScope: { } scope } centralSettings
-            && AgentBackupOptionsValidation.TryCreateCentral(centralRoot, scope, out var central))
-        {
-            services.AddSingleton<IStorageProvider>(_ => new CentralStorageProvider(centralSettings.RequireMount
-                ? new CentralStorageOptions(central.RootDirectory, central.TenantScope, new CentralMountGuard(central.RootDirectory,
-                    expectedSource: centralSettings.ExpectedMountSource, expectedFsType: centralSettings.ExpectedMountFsType,
-                    expectedUuid: centralSettings.ExpectedMountUuid, expectedMarker: centralSettings.ExpectedMountMarker))
-                : central));
-        }
 
         return services;
     }
@@ -192,20 +181,6 @@ internal static class AgentBackupOptionsValidation
                 return true;
             default:
                 return false;
-        }
-    }
-
-    public static bool TryCreateCentral(string root, string scope, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out CentralStorageOptions? options)
-    {
-        try
-        {
-            options = new CentralStorageOptions(root, scope);
-            return true;
-        }
-        catch (ArgumentException)
-        {
-            options = null;
-            return false;
         }
     }
 
@@ -328,27 +303,5 @@ internal static class AgentBackupOptionsValidation
             }
         }
 
-        if (options.CentralStorage is { } central)
-        {
-            if (central.RootDirectory is null || !IsAbsolute(central.RootDirectory))
-            {
-                yield return prefix + "CentralStorage:RootDirectory must be an absolute path.";
-            }
-            else if (central.TenantScope is null || !TryCreateCentral(central.RootDirectory, central.TenantScope, out _))
-            {
-                yield return prefix + "CentralStorage:TenantScope must be one lowercase storage key segment (ASCII letters, digits, '.', '_', '-').";
-            }
-
-            if (central.RequireMount && !OperatingSystem.IsLinux())
-            {
-                yield return prefix + "CentralStorage:RequireMount is supported on Linux only.";
-            }
-            if (central.RequireMount && (string.IsNullOrWhiteSpace(central.ExpectedMountSource) || string.IsNullOrWhiteSpace(central.ExpectedMountFsType)))
-                yield return prefix + "CentralStorage:RequireMount needs ExpectedMountSource and ExpectedMountFsType.";
-            if (central.ExpectedMountUuid is { } uuid && (uuid.Length == 0 || uuid.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-')))
-                yield return prefix + "CentralStorage:ExpectedMountUuid must contain only ASCII letters, digits and hyphens.";
-            if (central.ExpectedMountMarker is { } marker && (string.IsNullOrWhiteSpace(marker) || marker.Length > 128 || marker != marker.Trim() || marker.Any(char.IsControl)))
-                yield return prefix + "CentralStorage:ExpectedMountMarker must be a nonblank token of at most 128 characters without surrounding whitespace.";
-        }
     }
 }

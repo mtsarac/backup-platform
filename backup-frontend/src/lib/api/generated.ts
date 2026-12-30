@@ -283,146 +283,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/backups/runs/{runId}/pause": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    runId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/backups/runs/{runId}/resume": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    runId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/backups/jobs/{id}/health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/observability/health-summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query: {
-                    tenantId: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/platform/encryption/status": {
         parameters: {
             query?: never;
@@ -2201,42 +2061,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/tenants/{tenantId}/reports/backups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: {
-                    from?: string;
-                    to?: string;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/platform/tenants/{tenantId}/agent-enrollment": {
         parameters: {
             query?: never;
@@ -2556,39 +2380,6 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["AgentResponse"][];
                     };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tenants/{tenantId}/agents/connectivity-summary": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
                 };
             };
         };
@@ -5474,64 +5265,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/platform/alert-settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["PlatformAlertSettingsView"];
-                    };
-                };
-            };
-        };
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": null | components["schemas"]["PlatformAlertSettingsCommand"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["PlatformAlertSettingsView"];
-                    };
-                };
-            };
-        };
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/tenants/{tenantId}/storage-providers": {
         parameters: {
             query?: never;
@@ -6126,39 +5859,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/tenants/{tenantId}/storage-connections/google-drive/callback": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/platform/storage-providers": {
         parameters: {
             query?: never;
@@ -6481,80 +6181,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/platform/storage-connections/{id}/capacity": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["StorageCapacityResponse"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/platform/storage-connections/{id}/probe": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["StorageCapacityResponse"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/platform/storage-connections/{id}/enable": {
         parameters: {
             query?: never;
@@ -6620,76 +6246,6 @@ export interface paths {
                     content: {
                         "application/json": components["schemas"]["StorageConnectionResponse"];
                     };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/storage/connections/{id}/capacity": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/storage/connections/{id}/probe": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    id: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
                 };
             };
         };
@@ -8366,45 +7922,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/tenants/{tenantId}/backup-jobs/{jobId}/schedule/occurrences": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: {
-                    limit?: number;
-                };
-                header?: never;
-                path: {
-                    jobId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["BackupOccurrenceView"][];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/tenants/{tenantId}/backup-jobs/{jobId}/history": {
         parameters: {
             query?: never;
@@ -9351,28 +8868,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    artifactId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["BackupShareView"][];
-                    };
-                };
-            };
-        };
+        get?: never;
         put?: never;
         post: {
             parameters: {
@@ -9436,30 +8932,7 @@ export interface paths {
             };
         };
         put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CreateBackupShareRequest"];
-                };
-            };
-            responses: {
-                /** @description Created */
-                201: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["BackupShareView"];
-                    };
-                };
-            };
-        };
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9558,90 +9031,6 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    shareId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": null | components["schemas"]["RevokeBackupShareRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["BackupShareView"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tenants/{tenantId}/backup-artifacts/{artifactId}/shares/{shareId}/extend": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    artifactId: string;
-                    shareId: string;
-                };
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["ExtendBackupShareRequest"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["BackupShareView"];
-                    };
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/tenants/{tenantId}/backup-artifacts/{artifactId}/shares/{shareId}/revoke": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    artifactId: string;
                     shareId: string;
                 };
                 cookie?: never;
@@ -9769,43 +9158,6 @@ export interface paths {
                 };
             };
         };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/platform/backup-shares/{shareId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    shareId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["BackupShareView"];
-                    };
-                };
-            };
-        };
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -12741,172 +12093,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/agent/downloads/{sessionId}/content": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/agent/tasks/{attemptId}/storage/content": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        post?: never;
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/agent/tasks/{attemptId}/storage/metadata": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/agent/tasks/{attemptId}/storage/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/agent/tasks/{attemptId}/storage/access": {
         parameters: {
             query?: never;
@@ -13068,26 +12254,7 @@ export interface paths {
                 };
             };
         };
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    attemptId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -13261,105 +12428,6 @@ export interface paths {
                 path: {
                     attemptId: string;
                 };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/agent/restore-tasks/{attemptId}/storage/content": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/agent/restore-tasks/{attemptId}/storage/metadata": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/agent/restore-tasks/{attemptId}/storage/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
                 cookie?: never;
             };
             requestBody?: never;
@@ -14171,7 +13239,6 @@ export interface components {
             /** Format: date-time */
             completedAt: null | string;
             reasonCode: null | string;
-            reason: null | string;
             retryable: null | boolean;
             progressStage: null | string;
             /** Format: double */
@@ -14272,7 +13339,6 @@ export interface components {
             isPrimary: boolean;
             state: string;
             failureCode: null | string;
-            failureReason: null | string;
             objectMayRemain: boolean;
             /** Format: uuid */
             replicaId: null | string;
@@ -14382,9 +13448,6 @@ export interface components {
             critical: number;
             jobs: components["schemas"]["BackupJobHealth"][];
             capacityRisks: components["schemas"]["BackupCapacityRisk"][];
-            recentSizeAnomalies: components["schemas"]["BackupRecentSizeAnomaly"][];
-            /** Format: int32 */
-            recentSizeAnomaliesTotal: number;
         };
         BackupHealthTimelineView: {
             timeZone: string;
@@ -14488,21 +13551,6 @@ export interface components {
             appliedOptions: null | components["schemas"]["BackupAppliedOptionsView"];
             postgreSqlDetails?: null | components["schemas"]["BackupPostgreSqlDetailsView"];
         };
-        BackupOccurrenceView: {
-            /** Format: uuid */
-            id: string;
-            /** Format: date-time */
-            scheduledAt: string;
-            backupType: string;
-            outcome: string;
-            reason: string;
-            /** Format: uuid */
-            runId: null | string;
-            /** Format: date-time */
-            decidedAt: string;
-            /** Format: double */
-            delaySeconds: number;
-        };
         /** @enum {unknown} */
         BackupOverlapPolicy: "Skip" | "Queue";
         /** @enum {unknown} */
@@ -14538,21 +13586,6 @@ export interface components {
             leaseToken?: string;
             /** Format: int64 */
             sizeBytes?: number;
-        };
-        BackupRecentSizeAnomaly: {
-            /** Format: uuid */
-            runId: string;
-            /** Format: uuid */
-            jobId: string;
-            jobName: string;
-            /** Format: date-time */
-            completedAt: string;
-            /** Format: int64 */
-            sizeBytes: number;
-            /** Format: int64 */
-            baselineMeanBytes: number;
-            /** Format: double */
-            deviationRatio: number;
         };
         BackupReplicationView: {
             /** Format: int32 */
@@ -14655,7 +13688,6 @@ export interface components {
             /** Format: date-time */
             nextAttemptAt: null | string;
             lastFailureCode: null | string;
-            lastFailureReason: null | string;
             lastFailureRetryable: null | boolean;
             overlapPolicy: components["schemas"]["BackupOverlapPolicy"];
             policy: components["schemas"]["BackupRetryPolicyView"];
@@ -14713,7 +13745,6 @@ export interface components {
             /** Format: date-time */
             cancellationRequestedAt: null | string;
             reasonCode: null | string;
-            reason: null | string;
             retry: components["schemas"]["BackupRetryView"];
             attempts: components["schemas"]["BackupAttemptView"][];
             /** Format: date-time */
@@ -14726,15 +13757,9 @@ export interface components {
             jobName?: null | string;
             agentName?: null | string;
             replication?: null | components["schemas"]["BackupReplicationView"];
-            sizeAnomalyStatus?: null | components["schemas"]["BackupSizeAnomalyView"];
-            /** Format: double */
-            sizeAnomalyDeviationRatio?: null | number;
-            /** Format: int64 */
-            sizeAnomalyBaselineBytes?: null | number;
             chain?: null | components["schemas"]["BackupRunChainView"];
             failureDetail?: null | string;
             skippedFiles?: null | components["schemas"]["BackupSkippedFilesView"];
-            isSizeAnomaly?: boolean;
             pauseReason?: null | components["schemas"]["BackupPauseReasonView"];
             pauseRequested?: boolean;
         };
@@ -14782,8 +13807,6 @@ export interface components {
             createdByDisplayName?: null | string;
             tenantName?: null | string;
         };
-        /** @enum {unknown} */
-        BackupSizeAnomalyView: "BaselinePending" | "Normal" | "SizeAnomalyWarning" | null;
         BackupSkippedFileEntry: {
             path: string;
             reason: string;
@@ -14962,11 +13985,8 @@ export interface components {
             enabled?: null | boolean;
         };
         CreateBackupShareRequest: {
-            /** Format: uuid */
-            artifactId?: null | string;
             /** Format: int32 */
             durationHours?: null | number;
-            duration?: null | string;
             reason?: null | string;
         };
         CreatedEnrollmentTokenResponse: {
@@ -14994,7 +14014,6 @@ export interface components {
             artifactId: string;
             /** Format: int32 */
             durationHours?: null | number;
-            duration?: null | string;
             reason?: null | string;
         };
         CreateSftpFolderRequest: {
@@ -15005,7 +14024,6 @@ export interface components {
             providerType?: null | string;
             name?: null | string;
             ownership?: null | string;
-            quotaScope?: null | string;
             configuration?: null | {
                 [key: string]: string;
             };
@@ -15429,14 +14447,8 @@ export interface components {
         /** @enum {unknown} */
         EntitlementStatus: "NoSubscription" | "Active" | "Suspended" | "Expired";
         ExtendBackupShareRequest: {
-            /** Format: date-time */
-            expiresAtUtc?: null | string;
-            /** Format: int32 */
-            durationHours?: null | number;
             /** Format: int32 */
             additionalHours?: null | number;
-            duration?: null | string;
-            extension?: null | string;
         };
         FailedDeliveryResponse: {
             /** Format: uuid */
@@ -15643,29 +14655,11 @@ export interface components {
         };
         NotificationPolicyRequest: {
             enabled?: null | boolean;
-            eventTypes?: null | string[];
-            minimumSeverity?: null | string;
-            channelKinds?: null | string[];
             recoveryNotifications?: null | boolean;
-            /** Format: int32 */
-            agentOfflineAfterMinutes?: null | number;
-            /** Format: int32 */
-            reminderIntervalHours?: null | number;
-            /** Format: int32 */
-            maxNotificationsPerHour?: null | number;
         };
         NotificationPolicyResponse: {
             enabled: boolean;
-            eventTypes: string[];
-            minimumSeverity: string;
-            channelKinds: string[];
             recoveryNotifications: boolean;
-            /** Format: int32 */
-            agentOfflineAfterMinutes: number;
-            /** Format: int32 */
-            reminderIntervalHours: number;
-            /** Format: int32 */
-            maxNotificationsPerHour: number;
             /** Format: date-time */
             updatedAt: null | string;
             transports: components["schemas"]["NotificationTransportsAvailability"];
@@ -15920,22 +14914,6 @@ export interface components {
             /** Format: date-time */
             enrolledAt: null | string;
         };
-        PlatformAlertSettingsCommand: {
-            /** Format: int32 */
-            reminderHours: null | number;
-            /** Format: int32 */
-            hourlyCap: null | number;
-            recoveryNotificationsEnabled: null | boolean;
-        };
-        PlatformAlertSettingsView: {
-            /** Format: int32 */
-            reminderHours: number;
-            /** Format: int32 */
-            hourlyCap: number;
-            recoveryNotificationsEnabled: boolean;
-            /** Format: date-time */
-            updatedAt: string;
-        };
         PlatformAuditEntryResponse: {
             /** Format: uuid */
             id: string;
@@ -16021,13 +14999,11 @@ export interface components {
             /** Format: int32 */
             criticalThreshold: number;
             accountingMode: components["schemas"]["QuotaAccountingMode"];
-            enforcementMode: components["schemas"]["QuotaEnforcementMode"];
             subscriptionStatus: components["schemas"]["EntitlementStatus"];
             newBackupsAllowed: boolean;
             denialCode: null | string;
             policy: components["schemas"]["QuotaPolicyReferenceResponse"];
             plan: null | components["schemas"]["QuotaPlanResponse"];
-            includedStorageScopes: components["schemas"]["QuotaScopeSelectorResponse"][];
             /** Format: date-time */
             calculatedAt: string;
         };
@@ -16101,8 +15077,6 @@ export interface components {
         PublicKeyCredentialType: "public-key" | "invalid" | null;
         /** @enum {unknown} */
         QuotaAccountingMode: "LogicalArtifactBytes" | "PhysicalReplicaBytes";
-        /** @enum {unknown} */
-        QuotaEnforcementMode: "BlockNewBackups" | "WarnOnly" | "None";
         QuotaPlanResponse: {
             name: string;
             isSystem: boolean;
@@ -16124,8 +15098,6 @@ export interface components {
             key?: null | string;
             name?: null | string;
             accountingMode?: null | string;
-            includedStorageScopes?: null | components["schemas"]["QuotaScopeSelectorBody"][];
-            enforcementMode?: null | string;
             /** Format: int32 */
             warningThresholdPercent?: null | number;
             /** Format: int32 */
@@ -16140,9 +15112,6 @@ export interface components {
             /** Format: int32 */
             version: number;
             accountingMode: components["schemas"]["QuotaAccountingMode"];
-            includedStorageScopes: components["schemas"]["QuotaScopeSelectorResponse"][];
-            enforcementMode: components["schemas"]["QuotaEnforcementMode"];
-            finitePackageBehavior: string;
             /** Format: int32 */
             warningThresholdPercent: number;
             /** Format: int32 */
@@ -16158,14 +15127,6 @@ export interface components {
             policy: components["schemas"]["QuotaPolicyResponse"];
             /** Format: int32 */
             tenantsRecalculated: number;
-        };
-        QuotaScopeSelectorBody: {
-            kind?: null | string;
-            values?: null | string[];
-        };
-        QuotaScopeSelectorResponse: {
-            kind: string;
-            values?: null | string[];
         };
         /** @enum {unknown} */
         QuotaState: "Unlimited" | "Normal" | "Warning" | "Critical" | "OverQuota";
@@ -16311,7 +15272,6 @@ export interface components {
             /** Format: date-time */
             completedAt: null | string;
             failureCode: null | string;
-            reason: null | string;
             targetState: null | components["schemas"]["RestoreTargetState"];
             progressStage: null | string;
             /** Format: double */
@@ -16342,7 +15302,6 @@ export interface components {
             /** Format: date-time */
             nextAttemptAt: null | string;
             lastFailureCode: null | string;
-            reason: null | string;
             needsAttention: boolean;
             canRequest: boolean;
             /** Format: date-time */
@@ -16376,8 +15335,6 @@ export interface components {
         };
         RestoreFileSelection: {
             paths?: null | string[];
-            /** @default  */
-            relativeDirectory: string;
         };
         /** @enum {unknown} */
         RestoreMode: "NewDatabase" | "ReplaceExistingDatabase";
@@ -16620,7 +15577,6 @@ export interface components {
             sourceEligible: boolean;
             sourceAccess: null | string;
             rejectionCode: null | string;
-            rejectionMessage: null | string;
             /** @default false */
             canVerify: boolean;
             platform?: null | string;
@@ -16753,9 +15709,7 @@ export interface components {
             /** Format: date-time */
             cancellationRequestedAt: null | string;
             failureCode: null | string;
-            reason: null | string;
             targetState: null | components["schemas"]["RestoreTargetState"];
-            targetStateSummary: null | string;
             progress: components["schemas"]["RestoreProgressView"];
             replicaPinned: boolean;
             result: null | components["schemas"]["RestoreTaskResult"];
@@ -17050,7 +16004,6 @@ export interface components {
         };
         StorageConnectionPermissionsResponse: {
             canEdit: boolean;
-            canSetQuotaScope: boolean;
             canToggle: boolean;
             canDelete: boolean;
             canManageSecret: boolean;
@@ -17067,7 +16020,6 @@ export interface components {
             providerDisplayName: string;
             availability: components["schemas"]["StorageProviderAvailability"];
             ownership: components["schemas"]["StorageOwnership"];
-            quotaScope: string;
             enabled: boolean;
             isDefault: boolean;
             administrativelyDisabled: boolean;
@@ -17201,7 +16153,6 @@ export interface components {
             /** Format: int32 */
             criticalThreshold: number;
             accountingMode: components["schemas"]["QuotaAccountingMode"];
-            enforcementMode: components["schemas"]["QuotaEnforcementMode"];
             newBackupsAllowed: boolean;
             denialCode: null | string;
             policy: components["schemas"]["QuotaPolicyReferenceResponse"];
@@ -17422,9 +16373,7 @@ export interface components {
             subscriptionStatus: components["schemas"]["EntitlementStatus"];
             newBackupsAllowed: boolean;
             denialCode: null | string;
-            enforcementMode: components["schemas"]["QuotaEnforcementMode"];
             plan: null | components["schemas"]["QuotaPlanResponse"];
-            includedStorageScopes: components["schemas"]["QuotaScopeSelectorResponse"][];
             /** Format: date-time */
             calculatedAt: string;
         };
@@ -17500,9 +16449,6 @@ export interface components {
             configuration: components["schemas"]["BackupExecutionConfiguration"];
             retryPolicy?: null | components["schemas"]["BackupRetryPolicyRequest"];
             overlapPolicy?: null | string;
-            plan?: null | components["schemas"]["BackupPlanRequest"];
-            retention?: null | components["schemas"]["BackupRetentionPolicyRequest"];
-            enabled?: null | boolean;
             version?: null | string;
         };
         UpdateNotificationChannelRequest: {
@@ -17517,7 +16463,6 @@ export interface components {
         };
         UpdateStorageConnectionRequest: {
             name?: null | string;
-            quotaScope?: null | string;
             configuration?: null | {
                 [key: string]: string;
             };

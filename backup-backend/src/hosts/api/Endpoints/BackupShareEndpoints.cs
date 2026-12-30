@@ -19,13 +19,7 @@ public static class BackupShareEndpoints
         tenant.MapPost("/backup-artifacts/{artifactId:guid}/shares", CreateShareForArtifactAsync)
             .RequireAuthorization(AuthorizationPolicies.TenantAccess)
             .Produces<BackupShareView>(StatusCodes.Status201Created);
-        tenant.MapPost("/backup-shares", CreateShareAsync)
-            .RequireAuthorization(AuthorizationPolicies.TenantAccess)
-            .Produces<BackupShareView>(StatusCodes.Status201Created);
         tenant.MapGet("/backup-shares", ListSharesAsync)
-            .RequireAuthorization(AuthorizationPolicies.TenantAccess)
-            .Produces<BackupShareView[]>();
-        tenant.MapGet("/backup-artifacts/{artifactId:guid}/shares", ListSharesForArtifactAsync)
             .RequireAuthorization(AuthorizationPolicies.TenantAccess)
             .Produces<BackupShareView[]>();
         tenant.MapGet("/backup-shares/{shareId:guid}", GetShareAsync)
@@ -35,12 +29,6 @@ public static class BackupShareEndpoints
             .RequireAuthorization(AuthorizationPolicies.TenantAccess)
             .Produces<BackupShareView>();
         tenant.MapPost("/backup-shares/{shareId:guid}/revoke", RevokeShareAsync)
-            .RequireAuthorization(AuthorizationPolicies.TenantAccess)
-            .Produces<BackupShareView>();
-        tenant.MapPost("/backup-artifacts/{artifactId:guid}/shares/{shareId:guid}/extend", ExtendShareForArtifactAsync)
-            .RequireAuthorization(AuthorizationPolicies.TenantAccess)
-            .Produces<BackupShareView>();
-        tenant.MapPost("/backup-artifacts/{artifactId:guid}/shares/{shareId:guid}/revoke", RevokeShareForArtifactAsync)
             .RequireAuthorization(AuthorizationPolicies.TenantAccess)
             .Produces<BackupShareView>();
         tenant.MapGet("/backup-shares/download-attempts", ListTenantDownloadAttemptsAsync)
@@ -53,7 +41,6 @@ public static class BackupShareEndpoints
 
         platform.MapPost("", CreatePlatformShareAsync).Produces<BackupShareView>(StatusCodes.Status201Created);
         platform.MapGet("", ListPlatformSharesAsync).Produces<BackupShareView[]>();
-        platform.MapGet("/{shareId:guid}", GetPlatformShareAsync).Produces<BackupShareView>();
 
         var platformRoot = endpoints.MapGroup("/api/platform")
             .RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
@@ -75,21 +62,6 @@ public static class BackupShareEndpoints
         return await HandleCreateAsync(tenant.TenantId!, artifactId, request, user, service, cancellationToken);
     }
 
-    private static async Task<IResult> CreateShareAsync(
-        CreateBackupShareRequest request,
-        ITenantContext tenant,
-        ICurrentUser user,
-        BackupShareService service,
-        CancellationToken cancellationToken)
-    {
-        if (!request.ArtifactId.HasValue || request.ArtifactId.Value == Guid.Empty)
-        {
-            return Results.BadRequest(new { error = "invalid_request", message = "ArtifactId is required." });
-        }
-
-        return await HandleCreateAsync(tenant.TenantId!, request.ArtifactId.Value, request, user, service, cancellationToken);
-    }
-
     private static async Task<IResult> HandleCreateAsync(
         TenantId tenantId,
         Guid artifactId,
@@ -103,29 +75,7 @@ public static class BackupShareEndpoints
             return Results.Unauthorized();
         }
 
-        TimeSpan duration;
-        if (request.DurationHours.HasValue)
-        {
-            if (request.DurationHours.Value <= 0 || request.DurationHours.Value > 72)
-            {
-                return Results.BadRequest(new { error = "invalid_duration", message = "Requested duration must be positive and not exceed 72 hours." });
-            }
-
-            duration = TimeSpan.FromHours(request.DurationHours.Value);
-        }
-        else if (request.Duration.HasValue)
-        {
-            if (request.Duration.Value <= TimeSpan.Zero || request.Duration.Value > BackupShare.MaximumDuration)
-            {
-                return Results.BadRequest(new { error = "invalid_duration", message = "Requested duration must be positive and not exceed 72 hours." });
-            }
-
-            duration = request.Duration.Value;
-        }
-        else
-        {
-            duration = BackupShare.DefaultDuration;
-        }
+        if (ResolveDuration(request.DurationHours, out var duration) is { } invalidDuration) return invalidDuration;
 
         var result = await service.CreateShareAsync(
             tenantId,
@@ -135,32 +85,11 @@ public static class BackupShareEndpoints
             request.Reason,
             cancellationToken);
 
-        return result.Outcome switch
-        {
-            BackupShareCreateOutcome.Success =>
-                Results.Created($"/api/tenants/{tenantId.Value}/backup-shares/{result.Share!.Id}", result.Share),
-            BackupShareCreateOutcome.ArtifactNotFound =>
-                Results.NotFound(new { error = "artifact_not_found", message = "The artifact was not found." }),
-            BackupShareCreateOutcome.NoDownloadableReplica =>
-                Results.UnprocessableEntity(new { error = "no_downloadable_replica", message = "A share can be created only when the artifact has at least one downloadable replica that is Verified and Available." }),
-            BackupShareCreateOutcome.Forbidden =>
-                Results.Forbid(),
-            _ => Results.BadRequest(new { error = result.ErrorCode ?? "create_share_failed", message = result.ErrorMessage ?? "Failed to create backup share." })
-        };
+        return MapCreateResult(result, $"/api/tenants/{tenantId.Value}/backup-shares/{result.Share?.Id}");
     }
 
     private static async Task<IResult> ListSharesAsync(
         Guid? artifactId,
-        ITenantContext tenant,
-        BackupShareService service,
-        CancellationToken cancellationToken)
-    {
-        var shares = await service.ListSharesAsync(tenant.TenantId!, artifactId, cancellationToken);
-        return Results.Ok(shares);
-    }
-
-    private static async Task<IResult> ListSharesForArtifactAsync(
-        Guid artifactId,
         ITenantContext tenant,
         BackupShareService service,
         CancellationToken cancellationToken)
@@ -202,29 +131,7 @@ public static class BackupShareEndpoints
             return Results.BadRequest(new { error = "invalid_artifact", message = "ArtifactId is required." });
         }
 
-        TimeSpan duration;
-        if (request.DurationHours.HasValue)
-        {
-            if (request.DurationHours.Value <= 0 || request.DurationHours.Value > 72)
-            {
-                return Results.BadRequest(new { error = "invalid_duration", message = "Requested duration must be positive and not exceed 72 hours." });
-            }
-
-            duration = TimeSpan.FromHours(request.DurationHours.Value);
-        }
-        else if (request.Duration.HasValue)
-        {
-            if (request.Duration.Value <= TimeSpan.Zero || request.Duration.Value > BackupShare.MaximumDuration)
-            {
-                return Results.BadRequest(new { error = "invalid_duration", message = "Requested duration must be positive and not exceed 72 hours." });
-            }
-
-            duration = request.Duration.Value;
-        }
-        else
-        {
-            duration = BackupShare.DefaultDuration;
-        }
+        if (ResolveDuration(request.DurationHours, out var duration) is { } invalidDuration) return invalidDuration;
 
         var result = await service.CreatePlatformShareAsync(
             new TenantId(request.TenantId),
@@ -234,19 +141,27 @@ public static class BackupShareEndpoints
             request.Reason,
             cancellationToken);
 
-        return result.Outcome switch
-        {
-            BackupShareCreateOutcome.Success =>
-                Results.Created($"/api/platform/backup-shares/{result.Share!.Id}", result.Share),
-            BackupShareCreateOutcome.ArtifactNotFound =>
-                Results.NotFound(new { error = "artifact_not_found", message = "The artifact was not found." }),
-            BackupShareCreateOutcome.NoDownloadableReplica =>
-                Results.UnprocessableEntity(new { error = "no_downloadable_replica", message = "A share can be created only when the artifact has at least one downloadable replica that is Verified and Available." }),
-            BackupShareCreateOutcome.Forbidden =>
-                Results.Forbid(),
-            _ => Results.BadRequest(new { error = result.ErrorCode ?? "create_share_failed", message = result.ErrorMessage ?? "Failed to create backup share." })
-        };
+        return MapCreateResult(result, "/api/platform/backup-shares");
     }
+
+    private static IResult? ResolveDuration(int? durationHours, out TimeSpan duration)
+    {
+        duration = BackupShare.DefaultDuration;
+        if (durationHours is null) return null;
+        if (durationHours is <= 0 or > 72)
+            return Results.BadRequest(new { error = "invalid_duration", message = "Requested duration must be positive and not exceed 72 hours." });
+        duration = TimeSpan.FromHours(durationHours.Value);
+        return null;
+    }
+
+    private static IResult MapCreateResult(BackupShareCreateResult result, string createdLocation) => result.Outcome switch
+    {
+        BackupShareCreateOutcome.Success => Results.Created(createdLocation, result.Share),
+        BackupShareCreateOutcome.ArtifactNotFound => Results.NotFound(new { error = "artifact_not_found", message = "The artifact was not found." }),
+        BackupShareCreateOutcome.NoDownloadableReplica => Results.UnprocessableEntity(new { error = "no_downloadable_replica", message = "A share can be created only when the artifact has at least one downloadable replica that is Verified and Available." }),
+        BackupShareCreateOutcome.Forbidden => Results.Forbid(),
+        _ => Results.BadRequest(new { error = result.ErrorCode ?? "create_share_failed", message = result.ErrorMessage ?? "Failed to create backup share." })
+    };
 
     private static async Task<IResult> ListPlatformSharesAsync(
         [FromQuery] Guid? tenantId,
@@ -275,17 +190,6 @@ public static class BackupShareEndpoints
         return Results.Ok(shares);
     }
 
-    private static async Task<IResult> GetPlatformShareAsync(
-        Guid shareId,
-        BackupShareService service,
-        CancellationToken cancellationToken)
-    {
-        var share = await service.GetPlatformShareAsync(shareId, cancellationToken);
-        return share is not null
-            ? Results.Ok(share)
-            : Results.NotFound(new { error = "share_not_found", message = "Backup share not found." });
-    }
-
     private static async Task<IResult> ExtendShareAsync(
         Guid shareId,
         ExtendBackupShareRequest request,
@@ -303,18 +207,6 @@ public static class BackupShareEndpoints
         return MapModifyResult(result);
     }
 
-    private static async Task<IResult> ExtendShareForArtifactAsync(
-        Guid artifactId,
-        Guid shareId,
-        ExtendBackupShareRequest request,
-        ITenantContext tenant,
-        ICurrentUser user,
-        BackupShareService service,
-        CancellationToken cancellationToken)
-    {
-        return await ExtendShareAsync(shareId, request, tenant, user, service, cancellationToken);
-    }
-
     private static async Task<IResult> RevokeShareAsync(
         Guid shareId,
         RevokeBackupShareRequest? request,
@@ -330,18 +222,6 @@ public static class BackupShareEndpoints
 
         var result = await service.RevokeShareAsync(tenant.TenantId!, shareId, actor, request ?? new RevokeBackupShareRequest(), cancellationToken);
         return MapModifyResult(result);
-    }
-
-    private static async Task<IResult> RevokeShareForArtifactAsync(
-        Guid artifactId,
-        Guid shareId,
-        RevokeBackupShareRequest? request,
-        ITenantContext tenant,
-        ICurrentUser user,
-        BackupShareService service,
-        CancellationToken cancellationToken)
-    {
-        return await RevokeShareAsync(shareId, request, tenant, user, service, cancellationToken);
     }
 
     private static IResult MapModifyResult(BackupShareModifyResult result)

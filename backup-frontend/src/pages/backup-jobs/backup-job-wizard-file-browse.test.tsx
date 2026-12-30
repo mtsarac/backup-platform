@@ -29,7 +29,7 @@ function mount() {
 
 beforeEach(async () => {
   await changeLanguage('tr')
-  vi.mocked(getAgents).mockResolvedValue([{ agentId: 'agent-a', hostName: 'Linux Agent', operationalStatus: 'Online', platform: 'Linux', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] }] as never)
+  vi.mocked(getAgents).mockResolvedValue([{ agentId: 'agent-a', hostName: 'Linux Agent', operationalStatus: 'Online', platform: 'Linux', capabilities: [] }] as never)
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection(), makeManaged()] } as never)
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog } as never)
   vi.mocked(saveBackupJob).mockResolvedValue({ id: 'job-1', name: 'docs-job' } as never)

@@ -76,7 +76,7 @@ public sealed class DiscoveryTriggerTests
         await h.AdvanceAsync(TimeSpan.FromSeconds(65));
 
         Assert.True(h.Client.Heartbeats.Count >= 2);
-        Assert.Equal(0, h.Snapshot.ConsecutiveHeartbeatFailures);
+        Assert.DoesNotContain(h.Logs.Entries, e => e.Message.Contains("Heartbeat failed", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public sealed class DiscoveryTriggerTests
         Assert.True(h.Client.Heartbeats.Count >= 4);
         Assert.Equal(h.Client.Heartbeats.Count, runner.Runs);
         Assert.All(h.Client.Heartbeats.Zip(h.Client.Heartbeats.Skip(1), (a, b) => (b.At - a.At).TotalSeconds), gap => Assert.Equal(30, gap));
-        Assert.Equal(0, h.Snapshot.ConsecutiveHeartbeatFailures);
+        Assert.DoesNotContain(h.Logs.Entries, e => e.Message.Contains("Heartbeat failed", StringComparison.Ordinal));
         Assert.Contains(h.Logs.Entries, e => e.Level >= Microsoft.Extensions.Logging.LogLevel.Error && e.Message.Contains("discovery scan", StringComparison.Ordinal));
         Assert.DoesNotContain(TestIdentity.Secret, h.Logs.AllText, StringComparison.Ordinal);
     }

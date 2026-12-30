@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canCreateJob, databaseAvailability, databaseSelectable, instanceEndpoint, instanceUnusableReason, isScanActive, plainReasonText, supportsDiscovery } from './status'
+import { canCreateJob, databaseAvailability, databaseSelectable, instanceEndpoint, instanceUnusableReason, isScanActive, plainReasonText } from './status'
 import { makeDatabase, makeInstance } from './test-fixtures'
 
 describe('canCreateJob', () => {
@@ -45,13 +45,6 @@ describe('scan polling predicate', () => {
     expect(isScanActive([{ scanState: 'Idle' }])).toBe(false)
     expect(isScanActive([{ scanState: 'Idle' }, { scanState: 'Requested' }])).toBe(true)
     expect(isScanActive([{ scanState: 'Running' }])).toBe(true)
-  })
-})
-describe('supportsDiscovery', () => {
-  it('reads the discovery capability', () => {
-    expect(supportsDiscovery([{ identifier: 'discovery.database-inventory', support: 'Supported', version: null, metadata: null }])).toBe(true)
-    expect(supportsDiscovery([{ identifier: 'discovery.database-inventory', support: 'Unsupported', version: null, metadata: null }])).toBe(false)
-    expect(supportsDiscovery([])).toBe(false)
   })
 })
 describe('instance endpoint and unusable reason', () => {

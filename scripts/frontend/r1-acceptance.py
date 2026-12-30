@@ -168,7 +168,7 @@ class Run:
                 break
             time.sleep(interval)
         cleanup = (last or {}).get('cleanup') or {}
-        raise FixtureFailure(f'Timed out waiting for {label}; last status {last and last["status"]} stage {last and last["progress"]["stage"]} failure {last and last.get("failureCode")} cleanup-state {cleanup.get("state")} cleanup-attempts {cleanup.get("attempts")} cleanup-failure {cleanup.get("lastFailureCode")} cleanup-reason {cleanup.get("reason")}.')
+        raise FixtureFailure(f'Timed out waiting for {label}; last status {last and last["status"]} stage {last and last["progress"]["stage"]} failure {last and last.get("failureCode")} cleanup-state {cleanup.get("state")} cleanup-attempts {cleanup.get("attempts")} cleanup-failure {cleanup.get("lastFailureCode")}.')
 
     def finish(self, restore_id, timeout=300):
         return self.wait(restore_id, lambda view: view['status'] in TERMINAL, timeout, label='the verification to end')
@@ -291,7 +291,7 @@ def corrupt(run, engine, mode, expected_codes):
         untamper(path, backup)
     ok = (view['status'] == 'Failed' and view['failureCode'] in expected_codes and view['verificationOutcome'] == 'Failed' and run.leftovers(engine) == before
           and view['cleanup']['state'] == 'Completed')
-    record(f'{engine}-{mode}-artifact-failed', ok, failureCode=view['failureCode'], reason=view.get('reason'), cleanup=view['cleanup']['state'])
+    record(f'{engine}-{mode}-artifact-failed', ok, failureCode=view['failureCode'], cleanup=view['cleanup']['state'])
 
 
 def credential_failure(run, engine, credential):
@@ -300,7 +300,7 @@ def credential_failure(run, engine, credential):
     _, created = run.verify(artifact, agent, engine, credential)
     view = run.finish(created['id'])
     ok = view['status'] == 'Failed' and view['failureCode'] in ('AuthenticationFailed', 'InvalidConfiguration', 'PermissionDenied') and run.leftovers(engine) == before
-    record(f'{engine}-credential-failure-{credential}', ok, failureCode=view['failureCode'], reason=view.get('reason'), cleanup=view['cleanup']['state'])
+    record(f'{engine}-credential-failure-{credential}', ok, failureCode=view['failureCode'], cleanup=view['cleanup']['state'])
 
 
 def unreachable_server(run, engine):
@@ -359,7 +359,7 @@ def agent_crash_recovery(run, engine, with_server_outage):
     if with_server_outage:
         run.hold(name, False)
         failed = run.wait(restore_id, lambda view: view['cleanup']['attempts'] >= 1 and view['cleanup']['lastFailureCode'], 240, 2, 'a failed cleanup attempt')
-        detail |= {'failedAttempts': failed['cleanup']['attempts'], 'failureCode': failed['cleanup']['lastFailureCode'], 'reason': failed['cleanup']['reason'],
+        detail |= {'failedAttempts': failed['cleanup']['attempts'], 'failureCode': failed['cleanup']['lastFailureCode'],
                    'databaseStillThere': database in run.leftovers(engine) if engine == 'pg' else None}
         if engine == 'mssql':
             subprocess.run(['docker', 'unpause', container], check=True, capture_output=True)
@@ -431,7 +431,7 @@ def insufficient_staging(run):
     _, created = run.verify(artifact, agent, 'pg', 'pg_verify')
     view = run.finish(created['id'])
     record('pg-insufficient-staging-capacity', view['status'] == 'Failed' and view['failureCode'] == 'InsufficientDiskSpace' and run.leftovers('pg') == before,
-           failureCode=view['failureCode'], reason=view.get('reason'))
+           failureCode=view['failureCode'])
 
 
 def isolation(run):

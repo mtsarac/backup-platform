@@ -98,7 +98,7 @@ public sealed class ZeroBackendPayloadTransferTests(PostgreSqlFixture fixture) :
             await using (var db = fixture.CreatePlatformContext())
             {
                 var connection = new StorageConnection(connectionId, scenario.Setup.Tenant.Id, "Zero Payload SFTP", "sftp",
-                    StorageOwnership.TenantManaged, "tenant",
+                    StorageOwnership.TenantManaged,
                     new Dictionary<string, string>
                     {
                         ["host"] = "127.0.0.1",
@@ -193,15 +193,6 @@ public sealed class ZeroBackendPayloadTransferTests(PostgreSqlFixture fixture) :
             intentReq.Headers.Add(TaskStorageProtocol.KeyHeader, key.Value);
             using var intentResp = await http.SendAsync(intentReq);
             Assert.Equal(HttpStatusCode.OK, intentResp.StatusCode);
-
-            using var retiredReq = new HttpRequestMessage(HttpMethod.Put, $"/api/agent/tasks/{claim.AttemptId}/storage/content")
-            {
-                Content = new ByteArrayContent(payload)
-            };
-            retiredReq.Headers.TryAddWithoutValidation("Authorization", AgentAuthorizationScheme.FormatHeaderValue(scenario.Agent.CredentialId, scenario.Agent.Secret));
-            retiredReq.Headers.Add("X-Backup-Agent-Protocol", "1.0");
-            using var retiredResp = await http.SendAsync(retiredReq);
-            Assert.Equal(HttpStatusCode.Conflict, retiredResp.StatusCode);
 
             Assert.Equal(0, Volatile.Read(ref backendPayloadBytes));
         }

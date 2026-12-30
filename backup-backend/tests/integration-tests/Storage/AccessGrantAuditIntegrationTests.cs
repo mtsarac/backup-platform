@@ -26,7 +26,7 @@ public sealed class AccessGrantAuditIntegrationTests(PostgreSqlFixture fixture) 
         await using (var db = fixture.CreatePlatformContext())
         {
             var connection = new StorageConnection(connectionId, scenario.Setup.Tenant.Id, $"Direct {provider}", provider,
-                StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string>
+                StorageOwnership.TenantManaged, new Dictionary<string, string>
                 {
                     ["share"] = "backups",
                     ["host"] = "sftp.example.internal",

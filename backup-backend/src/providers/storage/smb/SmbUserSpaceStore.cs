@@ -213,7 +213,7 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
                 FileInformation result = null!;
                 Check(Call(session, () => session.Store.GetFileInformation(out result, handle, FileInformationClass.FileBasicInformation)));
                 if (((FileBasicInformation)result).FileAttributes.HasFlag(SmbAttributes.ReparsePoint))
-                    throw new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed.");
+                    throw new StorageException(StorageFailureKind.FolderIsLink, "The folder is a link; enter the real folder.");
             }
             finally { Release(session, handle); }
         }
@@ -241,7 +241,7 @@ internal sealed class SmbUserSpaceStore(SmbStorageOptions options, StorageProvid
             Check(Call(session, () => session.Store.GetFileInformation(out result, handle, FileInformationClass.FileNetworkOpenInformation)));
             var info = (FileNetworkOpenInformation)result;
             if (info.FileAttributes.HasFlag(SmbAttributes.ReparsePoint))
-                throw new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed.");
+                throw new StorageException(StorageFailureKind.FolderIsLink, "The folder is a link; enter the real folder.");
             return new FileStat(info.EndOfFile, info.LastWriteTime ?? DateTime.UtcNow, info.FileAttributes.HasFlag(SmbAttributes.Directory));
         }
         finally { Release(session, handle); }

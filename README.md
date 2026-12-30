@@ -104,7 +104,7 @@ Signed agent updates use ECDSA P-256 release keys. Publishing, retirement and de
 
 The API entrypoint applies migrations before starting. Back up agent update packages and any configured storage separately; a database dump does not contain those files.
 
-Central storage (Managed Storage) lives on the API host. Agents upload each central backup to the API over HTTPS; the API stores it under the tenant's own scope, computes its size and SHA-256 and enforces the tenant's package while writing, so customers mount nothing. Host preparation, runtime area registration, workspace moves, storage connection test intervals and the optional mounted-central mode are documented in [deploy/README.md](deploy/README.md#register-the-storage-area) and [CENTRAL-STORAGE-MOUNT.md](backup-backend/CENTRAL-STORAGE-MOUNT.md).
+Central storage (Managed Storage) lives on the API host. Agents upload each central backup to the API over HTTPS; the API stores it under the tenant's own scope, computes its size and SHA-256 and enforces the tenant's package while writing, so customers mount nothing. Host preparation, runtime area registration, workspace moves and storage connection test intervals are documented in [deploy/README.md](deploy/README.md#register-the-storage-area).
 
 ## Roles, tenancy and security
 

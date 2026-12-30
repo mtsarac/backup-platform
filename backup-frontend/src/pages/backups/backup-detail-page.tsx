@@ -27,9 +27,7 @@ import { TrustJobCertificate } from '@/features/backups/trust-job-certificate'
 import { canCancelRun, canRetryRun, isActiveRun, progressStageLabel, retryStateLabels, triggerLabel } from '@/features/backups/presentation'
 import { ReplicationBadge } from '@/features/backups/replication'
 import { ReplicaRepair } from '@/features/backups/replica-repair'
-import { SizeAnomalyComparison } from '@/features/backups/size-anomaly'
 import type { BackupAttempt, BackupRun } from '@/features/backups/types'
-import { isFeatureEnabled } from '@/features/feature-flags/feature-flags'
 import { AuthContext } from '@/features/auth/auth-context'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { describeFailure, type ErrorScope } from '@/lib/api/failure-messages'
@@ -328,9 +326,6 @@ function BackupDetail({ id }: { id: string }) {
           <Tabs label={tx("Yedekleme denemesi bölümleri")} idPrefix="run" value={tab} onChange={setTab} items={tabs} />
           <div role="tabpanel" id={`run-panel-${tab}`} aria-labelledby={`run-tab-${tab}`} className="space-y-6">
             {tab === 'summary' && <>
-              {isFeatureEnabled('sizeAnomaly') && run.sizeAnomalyStatus === 'SizeAnomalyWarning' && <Notice tone="warning">{tx("Yedek başarıyla tamamlandı. Boyut uyarısı yedeği geçersiz kılmaz; beklenmeyen veri değişikliklerini inceleyin.")}</Notice>}
-              {isFeatureEnabled('sizeAnomaly') && run.sizeAnomalyStatus === 'BaselinePending' && <p className="text-sm text-muted-foreground">{tx("Karşılaştırma için en az 3 önceki başarılı yedek gerekir.")}</p>}
-              <SizeAnomalyComparison run={run} />
               {(run.status === 'Failed' || run.status === 'AgentLost') && (failure.certificateUntrusted && large
                 ? <TrustJobCertificate jobId={run.jobId}>{trust => <ErrorNotice {...failureNotice(run)} trust={trust}><FailureDetailLine detail={failureDetail} /></ErrorNotice>}</TrustJobCertificate>
                 : <ErrorNotice {...failureNotice(run)}><FailureDetailLine detail={failureDetail} /></ErrorNotice>)}

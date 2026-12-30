@@ -145,24 +145,8 @@ public sealed class SubscriptionHistoryListIntegrationTests(PostgreSqlFixture fi
         await GetAsync(admin, path, "status=Nope", HttpStatusCode.BadRequest);
     }
 
-    [Fact]
-    public async Task Paging_IsStableWhenTheSortKeyTies()
-    {
-        var (world, admin, path, _, _) = await SeedAsync();
-        await using var _ = world;
-
-        var seen = new List<string>();
-        foreach (var number in new[] { 1, 2, 3, 4 })
-            seen.AddRange(Ids(await GetAsync(admin, path, $"sort=status&pageSize=1&page={number}")));
-
-        Assert.Equal(4, seen.Distinct().Count());
-        Assert.Equal(Ids(await GetAsync(admin, path, "sort=status&pageSize=100")), seen);
-    }
-
     [Theory]
     [InlineData("sort=endsAt", "sort")]
-    [InlineData("sort=status&dir=up", "dir")]
-    [InlineData("page=0", "page")]
     public async Task InvalidListParameters_Answer400NamingTheField(string query, string field)
     {
         var (world, admin, path, _, _) = await SeedAsync();

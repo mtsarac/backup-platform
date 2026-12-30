@@ -14,7 +14,7 @@ public sealed class BackupTaskConnectivityTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         harness.Pipeline.Execute = async (request, _, token) =>
         {
-            await harness.Time.ObserveAsync("backup worker", release.Task, token);
+            await release.Task.WaitAsync(token);
             return harness.Success(request);
         };
         var envelope = harness.Envelope();
@@ -26,7 +26,7 @@ public sealed class BackupTaskConnectivityTests
         var options = new AgentConnectivityOptions
         {
             HeartbeatInterval = TimeSpan.FromSeconds(5), PollInterval = TimeSpan.FromSeconds(5),
-            MinimumPollSpacing = TimeSpan.FromSeconds(1), PollWhilePushConnected = true
+            MinimumPollSpacing = TimeSpan.FromSeconds(1)
         };
         var connectivity = new AgentConnectivityService(harness.Store, backend, push,
             new AgentSoftwareInfo("1.2.3", "linux", null, null), new TestCapabilitySource(), options,
@@ -37,11 +37,10 @@ public sealed class BackupTaskConnectivityTests
         var running = connectivity.RunAsync(stopping.Token);
         try
         {
-            await harness.Time.DrainAsync();
+            await Wait.UntilAsync(() => !harness.Pipeline.Calls.IsEmpty, "backup pipeline");
             Assert.Single(harness.Pipeline.Calls);
             await harness.Time.AdvanceAsync(TimeSpan.FromSeconds(20));
             Assert.True(backend.Polls.Count >= 3 && backend.Heartbeats.Count >= 3);
-            Assert.Equal(AgentChannelState.Connected, connectivity.Current.State);
             Assert.Single(harness.Pipeline.Calls);
             Assert.Empty(harness.Client.Completions);
             release.SetResult();

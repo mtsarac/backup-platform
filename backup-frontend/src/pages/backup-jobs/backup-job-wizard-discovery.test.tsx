@@ -18,7 +18,7 @@ import { BackupJobWizardPage } from './backup-job-wizard-page'
 
 const access = vi.hoisted(() => ({ tenantId: 'tenant-a' }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => access }))
-vi.mock('@/features/agents/api', () => ({ getAgents: vi.fn().mockResolvedValue([{ agentId: 'agent-a', hostName: 'SQL Agent', operationalStatus: 'Online', connectivity: 'online', capabilities: [{ identifier: 'discovery.database-inventory', support: 'Supported' }] }]) }))
+vi.mock('@/features/agents/api', () => ({ getAgents: vi.fn().mockResolvedValue([{ agentId: 'agent-a', hostName: 'SQL Agent', operationalStatus: 'Online', connectivity: 'online', capabilities: [] }]) }))
 vi.mock('@/features/storage-connections/api')
 vi.mock('@/features/storage/api')
 vi.mock('@/features/discovery/api')
@@ -45,7 +45,7 @@ async function toSummary() {
 }
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(getAgents).mockResolvedValue([{ agentId: 'agent-a', hostName: 'SQL Agent', operationalStatus: 'Online', connectivity: 'online', capabilities: [{ identifier: 'discovery.database-inventory', support: 'Supported' }] }] as never)
+  vi.mocked(getAgents).mockResolvedValue([{ agentId: 'agent-a', hostName: 'SQL Agent', operationalStatus: 'Online', connectivity: 'online', capabilities: [] }] as never)
   vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
   vi.mocked(getTenantConnections).mockResolvedValue({ items: [makeConnection(), makeManaged()] })
   vi.mocked(getTenantProviders).mockResolvedValue({ items: catalog })

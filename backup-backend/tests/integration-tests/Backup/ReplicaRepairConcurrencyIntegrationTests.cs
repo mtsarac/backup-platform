@@ -12,31 +12,25 @@ public sealed class ReplicaRepairConcurrencyIntegrationTests
 {
     private static readonly TimeSpan RepairLease = TimeSpan.FromMinutes(10);
 
-    [Theory]
-    [InlineData("direct")]
-    [InlineData("due")]
-    [InlineData("mixed")]
-    public Task CompetingNodesOnDifferentOperationsCannotExceedGlobalCapacity(string path) => WithIsolatedDatabaseAsync(async kit =>
+    [Fact]
+    public Task CompetingNodesOnDifferentOperationsCannotExceedGlobalCapacity() => WithIsolatedDatabaseAsync(async kit =>
     {
         var waiting = new List<ReplicaRepairOperation>();
         for (var tenant = 0; tenant < 3; tenant++)
             waiting.AddRange((await SeedAsync(kit, pending: 4, active: 1)).Where(op => op.Status == ReplicaRepairStatus.Pending));
 
-        var claimed = await RaceClaimsAsync(kit, waiting, path);
+        var claimed = await RaceClaimsAsync(kit, waiting);
 
         Assert.Single(claimed);
         await AssertCapacityAndWaitingAsync(kit, active: 4, pending: waiting.Count - 1);
     });
 
-    [Theory]
-    [InlineData("direct")]
-    [InlineData("due")]
-    [InlineData("mixed")]
-    public Task CompetingNodesCannotExceedTenantCapacityOrConsumeWaitingAttempts(string path) => WithIsolatedDatabaseAsync(async kit =>
+    [Fact]
+    public Task CompetingNodesCannotExceedTenantCapacityOrConsumeWaitingAttempts() => WithIsolatedDatabaseAsync(async kit =>
     {
         var waiting = await SeedAsync(kit, pending: 12);
 
-        var claimed = await RaceClaimsAsync(kit, waiting, path);
+        var claimed = await RaceClaimsAsync(kit, waiting);
 
         Assert.Equal(2, claimed.Count);
         Assert.Equal(2, claimed.Select(op => op.Id).Distinct().Count());
@@ -50,7 +44,6 @@ public sealed class ReplicaRepairConcurrencyIntegrationTests
         var other = Assert.Single(await SeedAsync(kit, pending: 1));
         var store = Store(kit);
 
-        Assert.Null(await store.ClaimOperationAsync(saturated[2].TenantId, saturated[2].Id, Guid.NewGuid(), "direct-blocked", T0, RepairLease, default));
         Assert.Null(await store.ClaimDueRepairAsync("tenant-blocked", T0, RepairLease, default, saturated[2].TenantId));
         var claimed = await store.ClaimDueRepairAsync("fair-node", T0, RepairLease, default);
 
@@ -70,8 +63,7 @@ public sealed class ReplicaRepairConcurrencyIntegrationTests
         var now = T0.AddMinutes(20);
 
         Assert.Null(await store.ClaimDueRepairAsync("due-blocked", now, RepairLease, default));
-        Assert.Null(await store.ClaimOperationAsync(waiting.TenantId, waiting.Id, Guid.NewGuid(), "direct-blocked", now, RepairLease, default));
-        Assert.Null(await store.ClaimOperationAsync(expired[0].TenantId, expired[0].Id, Guid.NewGuid(), "not-recovery", now, RepairLease, default));
+        Assert.Null(await store.ClaimDueRepairAsync("tenant-blocked", now, RepairLease, default, waiting.TenantId));
         await AssertCapacityAndWaitingAsync(kit, active: 4, pending: 1);
 
         Assert.Equal(4, await store.RecoverStaleRepairsAsync(now, TimeSpan.FromMinutes(1), default));
@@ -86,9 +78,9 @@ public sealed class ReplicaRepairConcurrencyIntegrationTests
                 Assert.Null(op.LeaseToken);
             });
         }
-        Assert.Null(await store.ClaimOperationAsync(expired[0].TenantId, expired[0].Id, Guid.NewGuid(), "too-early", now, RepairLease, default));
-        Assert.NotNull(await store.ClaimOperationAsync(waiting.TenantId, waiting.Id, Guid.NewGuid(), "after-recovery", now, RepairLease, default));
-        var retried = await store.ClaimOperationAsync(expired[0].TenantId, expired[0].Id, Guid.NewGuid(), "retry", now.AddMinutes(1), RepairLease, default);
+        Assert.Null(await store.ClaimDueRepairAsync("too-early", now, RepairLease, default, expired[0].TenantId));
+        Assert.NotNull(await store.ClaimDueRepairAsync("after-recovery", now, RepairLease, default, waiting.TenantId));
+        var retried = await store.ClaimDueRepairAsync("retry", now.AddMinutes(1), RepairLease, default, expired[0].TenantId);
         Assert.NotNull(retried);
         Assert.Equal(2, retried.AttemptCount);
     });
@@ -102,7 +94,6 @@ public sealed class ReplicaRepairConcurrencyIntegrationTests
         var now = T0.AddMinutes(20);
         var store = Store(kit);
 
-        Assert.Null(await store.ClaimOperationAsync(waiting.TenantId, waiting.Id, Guid.NewGuid(), "direct-blocked", now, RepairLease, default));
         Assert.Null(await store.ClaimDueRepairAsync("tenant-blocked", now, RepairLease, default, waiting.TenantId));
         var claimed = await store.ClaimDueRepairAsync("other-tenant", now, RepairLease, default);
 
@@ -111,16 +102,13 @@ public sealed class ReplicaRepairConcurrencyIntegrationTests
         await AssertCapacityAndWaitingAsync(kit, active: 3, pending: 1);
     });
 
-    [Theory]
-    [InlineData("direct")]
-    [InlineData("due")]
-    public Task BothClaimPathsRespectDueTimeCancellationAndPendingOnly(string path) => WithIsolatedDatabaseAsync(async kit =>
+    [Fact]
+    public Task ClaimRespectsDueTimeCancellationAndPendingOnly() => WithIsolatedDatabaseAsync(async kit =>
     {
         var operation = Assert.Single(await SeedAsync(kit, pending: 1, dueAt: T0.AddMinutes(1)));
         var store = Store(kit);
-        Task<ReplicaRepairOperation?> Claim(DateTimeOffset now, CancellationToken token = default) => path == "direct"
-            ? store.ClaimOperationAsync(operation.TenantId, operation.Id, Guid.NewGuid(), "node", now, RepairLease, token)
-            : store.ClaimDueRepairAsync("node", now, RepairLease, token, operation.TenantId);
+        Task<ReplicaRepairOperation?> Claim(DateTimeOffset now, CancellationToken token = default) =>
+            store.ClaimDueRepairAsync("node", now, RepairLease, token, operation.TenantId);
 
         Assert.Null(await Claim(T0));
         using (var cancellation = new CancellationTokenSource())
@@ -146,9 +134,7 @@ public sealed class ReplicaRepairConcurrencyIntegrationTests
             stored.RequestCancellation(T0);
             await context.SaveChangesAsync();
         }
-        var result = path == "direct"
-            ? await store.ClaimOperationAsync(cancelled.TenantId, cancelled.Id, Guid.NewGuid(), "cancelled-node", T0, RepairLease, default)
-            : await store.ClaimDueRepairAsync("cancelled-node", T0, RepairLease, default, cancelled.TenantId);
+        var result = await store.ClaimDueRepairAsync("cancelled-node", T0, RepairLease, default, cancelled.TenantId);
         Assert.Null(result);
         await using var final = kit.Database.CreatePlatformContext();
         var finalOperation = await final.ReplicaRepairOperations.SingleAsync(op => op.Id == cancelled.Id);
@@ -183,7 +169,7 @@ public sealed class ReplicaRepairConcurrencyIntegrationTests
     }
 
     private static async Task<IReadOnlyList<ReplicaRepairOperation>> RaceClaimsAsync(
-        BackupStoreHarness kit, IReadOnlyList<ReplicaRepairOperation> waiting, string path)
+        BackupStoreHarness kit, IReadOnlyList<ReplicaRepairOperation> waiting)
     {
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var claims = waiting.Select((operation, index) =>
@@ -193,9 +179,7 @@ public sealed class ReplicaRepairConcurrencyIntegrationTests
             async Task<ReplicaRepairOperation?> ClaimAsync()
             {
                 await start.Task;
-                return path == "direct" || (path == "mixed" && index % 2 == 0)
-                    ? await node.ClaimOperationAsync(operation.TenantId, operation.Id, Guid.NewGuid(), $"node-{index}", T0, RepairLease, default)
-                    : await node.ClaimDueRepairAsync($"node-{index}", T0, RepairLease, default, operation.TenantId);
+                return await node.ClaimDueRepairAsync($"node-{index}", T0, RepairLease, default, operation.TenantId);
             }
         }).ToArray();
         start.SetResult();

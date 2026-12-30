@@ -26,12 +26,7 @@ public static class AgentHostServiceCollectionExtensions
         services.AddSingleton<IValidateOptions<AgentHostOptions>, AgentHostOptionsValidator>();
 
         services.TryAddSingleton<TimeProvider>(static _ => new ServerAlignedTimeProvider(TimeProvider.System));
-        services.AddSingleton(static provider =>
-        {
-            var connectivity = provider.GetRequiredService<IOptions<AgentHostOptions>>().Value.Connectivity;
-            connectivity.PollWhilePushConnected = true;
-            return connectivity;
-        });
+        services.AddSingleton(static provider => provider.GetRequiredService<IOptions<AgentHostOptions>>().Value.Connectivity);
         services.AddSingleton(static provider =>
         {
             var connectivity = provider.GetRequiredService<IOptions<AgentHostOptions>>().Value.Connectivity;
@@ -46,7 +41,7 @@ public static class AgentHostServiceCollectionExtensions
         {
             var backup = provider.GetRequiredService<IConfiguration>().GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName).Get<AgentBackupOptions>();
             return AgentCapabilityCatalog.Create(SqlServerEligibility.IsEligible(backup?.Staging, OperatingSystem.IsWindows(), SqlServerEligibility.IsWritableDirectory),
-                backup?.CentralUpload ?? true, provider.GetService<AgentReadyFolders>()?.Restore);
+                provider.GetService<AgentReadyFolders>()?.Restore);
         });
         services.AddSingleton<ICapabilityRevisionSource, CatalogCapabilityRevisionSource>();
 
@@ -62,16 +57,14 @@ public static class AgentHostServiceCollectionExtensions
             provider.GetService<ITaskStorageProviderFactory>(),
             PacedUploads(provider),
             provider.GetService<LocalVolumes>(),
-            UploadStallTimeout(provider),
-            provider.GetRequiredService<IConfiguration>().GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName).GetValue("CentralUpload", true)));
+            UploadStallTimeout(provider)));
         services.AddSingleton<BackupTaskWorker>();
         services.AddSingleton(provider => new RestoreTaskRequestFactory(
             provider.GetRequiredService<IBackupTaskCredentialResolver>(),
             provider.GetServices<StagingArea>(),
             provider.GetService<ITaskStorageProviderFactory>(),
             provider.GetService<LocalVolumes>(),
-            provider.GetService<IArtifactKeyClient>(),
-            provider.GetRequiredService<IConfiguration>().GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName).GetValue("CentralUpload", true)));
+            provider.GetService<IArtifactKeyClient>()));
         services.AddSingleton<RestoreTaskWorker>();
         services.AddSingleton<RestoreCleanupWorker>();
         services.TryAddSingleton<IDeleteReplicaProviderResolver, DeleteReplicaProviderResolver>();

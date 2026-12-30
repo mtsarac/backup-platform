@@ -12,7 +12,7 @@ public sealed class ManagedServiceBoundaryTests(DependencyGraphFixture fixture) 
     private const string AdmissionPolicyType = "BackupPlatform.Application.Backups.IBackupAdmissionPolicy";
 
     private static readonly string[] CommercialTypes =
-        ["QuotaPolicy", "QuotaScopeRule", "TenantStorageUsage", "QuotaReservation", "Plan", "TenantSubscription", "TenantEntitlement"];
+        ["QuotaPolicy", "TenantStorageUsage", "QuotaReservation", "Plan", "TenantSubscription", "TenantEntitlement"];
 
     private static bool IsAgentSide(ProjectNode node) =>
         node.RelativePath.StartsWith("src/agent/", StringComparison.Ordinal)

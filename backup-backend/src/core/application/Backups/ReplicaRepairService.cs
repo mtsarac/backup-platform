@@ -33,8 +33,7 @@ public sealed partial class ReplicaRepairService(
         Guid artifactId,
         StartReplicaRepairRequest request,
         Guid? requestedByUserId,
-        CancellationToken cancellationToken,
-        bool executeInBackground = false)
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tenantId);
         var now = time.GetUtcNow();
@@ -86,44 +85,19 @@ public sealed partial class ReplicaRepairService(
         return new(true, view);
     }
 
-    public Task<ReplicaRepairOperationView?> ExecuteRepairAsync(
-        TenantId tenantId,
-        Guid artifactId,
-        Guid operationId,
-        ReplicaRepairAdmissionResult? admission = null,
-        CancellationToken externalToken = default,
-        ReplicaRepairOperation? claimedOperation = null) =>
-        ExecuteAsync(store, tenantId, artifactId, operationId, admission, externalToken, claimedOperation);
-
     public Task<ReplicaRepairOperationView?> ExecuteClaimedRepairAsync(ReplicaRepairOperation claimed, CancellationToken externalToken) =>
-        ExecuteAsync(platformStore, claimed.TenantId, claimed.ArtifactId, claimed.Id, admission: null, externalToken, claimed);
+        ExecuteAsync(platformStore, claimed, externalToken);
 
     private async Task<ReplicaRepairOperationView?> ExecuteAsync(
         IReplicaRepairOperations ops,
-        TenantId tenantId,
-        Guid artifactId,
-        Guid operationId,
-        ReplicaRepairAdmissionResult? admission = null,
-        CancellationToken externalToken = default,
-        ReplicaRepairOperation? claimedOperation = null)
+        ReplicaRepairOperation claimed,
+        CancellationToken externalToken)
     {
         var now = time.GetUtcNow();
-        var leaseToken = claimedOperation?.LeaseToken ?? Guid.NewGuid();
-        var leaseOwner = claimedOperation?.LeaseOwner ?? $"backend-repair-{Environment.ProcessId}";
-
-        var claimed = claimedOperation ?? await ops.ClaimOperationAsync(
-            tenantId,
-            operationId,
-            leaseToken,
-            leaseOwner,
-            now,
-            DefaultLeaseDuration,
-            externalToken);
-        if (claimed is null)
-        {
-            logger.LogWarning("Failed to claim repair operation {OperationId} for tenant {TenantId}.", operationId, tenantId);
-            return await ops.GetOperationAsync(tenantId, artifactId, operationId, CancellationToken.None);
-        }
+        var tenantId = claimed.TenantId;
+        var artifactId = claimed.ArtifactId;
+        var operationId = claimed.Id;
+        var leaseToken = claimed.LeaseToken!.Value;
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
         var leaseLost = false;
@@ -140,7 +114,7 @@ public sealed partial class ReplicaRepairService(
                 await FailOrRetryAsync(ops, claimed, leaseToken, WorkspaceFenceRefusal.StorageMoving, WorkspaceFenceRefusal.StorageMovingMessage, CancellationToken.None);
                 return await ops.GetOperationAsync(tenantId, artifactId, operationId, CancellationToken.None);
             }
-            admission ??= await ops.AdmitRepairAsync(
+            var admission = await ops.AdmitRepairAsync(
                 tenantId,
                 artifactId,
                 claimed.StorageConnectionId == Guid.Empty ? null : claimed.StorageConnectionId,
@@ -437,7 +411,7 @@ public sealed partial class ReplicaRepairService(
                         StorageFailureKind.InsufficientSpace => ReplicaRepairFailureCodes.StorageInsufficientSpace,
                         StorageFailureKind.HostKeyMismatch => ReplicaRepairFailureCodes.StorageHostKeyMismatch,
                         StorageFailureKind.Timeout => ReplicaRepairFailureCodes.OperationTimedOut,
-                        StorageFailureKind.NotFound or StorageFailureKind.AccessDenied or StorageFailureKind.Io => ReplicaRepairFailureCodes.StorageWriteFailed,
+                        StorageFailureKind.NotFound or StorageFailureKind.AccessDenied or StorageFailureKind.FolderIsLink or StorageFailureKind.Io => ReplicaRepairFailureCodes.StorageWriteFailed,
                         _ => ReplicaRepairFailureCodes.StorageUnavailable
                     };
                     await FailOrRetryAsync(ops, claimed, leaseToken, code, sex.Message, CancellationToken.None);

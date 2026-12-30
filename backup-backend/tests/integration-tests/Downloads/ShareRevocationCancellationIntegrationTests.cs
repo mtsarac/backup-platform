@@ -495,7 +495,7 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         await using (var context = scenario.World.Database.CreatePlatformContext())
         {
             context.StorageConnections.Add(new StorageConnection(connectionId, scenario.Backup.Backup.Setup.Tenant.Id, "Direct sftp", StorageProviderTypes.Sftp,
-                StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow()));
+                StorageOwnership.TenantManaged, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow()));
             await context.SaveChangesAsync();
             await context.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE backup_replicas SET "StorageProvider" = 'sftp', "StorageTarget" = {connectionId.ToString("D")}, "StorageConnectionId" = {connectionId} WHERE "Id" = {scenario.ReplicaId}
@@ -504,9 +504,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
 
         using (var heartbeat = await scenario.World.HeartbeatAsync(scenario.Backup.Agent))
             Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
-        using (var capability = await scenario.World.SyncCapabilitiesAsync(scenario.Backup.Agent, AgentWorld.CapabilitySnapshot(
-            AgentWorld.CapabilityReport(DownloadTaskTypes.Capability), AgentWorld.CapabilityReport(TaskStorageProtocol.DirectCapability))))
-            Assert.Equal(HttpStatusCode.OK, capability.StatusCode);
 
         var shareId = await CreateShareAsync(scenario);
         var platformAccount = await scenario.World.SeedUserAsync(platformAdmin: true);

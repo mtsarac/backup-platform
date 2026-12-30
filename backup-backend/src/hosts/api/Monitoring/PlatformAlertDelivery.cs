@@ -136,7 +136,7 @@ public sealed class PlatformAlertDeliveryProcessor(
         {
             if (!ready)
             {
-                await store.CompleteAsync(item.DeliveryId, owner, NotificationDeliveryStatus.Cancelled, "transport_disabled", null, now, cancellationToken);
+                await store.CompleteAsync(item.DeliveryId, owner, item.Attempt, NotificationDeliveryStatus.Cancelled, "transport_disabled", null, now, cancellationToken);
                 continue;
             }
             SendOutcome outcome;
@@ -157,7 +157,7 @@ public sealed class PlatformAlertDeliveryProcessor(
                 SendStatus.Retry when item.Attempt < options.DeliveryMaxAttempts => (NotificationDeliveryStatus.Pending, outcome.Code, completedAt + Backoff(item.Attempt)),
                 _ => (NotificationDeliveryStatus.Failed, outcome.Code, (DateTimeOffset?)null)
             };
-            if (!await store.CompleteAsync(item.DeliveryId, owner, status, code, next, completedAt, cancellationToken))
+            if (!await store.CompleteAsync(item.DeliveryId, owner, item.Attempt, status, code, next, completedAt, cancellationToken))
                 logger.LogWarning("Alert delivery {DeliveryId} lost its lease before the result was recorded.", item.DeliveryId);
         }
         return work.Count;

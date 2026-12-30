@@ -1,5 +1,4 @@
 using System.Net;
-using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Contracts.Downloads;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Downloads;
@@ -14,10 +13,10 @@ public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : I
     {
         var tenant = scenario.Backup.Backup.Setup.Tenant.Id;
         var firstConnection = new StorageConnection(Guid.NewGuid(), tenant, "Automatic fallback SFTP A", StorageProviderTypes.Sftp,
-            StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow());
+            StorageOwnership.TenantManaged, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow());
         var secondProvider = agentOwnedSecond ? StorageProviderTypes.Local : StorageProviderTypes.S3;
         var secondConnection = new StorageConnection(Guid.NewGuid(), tenant, "Automatic fallback B", secondProvider,
-            StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow());
+            StorageOwnership.TenantManaged, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow());
         await using (var context = scenario.World.Database.CreatePlatformContext())
         {
             context.StorageConnections.AddRange(firstConnection, secondConnection);
@@ -46,9 +45,6 @@ public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : I
         }
         using var heartbeat = await scenario.World.HeartbeatAsync(scenario.Backup.Agent);
         Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
-        using var capability = await scenario.World.SyncCapabilitiesAsync(scenario.Backup.Agent, AgentWorld.CapabilitySnapshot(
-            AgentWorld.CapabilityReport(DownloadTaskTypes.Capability), AgentWorld.CapabilityReport(TaskStorageProtocol.DirectCapability)));
-        Assert.Equal(HttpStatusCode.OK, capability.StatusCode);
         return (scenario.ReplicaId, secondId);
     }
 
@@ -195,7 +191,7 @@ public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : I
         await using var scenario = await DownloadApiScenario.CreateAsync(fixture);
         var tenant = scenario.Backup.Backup.Setup.Tenant.Id;
         var connection = new StorageConnection(Guid.NewGuid(), tenant, "Automatic fallback external S3", StorageProviderTypes.S3,
-            StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow());
+            StorageOwnership.TenantManaged, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow());
         var externalReplicaId = Guid.NewGuid();
         await using (var context = scenario.World.Database.CreatePlatformContext())
         {
@@ -215,9 +211,6 @@ public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : I
                 """);
         }
         await DownloadAgentApiTests.MakeOnlineAsync(scenario);
-        using var directCapability = await scenario.World.SyncCapabilitiesAsync(scenario.Backup.Agent, AgentWorld.CapabilitySnapshot(
-            AgentWorld.CapabilityReport(DownloadTaskTypes.Capability), AgentWorld.CapabilityReport(TaskStorageProtocol.DirectCapability)));
-        Assert.Equal(HttpStatusCode.OK, directCapability.StatusCode);
 
         await using (var context = scenario.World.Database.CreatePlatformContext())
         {

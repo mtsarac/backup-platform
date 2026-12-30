@@ -69,7 +69,6 @@ public static class AuditActions
     public const string BackupRunResumed = "backup_run.resumed";
     public const string BackupRunCompleted = "backup_run.completed";
     public const string BackupRunAttemptCompleted = "backup_run.attempt_completed";
-    public const string BackupRunSizeAnomaly = "backup_run.size_anomaly";
     public const string BackupScheduleOccurrenceDecided = "backup_schedule.occurrence_decided";
 
     public const string BackupArtifactDeleteRequested = "backup_artifact.delete_requested";

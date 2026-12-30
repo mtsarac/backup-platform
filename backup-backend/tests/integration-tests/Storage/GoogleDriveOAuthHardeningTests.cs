@@ -82,7 +82,7 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
         using var handler = new TokenHandler { TokenError = invalidGrant ? "invalid_grant" : "invalid_client" };
         using var http = new HttpClient(handler);
         var factory = Factory(http, secrets);
-        var service = Service(secrets, [new GoogleDriveConnectionTester(factory.Create)]);
+        var service = Service(secrets, [new GoogleDriveConnectionTester((connection, secretsProvider) => factory.Create(connection, secretsProvider))]);
 
         var result = await service.TestAsync(StorageScope.Tenant(connection.TenantId, canManage: true), connection.Id, UserId.New(), default);
 
@@ -122,9 +122,9 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
         var scope = StorageScope.Tenant(connection.TenantId, canManage: true);
         var actor = UserId.New();
         await Assert.ThrowsAsync<InvalidStorageConnectionException>(() => service.UpdateAsync(scope, connection.Id,
-            new UpdateStorageConnectionCommand(null, null, new Dictionary<string, string> { ["reauthorizationRequired"] = "false" }), actor, default));
+            new UpdateStorageConnectionCommand(null, new Dictionary<string, string> { ["reauthorizationRequired"] = "false" }), actor, default));
         var result = await service.UpdateAsync(scope, connection.Id,
-            new UpdateStorageConnectionCommand(null, null, new Dictionary<string, string> { ["folderId"] = "another-folder" }), actor, default);
+            new UpdateStorageConnectionCommand(null, new Dictionary<string, string> { ["folderId"] = "another-folder" }), actor, default);
         Assert.True(result.Succeeded);
         Assert.Equal("true", result.Value!.Configuration["reauthorizationRequired"]);
 
@@ -260,7 +260,7 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
         try
         {
             var result = await Service(secrets, []).UpdateAsync(StorageScope.Tenant(connection.TenantId, canManage: true), connection.Id,
-                new UpdateStorageConnectionCommand("Renamed while refreshing", null, null), UserId.New(), default).WaitAsync(TimeSpan.FromSeconds(5));
+                new UpdateStorageConnectionCommand("Renamed while refreshing", null), UserId.New(), default).WaitAsync(TimeSpan.FromSeconds(5));
             Assert.True(result.Succeeded);
             Assert.False(refresh.IsCompleted);
         }
@@ -411,7 +411,7 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
         try
         {
             var mutation = await Service(secrets, []).UpdateAsync(StorageScope.Tenant(connection.TenantId, canManage: true), connection.Id,
-                new UpdateStorageConnectionCommand("Renamed while revoking", null, null), UserId.New(), default).WaitAsync(TimeSpan.FromSeconds(5));
+                new UpdateStorageConnectionCommand("Renamed while revoking", null), UserId.New(), default).WaitAsync(TimeSpan.FromSeconds(5));
             Assert.True(mutation.Succeeded);
             Assert.False(mutation.Value!.HasSecret);
             Assert.False(disconnect.IsCompleted);
@@ -492,7 +492,7 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
     {
         var tenant = new Tenant(TenantId.New(), $"OAuth Hardening {Guid.NewGuid():N}");
         var connection = new StorageConnection(Guid.NewGuid(), tenant.Id, "Drive", StorageProviderTypes.GoogleDrive,
-            StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string>
+            StorageOwnership.TenantManaged, new Dictionary<string, string>
             {
                 ["folderId"] = "test-folder", ["reauthorizationRequired"] = reauthorizationRequired
             }, isDefault: false, DateTimeOffset.UtcNow);
@@ -504,8 +504,8 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
         return connection;
     }
 
-    private GoogleDriveConnectionProviderFactory Factory(HttpClient http, ISecretStore secrets, IOptions<GoogleDrivePlatformOptions>? options = null, IGoogleDriveStagingStore? staging = null) =>
-        new(http, options ?? PlatformOptions, new InMemoryGoogleDriveFileCatalog(), secrets, DbOptions, stagingStore: staging ?? new EphemeralStagingStore());
+    private GoogleDriveConnectionProviderFactory Factory(HttpClient http, ISecretStore secrets, IOptions<GoogleDrivePlatformOptions>? options = null) =>
+        new(http, options ?? PlatformOptions, new InMemoryGoogleDriveFileCatalog(), secrets, DbOptions);
     private GoogleDriveOAuthService OAuth(HttpClient http, ISecretStore secrets) =>
         new(http, PlatformOptions, DbOptions, secrets, TimeProvider.System, NullLogger<GoogleDriveOAuthService>.Instance);
 
@@ -527,18 +527,6 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
         public Task<bool> DeleteAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(_values.TryRemove(reference.Name, out _));
         public Task<bool> DestroyAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(_values.TryRemove(reference.Name, out _));
         public Task<bool> ExistsAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(_values.ContainsKey(reference.Name));
-    }
-    private sealed class EphemeralStagingStore : IGoogleDriveStagingStore
-    {
-        public async Task<GoogleDriveStagedFile> StageAsync(Stream content, long expectedLength, ContentChecksum checksum, CancellationToken token)
-        {
-            var path = Path.GetTempFileName();
-            await using (var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 4096, true))
-            {
-                await content.CopyToAsync(file, token);
-            }
-            return new GoogleDriveStagedFile(path, token, () => { try { File.Delete(path); } catch { } return ValueTask.CompletedTask; });
-        }
     }
 
     private sealed class TokenHandler : HttpMessageHandler

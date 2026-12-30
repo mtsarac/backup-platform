@@ -57,12 +57,8 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
 
         var artifact = await context.BackupArtifacts.AsNoTracking().Include(a => a.Replicas)
             .SingleAsync(a => a.TenantId == operation.TenantId && a.Id == operation.ArtifactId, cancellationToken);
-        var connection = operation.StorageConnectionId == Guid.Empty
-            ? null
-            : await context.StorageConnections.AsNoTracking()
-                .SingleOrDefaultAsync(c => c.TenantId == operation.TenantId && c.Id == operation.StorageConnectionId, cancellationToken);
         return await PostgreSqlBackupAdmissionPolicy.AdmitReplicaRepairAsync(
-            context, operation.TenantId, artifact, operation.StorageProvider, operation.StorageConnectionId, connection, now, cancellationToken, reserveOn: operation);
+            context, operation.TenantId, artifact, now, cancellationToken, reserveOn: operation);
     }
 
     internal static ReplicaRepairAdmissionResult Denied(BackupAdmissionDecision decision) =>
@@ -116,9 +112,6 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
                 }));
         }
     }
-
-    public Task<bool> PinSourceAsync(TenantId tenantId, Guid operationId, Guid leaseToken, Guid sourceReplicaId, DateTimeOffset now, CancellationToken cancellationToken) =>
-        PinSourceAsync(tenantId, operationId, leaseToken, sourceReplicaId, "default.bak", now, cancellationToken);
 
     public async Task<bool> PinSourceAsync(TenantId tenantId, Guid operationId, Guid leaseToken, Guid sourceReplicaId, string targetKey, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -420,10 +413,7 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
                         && context.BackupRunAttempts.Any(attempt => attempt.TenantId == artifact.TenantId && attempt.Id == artifact.AttemptId && attempt.AgentId == identity.AgentId))
                     || context.BackupReplicas.Any(source => source.TenantId == r.TenantId && source.Id == r.SourceReplicaId
                         && source.ExecutionLocation == BackupStorageExecutionLocation.Agent && source.OwningAgentId == agentId))
-                && (r.NextRetryAt == null || r.NextRetryAt <= now), cancellationToken)
-            || !await context.AgentCapabilities.AsNoTracking().AnyAsync(record => record.TenantId == identity.TenantId && record.AgentId == identity.AgentId
-                && record.Identifier == ReplicaLifecycleProtocol.Capability
-                && record.Support == BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, cancellationToken))
+                && (r.NextRetryAt == null || r.NextRetryAt <= now), cancellationToken))
             return null;
 
         await using var tx = await context.Database.BeginTransactionAsync(cancellationToken);

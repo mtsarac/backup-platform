@@ -20,6 +20,7 @@ using BackupPlatform.Identity;
 using BackupPlatform.Infrastructure.Backups;
 using BackupPlatform.Infrastructure.Lists;
 using BackupPlatform.Infrastructure.ManagedService;
+using BackupPlatform.Infrastructure.Storage;
 using BackupPlatform.ManagedService.Plans;
 using BackupPlatform.ManagedService.Quota;
 using BackupPlatform.ManagedService.Subscriptions;
@@ -156,7 +157,6 @@ public class PlatformDbContext : DbContext
     public DbSet<NotificationTransportSettings> NotificationTransports => Set<NotificationTransportSettings>();
     public DbSet<PlatformAlertCondition> PlatformAlertConditions => Set<PlatformAlertCondition>();
     public DbSet<PlatformAlertDelivery> PlatformAlertDeliveries => Set<PlatformAlertDelivery>();
-    public DbSet<PlatformAlertSettings> PlatformAlertSettings => Set<PlatformAlertSettings>();
     public DbSet<PlatformFailedRunDigestState> PlatformFailedRunDigestState => Set<PlatformFailedRunDigestState>();
     public DbSet<PlatformFailedRunDigestEntry> PlatformFailedRunDigestEntries => Set<PlatformFailedRunDigestEntry>();
     public DbSet<DiscoveryAgentState> DiscoveryAgentStates => Set<DiscoveryAgentState>();
@@ -273,6 +273,7 @@ public class PlatformDbContext : DbContext
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        ApplyLegacyColumnDefaults();
         ValidateTrackedWrites();
         if (StorageUsageProjection.Capture(this) is not null || _deferredAudit is { Count: > 0 } || _companion is not null && _companion.ChangeTracker.HasChanges())
         {
@@ -283,6 +284,7 @@ public class PlatformDbContext : DbContext
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        ApplyLegacyColumnDefaults();
         ValidateTrackedWrites();
         var projection = StorageUsageProjection.Capture(this);
         var audit = _deferredAudit is { Count: > 0 } ? _deferredAudit : null;
@@ -311,6 +313,14 @@ public class PlatformDbContext : DbContext
             await own.CommitAsync(cancellationToken);
         }
         return saved;
+    }
+
+    private void ApplyLegacyColumnDefaults()
+    {
+        foreach (var entry in ChangeTracker.Entries<StorageConnection>().Where(entry => entry.State == EntityState.Added))
+        {
+            entry.Property<string>("QuotaScope").CurrentValue ??= StorageConnectionProvisioner.LegacyQuotaScope;
+        }
     }
 
     private void ValidateTrackedWrites()

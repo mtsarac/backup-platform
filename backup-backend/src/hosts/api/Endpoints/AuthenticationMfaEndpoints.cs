@@ -185,17 +185,8 @@ internal static class AuthenticationMfaEndpoints
         var account = credential.NormalizedLoginIdentifier;
         var ip = context.Connection.RemoteIpAddress?.ToString();
 
-        if (await throttle.RetryAfterAsync("login", account, ip, context.RequestAborted) is { } waitLogin)
-        {
-            context.Response.Headers.RetryAfter = ((int)Math.Ceiling(waitLogin.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-            return Results.Json(new { error = "too_many_attempts" }, statusCode: StatusCodes.Status429TooManyRequests);
-        }
-
-        if (await throttle.RetryAfterAsync("totp", account, ip, context.RequestAborted) is { } waitTotp)
-        {
-            context.Response.Headers.RetryAfter = ((int)Math.Ceiling(waitTotp.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-            return Results.Json(new { error = "too_many_attempts" }, statusCode: StatusCodes.Status429TooManyRequests);
-        }
+        if (await ThrottledAsync(context, throttle, "login", account, ip) is { } retryLogin) return retryLogin;
+        if (await ThrottledAsync(context, throttle, "totp", account, ip) is { } retryTotp) return retryTotp;
 
         if (string.IsNullOrWhiteSpace(request.CurrentPassword))
         {
@@ -271,68 +262,8 @@ internal static class AuthenticationMfaEndpoints
         IDataProtectionProvider dataProtection,
         TimeProvider clock)
     {
-        if (!BrowserAuthentication.TryGetSession(context.User, out var userId, out _))
-            return Results.Unauthorized();
-
-        var credential = await identityStore.FindCredentialByUserIdAsync(userId!, context.RequestAborted);
-        if (credential is null) return Results.Unauthorized();
-
-        var account = credential.NormalizedLoginIdentifier;
-        var ip = context.Connection.RemoteIpAddress?.ToString();
-
-        var verified = false;
-        if (!string.IsNullOrWhiteSpace(request.CurrentPassword))
-        {
-            if (await throttle.RetryAfterAsync("login", account, ip, context.RequestAborted) is { } waitLogin)
-            {
-                context.Response.Headers.RetryAfter = ((int)Math.Ceiling(waitLogin.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-                return Results.Json(new { error = "too_many_attempts" }, statusCode: StatusCodes.Status429TooManyRequests);
-            }
-            var passwordCheck = passwordHasher.Verify(userId!, credential.PasswordHash, request.CurrentPassword);
-            if (passwordCheck != Microsoft.AspNetCore.Identity.PasswordVerificationResult.Failed)
-            {
-                verified = true;
-                await throttle.SucceededAsync("login", account, ip, context.RequestAborted);
-            }
-            else
-            {
-                await throttle.FailedAsync("login", account, ip, context.RequestAborted);
-            }
-        }
-        if (!verified && !string.IsNullOrWhiteSpace(request.Code))
-        {
-            if (await throttle.RetryAfterAsync("totp", account, ip, context.RequestAborted) is { } waitTotp)
-            {
-                context.Response.Headers.RetryAfter = ((int)Math.Ceiling(waitTotp.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-                return Results.Json(new { error = "too_many_attempts" }, statusCode: StatusCodes.Status429TooManyRequests);
-            }
-            var totpCred = await identityStore.FindTotpCredentialAsync(userId!, context.RequestAborted);
-            if (totpCred is not null)
-            {
-                var protector = dataProtection.CreateProtector("BackupPlatform.Identity.Totp.v1");
-                var secretBase32 = protector.Unprotect(totpCred.EncryptedSecret);
-                var secretBytes = Totp.DecodeBase32(secretBase32);
-                if (Totp.VerifyCode(secretBytes, request.Code, clock.GetUtcNow(), totpCred.LastUsedEpochStep, out var matchedStep)
-                    && await identityStore.TryUseTotpStepAsync(userId!, matchedStep, context.RequestAborted))
-                {
-                    verified = true;
-                    await throttle.SucceededAsync("totp", account, ip, context.RequestAborted);
-                }
-                else
-                {
-                    await throttle.FailedAsync("totp", account, ip, context.RequestAborted);
-                }
-            }
-            else
-            {
-                await throttle.FailedAsync("totp", account, ip, context.RequestAborted);
-            }
-        }
-
-        if (!verified)
-        {
-            return Results.Json(new { error = "security_verification_failed" }, statusCode: StatusCodes.Status400BadRequest);
-        }
+        var (userId, failure) = await VerifySecurityAsync(request.CurrentPassword, request.Code, context, identityStore, throttle, passwordHasher, dataProtection, clock);
+        if (failure is not null) return failure;
 
         var now = clock.GetUtcNow();
         await identityStore.RemoveTotpCredentialAsync(userId!, now, context.RequestAborted);
@@ -348,24 +279,42 @@ internal static class AuthenticationMfaEndpoints
         IDataProtectionProvider dataProtection,
         TimeProvider clock)
     {
+        var (userId, failure) = await VerifySecurityAsync(request.CurrentPassword, request.Code, context, identityStore, throttle, passwordHasher, dataProtection, clock);
+        if (failure is not null) return failure;
+
+        var now = clock.GetUtcNow();
+        var recoveryCodes = Totp.GenerateRecoveryCodes(10);
+        var hashes = recoveryCodes.Select(code => Totp.HashRecoveryCode(userId!, code));
+        await identityStore.SaveRecoveryCodesAsync(userId!, hashes, now, context.RequestAborted);
+
+        return Results.Ok(new RecoveryCodesResponse(recoveryCodes));
+    }
+
+    private static async Task<IResult?> ThrottledAsync(HttpContext context, ILoginThrottle throttle, string kind, string? account, string? ip)
+    {
+        if (await throttle.RetryAfterAsync(kind, account, ip, context.RequestAborted) is not { } wait) return null;
+        context.Response.Headers.RetryAfter = ((int)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        return Results.Json(new { error = "too_many_attempts" }, statusCode: StatusCodes.Status429TooManyRequests);
+    }
+
+    private static async Task<(UserId? UserId, IResult? Failure)> VerifySecurityAsync(
+        string? currentPassword, string? code, HttpContext context, IIdentityStore identityStore, ILoginThrottle throttle,
+        PasswordHashService passwordHasher, IDataProtectionProvider dataProtection, TimeProvider clock)
+    {
         if (!BrowserAuthentication.TryGetSession(context.User, out var userId, out _))
-            return Results.Unauthorized();
+            return (null, Results.Unauthorized());
 
         var credential = await identityStore.FindCredentialByUserIdAsync(userId!, context.RequestAborted);
-        if (credential is null) return Results.Unauthorized();
+        if (credential is null) return (null, Results.Unauthorized());
 
         var account = credential.NormalizedLoginIdentifier;
         var ip = context.Connection.RemoteIpAddress?.ToString();
 
         var verified = false;
-        if (!string.IsNullOrWhiteSpace(request.CurrentPassword))
+        if (!string.IsNullOrWhiteSpace(currentPassword))
         {
-            if (await throttle.RetryAfterAsync("login", account, ip, context.RequestAborted) is { } waitLogin)
-            {
-                context.Response.Headers.RetryAfter = ((int)Math.Ceiling(waitLogin.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-                return Results.Json(new { error = "too_many_attempts" }, statusCode: StatusCodes.Status429TooManyRequests);
-            }
-            var passwordCheck = passwordHasher.Verify(userId!, credential.PasswordHash, request.CurrentPassword);
+            if (await ThrottledAsync(context, throttle, "login", account, ip) is { } retryLogin) return (null, retryLogin);
+            var passwordCheck = passwordHasher.Verify(userId!, credential.PasswordHash, currentPassword);
             if (passwordCheck != Microsoft.AspNetCore.Identity.PasswordVerificationResult.Failed)
             {
                 verified = true;
@@ -376,20 +325,16 @@ internal static class AuthenticationMfaEndpoints
                 await throttle.FailedAsync("login", account, ip, context.RequestAborted);
             }
         }
-        if (!verified && !string.IsNullOrWhiteSpace(request.Code))
+        if (!verified && !string.IsNullOrWhiteSpace(code))
         {
-            if (await throttle.RetryAfterAsync("totp", account, ip, context.RequestAborted) is { } waitTotp)
-            {
-                context.Response.Headers.RetryAfter = ((int)Math.Ceiling(waitTotp.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-                return Results.Json(new { error = "too_many_attempts" }, statusCode: StatusCodes.Status429TooManyRequests);
-            }
+            if (await ThrottledAsync(context, throttle, "totp", account, ip) is { } retryTotp) return (null, retryTotp);
             var totpCred = await identityStore.FindTotpCredentialAsync(userId!, context.RequestAborted);
             if (totpCred is not null)
             {
                 var protector = dataProtection.CreateProtector("BackupPlatform.Identity.Totp.v1");
                 var secretBase32 = protector.Unprotect(totpCred.EncryptedSecret);
                 var secretBytes = Totp.DecodeBase32(secretBase32);
-                if (Totp.VerifyCode(secretBytes, request.Code, clock.GetUtcNow(), totpCred.LastUsedEpochStep, out var matchedStep)
+                if (Totp.VerifyCode(secretBytes, code, clock.GetUtcNow(), totpCred.LastUsedEpochStep, out var matchedStep)
                     && await identityStore.TryUseTotpStepAsync(userId!, matchedStep, context.RequestAborted))
                 {
                     verified = true;
@@ -406,16 +351,8 @@ internal static class AuthenticationMfaEndpoints
             }
         }
 
-        if (!verified)
-        {
-            return Results.Json(new { error = "security_verification_failed" }, statusCode: StatusCodes.Status400BadRequest);
-        }
-
-        var now = clock.GetUtcNow();
-        var recoveryCodes = Totp.GenerateRecoveryCodes(10);
-        var hashes = recoveryCodes.Select(code => Totp.HashRecoveryCode(userId!, code));
-        await identityStore.SaveRecoveryCodesAsync(userId!, hashes, now, context.RequestAborted);
-
-        return Results.Ok(new RecoveryCodesResponse(recoveryCodes));
+        return verified
+            ? (userId, null)
+            : (null, Results.Json(new { error = "security_verification_failed" }, statusCode: StatusCodes.Status400BadRequest));
     }
 }

@@ -2,7 +2,6 @@ namespace BackupPlatform.Contracts.Backups;
 
 public static class ReplicaLifecycleProtocol
 {
-    public const string Capability = "replica.agent-lifecycle";
     public const string RepairTaskType = "replica-repair";
 }
 

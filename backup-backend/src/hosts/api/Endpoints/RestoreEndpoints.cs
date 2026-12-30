@@ -179,13 +179,13 @@ public static class RestoreEndpoints
             case RestoreStartOutcome.AgentNotFound:
                 return Results.NotFound(new { error = "agent_not_found", message = "The agent does not exist." });
             case RestoreStartOutcome.IdempotencyConflict:
-                return Results.Conflict(new { error = result.Code, message = result.Message });
+                return Results.Conflict(new { error = result.Code });
             case RestoreStartOutcome.PrecheckRejected:
                 return result.Precheck is null
-                    ? Results.Conflict(new { error = result.Code, message = result.Message })
-                    : Results.Conflict(new { error = result.Code, message = result.Message, precheck = result.Precheck });
+                    ? Results.Conflict(new { error = result.Code })
+                    : Results.Conflict(new { error = result.Code, precheck = result.Precheck });
             case RestoreStartOutcome.AgentNotActive or RestoreStartOutcome.AgentCannotRestore:
-                return Results.Json(new { error = result.Code, reason = result.Detail, message = result.Message }, statusCode: StatusCodes.Status422UnprocessableEntity);
+                return Results.Json(new { error = result.Code, reason = result.Detail }, statusCode: StatusCodes.Status422UnprocessableEntity);
             default:
                 var status = result.Code switch
                 {
@@ -193,7 +193,7 @@ public static class RestoreEndpoints
                     "replica_not_restorable" => StatusCodes.Status409Conflict,
                     _ => StatusCodes.Status422UnprocessableEntity
                 };
-                return Results.Json(new { error = result.Code, message = result.Message }, statusCode: status);
+                return Results.Json(new { error = result.Code }, statusCode: status);
         }
     }
 

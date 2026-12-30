@@ -3,7 +3,6 @@ using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.IntegrationTests.Storage.Connections;
 using BackupPlatform.ManagedService.Quota;
-using Microsoft.EntityFrameworkCore;
 using static BackupPlatform.IntegrationTests.Quota.AdmissionTestKit;
 using static BackupPlatform.IntegrationTests.Quota.UsageTestKit;
 
@@ -14,9 +13,9 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     private readonly ConnectionWorld _connections = new(fixture);
     private QuotaWorld World => _connections.Quota;
 
-    private async Task<(StoreAgent Agent, BackupJob Job)> SetupAsync(QuotaAccountingMode mode, QuotaScopeRule scope, long limit = 1000)
+    private async Task<(StoreAgent Agent, BackupJob Job)> SetupAsync(QuotaAccountingMode mode, long limit = 1000)
     {
-        var policy = await World.CreatePolicyAsync(mode, scope);
+        var policy = await World.CreatePolicyAsync(mode);
         var agent = await World.AgentAsync(limit, policy.Key);
         var job = await World.JobAsync(agent);
         return (agent, job);
@@ -39,7 +38,7 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     [InlineData(101, false)]
     public async Task FirstMeasuredSizeDecidesBeforeTransferAndIsIdempotent(long size, bool allowed)
     {
-        var (agent, job) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, 100);
+        var (agent, job) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes, 100);
         var store = World.RunStore();
         var run = await StartAsync(store, job, "first-measured", T0);
         Assert.Empty(await ReservationsAsync(fixture, agent.TenantId));
@@ -74,7 +73,7 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     public async Task MeasuredReservationUsesTheConfiguredTimeToLive()
     {
         var world = new QuotaWorld(fixture) { QuotaOptions = new QuotaOptions { ReservationTimeToLive = TimeSpan.FromMinutes(30) } };
-        var policy = await world.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
+        var policy = await world.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes);
         var agent = await world.AgentAsync(1000, policy.Key);
         var job = await world.JobAsync(agent);
         var store = world.RunStore();
@@ -88,7 +87,7 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     [Fact]
     public async Task ConcurrentFirstMeasuredSizesCannotReserveTheSameCapacity()
     {
-        var (first, firstJob) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, 100);
+        var (first, firstJob) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes, 100);
         var second = await AddAgentAsync(World, first.TenantId);
         var secondJob = await World.JobAsync(second);
         var store = World.RunStore();
@@ -109,7 +108,7 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     [Fact]
     public async Task UnlimitedTenantStillAccountsForMeasuredReservation()
     {
-        var policy = await World.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
+        var policy = await World.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes);
         var agent = await World.AgentAsync(100, policy.Key);
         await SetOverrideAsync(World, agent.TenantId, BackupPlatform.ManagedService.Subscriptions.StorageLimitOverride.Unlimited);
         var job = await World.JobAsync(agent);
@@ -127,7 +126,7 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     [InlineData(QuotaAccountingMode.PhysicalReplicaBytes, 200)]
     public async Task CurrentDestinationsNotHistoricalReplicaCountDetermineReservation(QuotaAccountingMode mode, long expected)
     {
-        var (agent, job) = await SetupAsync(mode, QuotaScopeRule.All);
+        var (agent, job) = await SetupAsync(mode);
         await World.PublishAsync(World.RunStore(), agent, job, 100, [ReplicaSpec.Central], T0);
         job = await AddDestinationAsync(agent, job);
         var run = await StartAsync(World.RunStore(), job, "current-destinations", T0.AddMinutes(1));
@@ -140,7 +139,7 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     [InlineData(QuotaAccountingMode.PhysicalReplicaBytes, 302, 202)]
     public async Task ActualGrowthReservesEveryCountedCopyAndKeepsTheHoldOnReplay(QuotaAccountingMode mode, long limit, long expected)
     {
-        var (agent, job) = await SetupAsync(mode, QuotaScopeRule.All, limit);
+        var (agent, job) = await SetupAsync(mode, limit);
         var store = World.RunStore();
         await World.PublishAsync(store, agent, job, 100, [ReplicaSpec.Central], T0);
         job = await AddDestinationAsync(agent, job);
@@ -162,7 +161,7 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     [Fact]
     public async Task ConcurrentAgentsCannotReserveTheSameLastByte()
     {
-        var (first, firstJob) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, 401);
+        var (first, firstJob) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes, 401);
         var second = await AddAgentAsync(World, first.TenantId);
         var secondJob = await World.JobAsync(second);
         var store = World.RunStore();
@@ -187,7 +186,7 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     [Fact]
     public async Task AdjustmentRejectsStaleLeasesAndMissingReservations()
     {
-        var (agent, job) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
+        var (agent, job) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes);
         var store = World.RunStore();
         await World.PublishAsync(store, agent, job, 100, [ReplicaSpec.Central], T0);
         var run = await StartAsync(store, job, "fence", T0.AddMinutes(1));
@@ -204,7 +203,7 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     [Fact]
     public async Task ResumeDoesNotCountAnExistingIntentTwiceOrReleaseItsHold()
     {
-        var (agent, job) = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeRule.All, 300);
+        var (agent, job) = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, 300);
         var store = World.RunStore();
         await World.PublishAsync(store, agent, job, 100, [ReplicaSpec.Central], T0);
         job = await AddDestinationAsync(agent, job);
@@ -223,35 +222,12 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     }
 
 
-    [Fact]
-    public async Task FinitePackageCountsNewDestinationAndHistoryOutsideSavedScope()
-    {
-        var (agent, job) = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, Providers("sftp"));
-        await World.PublishAsync(World.RunStore(), agent, job, 100, [ReplicaSpec.Central], T0);
-        job = await AddDestinationAsync(agent, job);
-        var run = await StartAsync(World.RunStore(), job, "new-counted-target", T0.AddMinutes(1));
-        Assert.Equal(200L, (await ReservationOfAsync(fixture, agent.TenantId, run.Id)).Bytes);
-        Assert.Equal(100L, (await World.StoredUsageAsync(agent.TenantId))!.UsedBytes);
-    }
-
-    [Fact]
-    public async Task FirstRunOutsideSavedScopeIsStillBounded()
-    {
-        var (agent, job) = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, Providers("sftp"));
-        await StartAsync(World.RunStore(), job, "outside", T0);
-        var claim = await ClaimStartedAsync(World.RunStore(), agent, T0);
-        Assert.Equal(0, claim.MaxArtifactBytes);
-        Assert.Empty(await ReservationsAsync(fixture, agent.TenantId));
-        var command = new BackupLeaseCommand(agent.TenantId, agent.AgentId, claim.Attempt.Id, claim.Attempt.LeaseToken!.Value, T0);
-        Assert.False((await World.RunStore().AdjustQuotaReservationAsync(command, long.MaxValue, default)).Allowed);
-    }
-
     [Theory]
     [InlineData(299, false)]
     [InlineData(300, true)]
     public async Task PhysicalReservationHonorsExactCapacityBoundary(long limit, bool allowed)
     {
-        var (agent, job) = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeRule.All, limit);
+        var (agent, job) = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, limit);
         await World.PublishAsync(World.RunStore(), agent, job, 100, [ReplicaSpec.Central], T0);
         job = await AddDestinationAsync(agent, job);
         var result = await World.RunStore().StartRunAsync(agent.TenantId, job.Id, "boundary", T0.AddMinutes(1), default);
@@ -263,7 +239,7 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     [Fact]
     public async Task ConcurrentPhysicalAdmissionsCannotSpendTheSameLastTwoCopies()
     {
-        var (agent, job) = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeRule.All, 300);
+        var (agent, job) = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, 300);
         await World.PublishAsync(World.RunStore(), agent, job, 100, [ReplicaSpec.Central], T0);
         job = await AddDestinationAsync(agent, job);
         var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(index =>
@@ -276,7 +252,7 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     [Fact]
     public async Task RepeatingAdmissionAtAnExactFullReservationIsIdempotent()
     {
-        var (agent, job) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, 200);
+        var (agent, job) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes, 200);
         await World.PublishAsync(World.RunStore(), agent, job, 100, [ReplicaSpec.Central], T0);
         var request = new BackupAdmissionRequest(agent.TenantId, job.Id, Guid.NewGuid(), BackupTriggerTypes.Manual, T0.AddMinutes(1));
         Assert.True((await World.Admission().AdmitNewRunAsync(request, default)).Allowed);
@@ -287,7 +263,7 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     [Fact]
     public async Task MissingOrReleasedHardReservationFailsClosedAtClaim()
     {
-        var (agent, job) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
+        var (agent, job) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes);
         await World.PublishAsync(World.RunStore(), agent, job, 100, [ReplicaSpec.Central], T0);
         var run = await StartAsync(World.RunStore(), job, "released", T0.AddMinutes(1));
         await World.Admission().ReleaseAsync(agent.TenantId, run.Id, default);
@@ -298,7 +274,7 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     [Fact]
     public async Task PriorAttemptOrphansReduceTheRetryArtifactBudget()
     {
-        var (agent, job) = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeRule.All);
+        var (agent, job) = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes);
         await World.PublishAsync(World.RunStore(), agent, job, 100, [ReplicaSpec.Central], T0);
         job = await AddDestinationAsync(agent, job);
         var store = World.RunStore();
@@ -331,45 +307,10 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
             command with { AttemptId = claim.Attempt.Id, LeaseToken = claim.Attempt.LeaseToken!.Value }, 1, default)).Mutation);
     }
 
-    [Theory]
-    [InlineData(QuotaEnforcementMode.BlockNewBackups, false)]
-    [InlineData(QuotaEnforcementMode.WarnOnly, false)]
-    [InlineData(QuotaEnforcementMode.None, false)]
-    public async Task OldAgentsAreRefusedForEveryFinitePackage(QuotaEnforcementMode enforcement, bool allowed)
-    {
-        var policy = await World.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, enforcement);
-        var agent = await World.AgentAsync(1000, policy.Key);
-        var job = await World.JobAsync(agent);
-        await World.PublishAsync(World.RunStore(), agent, job, 100, [ReplicaSpec.Central], T0);
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            await context.AgentCapabilities.Where(row => row.AgentId == agent.AgentId && row.Identifier == BackupTaskProtocol.QuotaBoundedUploadCapability).ExecuteDeleteAsync();
-        }
-        var result = await World.RunStore().StartRunAsync(agent.TenantId, job.Id, "old-agent", T0.AddMinutes(1), default);
-        Assert.Equal(allowed ? BackupStartOutcome.Started : BackupStartOutcome.AdmissionDenied, result.Outcome);
-        Assert.Equal(allowed ? null : BackupAdmissionDenialCodes.QuotaBoundedUploadUnsupported, result.DenialCode);
-    }
-
-    [Fact]
-    public async Task AFirstBackupOfAnAgentThatCannotReportItsMeasuredSizeIsRefusedBeforeItRuns()
-    {
-        var (agent, job) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, 100);
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            await context.AgentCapabilities.Where(row => row.AgentId == agent.AgentId && row.Identifier == BackupTaskProtocol.QuotaDecisionCapability).ExecuteDeleteAsync();
-        }
-
-        var result = await World.RunStore().StartRunAsync(agent.TenantId, job.Id, "pre-decision-agent", T0, default);
-
-        Assert.Equal(BackupStartOutcome.AdmissionDenied, result.Outcome);
-        Assert.Equal(BackupAdmissionDenialCodes.QuotaBoundedUploadUnsupported, result.DenialCode);
-        Assert.Empty(await ReservationsAsync(fixture, agent.TenantId));
-    }
-
     [Fact]
     public async Task UnknownDestinationIdentityCannotBeMistakenForUncountedStorage()
     {
-        var (agent, job) = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeRule.All);
+        var (agent, job) = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes);
         await World.PublishAsync(World.RunStore(), agent, job, 100, [ReplicaSpec.Central], T0);
         var decision = await World.Admission().AdmitNewRunAsync(
             new BackupAdmissionRequest(agent.TenantId, job.Id, Guid.NewGuid(), BackupTriggerTypes.Manual, T0.AddMinutes(1))
@@ -382,29 +323,11 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     }
 
     [Fact]
-    public async Task QueuedHardRunWaitsWhenAgentLosesBoundedUploadCapability()
-    {
-        var (agent, job) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
-        await World.PublishAsync(World.RunStore(), agent, job, 100, [ReplicaSpec.Central], T0);
-        await StartAsync(World.RunStore(), job, "queued", T0.AddMinutes(1));
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            await context.AgentCapabilities.Where(row => row.AgentId == agent.AgentId && row.Identifier == BackupTaskProtocol.QuotaBoundedUploadCapability).ExecuteDeleteAsync();
-        }
-        Assert.Null(await BackupStoreHarness.ClaimAsync(World.RunStore(), agent, T0.AddMinutes(1)));
-        Assert.Equal(100L, Assert.Single(await UnreleasedAsync(fixture, agent.TenantId)).Bytes);
-    }
-
-    [Fact]
-    public async Task UnlimitedFirstRunRemainsCompatibleWithOldAgents()
+    public async Task UnlimitedFirstRunLeavesMaxArtifactBytesUnbounded()
     {
         var agent = await World.AgentAsync(limitBytes: null);
         var job = await World.JobAsync(agent);
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            await context.AgentCapabilities.Where(row => row.AgentId == agent.AgentId && row.Identifier == BackupTaskProtocol.QuotaBoundedUploadCapability).ExecuteDeleteAsync();
-        }
-        await StartAsync(World.RunStore(), job, "old-unlimited", T0);
+        await StartAsync(World.RunStore(), job, "unlimited-first", T0);
         var claim = await ClaimStartedAsync(World.RunStore(), agent, T0);
         Assert.Null(claim.MaxArtifactBytes);
         var command = new BackupLeaseCommand(agent.TenantId, agent.AgentId, claim.Attempt.Id, claim.Attempt.LeaseToken!.Value, T0);

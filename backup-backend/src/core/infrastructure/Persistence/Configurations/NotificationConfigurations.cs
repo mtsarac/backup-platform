@@ -12,6 +12,10 @@ internal static class NotificationMapping
 {
     internal const string Statuses = "'Pending','InProgress','Sent','Failed','Suppressed','Cancelled'";
     internal const string Severities = "'Info','Warning','Critical'";
+    internal const string DeliveryStateConstraint =
+        "(\"Status\" = 'Pending' AND \"NextAttemptAt\" IS NOT NULL AND \"LeaseOwner\" IS NULL AND \"CompletedAt\" IS NULL) OR " +
+        "(\"Status\" = 'InProgress' AND \"LeaseOwner\" IS NOT NULL AND \"LeaseExpiresAt\" IS NOT NULL AND \"CompletedAt\" IS NULL) OR " +
+        "(\"Status\" IN ('Sent','Failed','Suppressed','Cancelled') AND \"NextAttemptAt\" IS NULL AND \"LeaseOwner\" IS NULL AND \"CompletedAt\" IS NOT NULL)";
 
     internal static PropertyBuilder<IReadOnlyList<T>> JsonList<T>(PropertyBuilder<IReadOnlyList<T>> property, string column) =>
         property.HasConversion(
@@ -158,10 +162,7 @@ internal sealed class NotificationDeliveryConfiguration : IEntityTypeConfigurati
             table.HasCheckConstraint("ck_notification_deliveries_kind", "\"ChannelKind\" IN ('Email','Webhook','Sms')");
             table.HasCheckConstraint("ck_notification_deliveries_status", $"\"Status\" IN ({NotificationMapping.Statuses})");
             table.HasCheckConstraint("ck_notification_deliveries_attempts", "\"AttemptCount\" >= 0");
-            table.HasCheckConstraint("ck_notification_deliveries_state",
-                "(\"Status\" = 'Pending' AND \"NextAttemptAt\" IS NOT NULL AND \"LeaseOwner\" IS NULL AND \"CompletedAt\" IS NULL) OR " +
-                "(\"Status\" = 'InProgress' AND \"LeaseOwner\" IS NOT NULL AND \"LeaseExpiresAt\" IS NOT NULL AND \"CompletedAt\" IS NULL) OR " +
-                "(\"Status\" IN ('Sent','Failed','Suppressed','Cancelled') AND \"NextAttemptAt\" IS NULL AND \"LeaseOwner\" IS NULL AND \"CompletedAt\" IS NOT NULL)");
+            table.HasCheckConstraint("ck_notification_deliveries_state", NotificationMapping.DeliveryStateConstraint);
         });
         builder.Property(delivery => delivery.EventId).IsRequired();
         builder.Property(delivery => delivery.ChannelId).IsRequired();

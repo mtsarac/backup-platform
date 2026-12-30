@@ -182,7 +182,7 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.NotEqual(shareId1, shareId2);
 
             using var artifactSharesResponse = await scenario.Admin.GetAsync(
-                $"{scenario.Root}/backup-artifacts/{artifactId}/shares");
+                $"{scenario.Root}/backup-shares?artifactId={artifactId}");
             Assert.Equal(HttpStatusCode.OK, artifactSharesResponse.StatusCode);
             var artifactSharesDoc = AgentWorld.ReadJson(artifactSharesResponse);
             var listForArtifact = artifactSharesDoc.EnumerateArray().ToList();
@@ -293,12 +293,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             var expiredShares = AgentWorld.ReadJson(listExpiredResponse).EnumerateArray().ToList();
             Assert.DoesNotContain(expiredShares, s => s.GetProperty("id").GetGuid() == shareId);
 
-            using var platformDetailResponse = await platformSession.GetAsync($"/api/platform/backup-shares/{shareId}");
-            Assert.Equal(HttpStatusCode.OK, platformDetailResponse.StatusCode);
-            var platformDetail = AgentWorld.ReadJson(platformDetailResponse);
-            Assert.Equal(shareId, platformDetail.GetProperty("id").GetGuid());
-            Assert.Equal("PlatformAdmin", platformDetail.GetProperty("createdByRole").GetString());
-
             using var tenantUserAdminListResponse = await scenario.Admin.GetAsync($"{scenario.Root}/backup-shares");
             Assert.Equal(HttpStatusCode.OK, tenantUserAdminListResponse.StatusCode);
             var visibleShares = AgentWorld.ReadJson(tenantUserAdminListResponse).EnumerateArray().ToList();
@@ -324,7 +318,7 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             using var extendResponse = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{shareId}/extend",
-                new { durationHours = 48 });
+                new { additionalHours = 24 });
             Assert.Equal(HttpStatusCode.OK, extendResponse.StatusCode);
             var extended = AgentWorld.ReadJson(extendResponse);
 
@@ -351,7 +345,7 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
     }
 
     [Fact]
-    public async Task ExtendShare_CannotShortenOrExceed72Hours()
+    public async Task ExtendShare_Exceeding72HoursIsRefused()
     {
         var (scenario, artifactId) = await SetupScenarioWithArtifactAsync(fixture);
         await using (scenario)
@@ -363,26 +357,18 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
             var shareId = AgentWorld.ReadJson(createResponse).GetProperty("id").GetGuid();
 
-            using var shortenResponse = await scenario.Admin.SendAsync(
-                HttpMethod.Post,
-                $"{scenario.Root}/backup-shares/{shareId}/extend",
-                new { durationHours = 12 });
-            Assert.Equal(HttpStatusCode.BadRequest, shortenResponse.StatusCode);
-            var shortenErr = AgentWorld.ReadJson(shortenResponse);
-            Assert.Equal("cannot_shorten", shortenErr.GetProperty("error").GetString());
-
             using var exceedResponse = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{shareId}/extend",
-                new { durationHours = 80 });
+                new { additionalHours = 49 });
             Assert.Equal(HttpStatusCode.BadRequest, exceedResponse.StatusCode);
+            Assert.Equal("duration_exceeded", AgentWorld.ReadJson(exceedResponse).GetProperty("error").GetString());
         }
     }
 
     [Theory]
     [InlineData("{\"additionalHours\":2000000000}")]
-    [InlineData("{\"extension\":\"10675199.02:48:05.4775807\"}")]
-    public async Task ExtendShare_HugeExtensionIsRefusedNotServerError(string body)
+    public async Task ExtendShare_HugeAdditionalHoursIsRefusedNotServerError(string body)
     {
         var (scenario, artifactId) = await SetupScenarioWithArtifactAsync(fixture);
         await using (scenario)
@@ -444,7 +430,7 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             using var extendRevokedResponse = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{shareId}/extend",
-                new { durationHours = 48 });
+                new { additionalHours = 24 });
             Assert.Equal(HttpStatusCode.Conflict, extendRevokedResponse.StatusCode);
 
             using var revokeAgainResponse = await scenario.Admin.SendAsync(
@@ -493,7 +479,7 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             using var uaExtendPaResp = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{paShareId}/extend",
-                new { durationHours = 48 });
+                new { additionalHours = 24 });
             Assert.Equal(HttpStatusCode.Forbidden, uaExtendPaResp.StatusCode);
 
             using var uaRevokePaResp = await scenario.Admin.SendAsync(
@@ -506,7 +492,7 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             using var crossTenantExtendResp = await otherTenant.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{BackupApiScenario.RootOf(otherTenant)}/backup-shares/{uaShareId}/extend",
-                new { durationHours = 48 });
+                new { additionalHours = 24 });
             Assert.Equal(HttpStatusCode.NotFound, crossTenantExtendResp.StatusCode);
 
             using var crossTenantRevokeResp = await otherTenant.Admin.SendAsync(
@@ -518,13 +504,13 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             using var paExtendUaResp = await paSession.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{uaShareId}/extend",
-                new { durationHours = 48 });
+                new { additionalHours = 24 });
             Assert.Equal(HttpStatusCode.OK, paExtendUaResp.StatusCode);
 
             using var paExtendPaResp = await paSession.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{paShareId}/extend",
-                new { durationHours = 48 });
+                new { additionalHours = 24 });
             Assert.Equal(HttpStatusCode.OK, paExtendPaResp.StatusCode);
 
             using var paRevokePaResp = await paSession.SendAsync(
@@ -588,7 +574,7 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             var extendTask = scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{shareId}/extend",
-                new { durationHours = 48 });
+                new { additionalHours = 24 });
 
             var revokeTask = scenario.Admin.SendAsync(
                 HttpMethod.Post,

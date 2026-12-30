@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
-using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Contracts.Downloads;
 using BackupPlatform.Domain.Downloads;
 
@@ -17,9 +16,6 @@ public sealed class DownloadAgentApiTests(PostgreSqlFixture fixture) : IClassFix
     {
         using var heartbeat = await scenario.World.HeartbeatAsync(scenario.Backup.Agent);
         Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
-        using var capability = await scenario.World.SyncCapabilitiesAsync(scenario.Backup.Agent,
-            AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(DownloadTaskTypes.Capability)));
-        Assert.Equal(HttpStatusCode.OK, capability.StatusCode);
     }
 
     internal static async Task<JsonElement> ClaimAsync(DownloadApiScenario scenario)
@@ -44,7 +40,7 @@ public sealed class DownloadAgentApiTests(PostgreSqlFixture fixture) : IClassFix
         await using (var context = scenario.World.Database.CreatePlatformContext())
         {
             context.StorageConnections.Add(new StorageConnection(connectionId, scenario.Backup.Backup.Setup.Tenant.Id, "Download sftp", StorageProviderTypes.Sftp,
-                StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow()));
+                StorageOwnership.TenantManaged, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow()));
             await context.SaveChangesAsync();
             await context.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE backup_replicas SET "StorageProvider" = 'sftp', "StorageTarget" = {connectionId.ToString("D")}, "StorageConnectionId" = {connectionId} WHERE "Id" = {scenario.ReplicaId}
@@ -52,9 +48,6 @@ public sealed class DownloadAgentApiTests(PostgreSqlFixture fixture) : IClassFix
         }
         using var heartbeat = await scenario.World.HeartbeatAsync(scenario.Backup.Agent);
         Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
-        using var capability = await scenario.World.SyncCapabilitiesAsync(scenario.Backup.Agent, AgentWorld.CapabilitySnapshot(
-            AgentWorld.CapabilityReport(DownloadTaskTypes.Capability), AgentWorld.CapabilityReport(TaskStorageProtocol.DirectCapability)));
-        Assert.Equal(HttpStatusCode.OK, capability.StatusCode);
         var created = await scenario.CreateSessionAsync();
         Assert.True(created.GetProperty("direct").GetBoolean());
         var session = await scenario.Store().GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, created.GetProperty("sessionId").GetGuid(), default);
@@ -97,13 +90,6 @@ public sealed class DownloadAgentApiTests(PostgreSqlFixture fixture) : IClassFix
         Assert.Equal(DownloadState.Completed, (await scenario.Store().GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, id, default))!.State);
         using var replay = await scenario.Admin.GetAsync(url);
         Assert.Equal(HttpStatusCode.Conflict, replay.StatusCode);
-        using var upload = new HttpRequestMessage(HttpMethod.Post, $"/api/agent/downloads/{id}/content");
-        upload.Headers.Authorization = new AuthenticationHeaderValue("BackupAgent", $"{scenario.Backup.Agent.CredentialId:N}.{scenario.Backup.Agent.Secret}");
-        upload.Headers.Add("X-Backup-Agent-Protocol", "1.0");
-        upload.Content = new ByteArrayContent(scenario.Bytes);
-        using var refused = await scenario.World.Anonymous.SendAsync(upload);
-        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
-        Assert.Equal(DownloadAgentFailureCodes.DirectPathUnavailable, AgentWorld.ReadJson(refused).GetProperty("error").GetString());
     }
 
     [Fact]

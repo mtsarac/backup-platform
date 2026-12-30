@@ -11,28 +11,24 @@ namespace BackupPlatform.BackupProviders.MSSQL;
 public sealed partial class SqlServerBackupProvider : IDatabaseBackupProvider
 {
     private readonly ILogger<SqlServerBackupProvider> _logger;
-    private readonly IReadOnlyList<ISqlServerPreCheckExtension> _extensions;
     private readonly TimeProvider _time;
     private readonly SqlServerExecutionSettings _settings;
 
     public SqlServerBackupProvider(
         ILogger<SqlServerBackupProvider> logger,
-        IEnumerable<ISqlServerPreCheckExtension>? extensions = null,
         TimeProvider? timeProvider = null)
-        : this(logger, extensions, timeProvider, SqlServerExecutionSettings.Default)
+        : this(logger, timeProvider, SqlServerExecutionSettings.Default)
     {
     }
 
     internal SqlServerBackupProvider(
         ILogger<SqlServerBackupProvider> logger,
-        IEnumerable<ISqlServerPreCheckExtension>? extensions,
         TimeProvider? timeProvider,
         SqlServerExecutionSettings settings)
     {
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(settings);
         _logger = logger;
-        _extensions = extensions?.ToArray() ?? [];
         _time = timeProvider ?? TimeProvider.System;
         _settings = settings;
     }
@@ -153,17 +149,8 @@ public sealed partial class SqlServerBackupProvider : IDatabaseBackupProvider
             }
         }
 
-        var items = new List<BackupPreCheckItem>(SqlServerFullBackupPreCheck.Evaluate(
-            new SqlServerPreCheckFacts(connectFailure, metadataFailure, instance, database, permission, staging, verifyPermission, connection.Endpoint.ExpectedInstanceName), request));
-
-        if (instance is not null && database is not null && metadataFailure is null)
-        {
-            var context = new SqlServerPreCheckContext(request, instance, database);
-            foreach (var extension in _extensions)
-            {
-                items.AddRange(await RunExtensionAsync(extension, context, cancellationToken).ConfigureAwait(false));
-            }
-        }
+        var items = SqlServerFullBackupPreCheck.Evaluate(
+            new SqlServerPreCheckFacts(connectFailure, metadataFailure, instance, database, permission, staging, verifyPermission, connection.Endpoint.ExpectedInstanceName), request);
 
         return new BackupPreCheckReport(items);
     }
@@ -189,30 +176,4 @@ public sealed partial class SqlServerBackupProvider : IDatabaseBackupProvider
         TimeSpan timeout,
         CancellationToken cancellationToken) =>
         Executor(null).VerifyFileAsync(connection, credential, serverFile, checksumApplied, timeout, cancellationToken);
-
-    private async Task<IReadOnlyList<BackupPreCheckItem>> RunExtensionAsync(
-        ISqlServerPreCheckExtension extension,
-        SqlServerPreCheckContext context,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await extension.CheckAsync(context, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            LogExtensionFailed(exception, extension.GetType().Name);
-            return
-            [
-                new BackupPreCheckItem(
-                    $"extension.{extension.GetType().Name.ToLowerInvariant()}",
-                    BackupPreCheckStatus.Failed,
-                    SqlServerPreCheckReasons.ExtensionFailed,
-                    "A pre-check extension failed unexpectedly. Details are in the agent log.")
-            ];
-        }
-    }
-
-    [LoggerMessage(EventId = 10, Level = LogLevel.Error, Message = "SQL Server pre-check extension failed: Extension={Extension}")]
-    private partial void LogExtensionFailed(Exception exception, string extension);
 }

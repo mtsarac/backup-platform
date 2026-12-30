@@ -38,8 +38,8 @@ public sealed class TurkishNameKeysApiIntegrationTests(PostgreSqlFixture fixture
         var planDuplicate = await ManagedServiceTestSupport.CallAsync(admin, HttpMethod.Post, "/api/platform/plans", new { name = $"istanbul şifreli {tag}", storageLimitBytes = 1_000_000_000L });
         object Policy(string key, string name) => new
         {
-            key, name, accountingMode = "LogicalArtifactBytes", enforcementMode = "BlockNewBackups",
-            includedStorageScopes = new[] { new { kind = "all" } }, warningThresholdPercent = 80, criticalThresholdPercent = 90
+            key, name, accountingMode = "LogicalArtifactBytes",
+            warningThresholdPercent = 80, criticalThresholdPercent = 90
         };
         var policy = await ManagedServiceTestSupport.CallAsync(admin, HttpMethod.Post, "/api/platform/quota-policies", Policy($"tr-{tag}", $"İlke IŞIK {tag}"));
         var policyDuplicate = await ManagedServiceTestSupport.CallAsync(admin, HttpMethod.Post, "/api/platform/quota-policies", Policy($"tr2-{tag}", $"ilke IŞIK {tag}"));

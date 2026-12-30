@@ -54,7 +54,7 @@ public sealed class WindowsRestoreAclNegativeTests
             Assert.Contains(manifest.Files, entry => entry.IsDirectory);
             Assert.Contains(manifest.Files, entry => !entry.IsDirectory);
 
-            await provider.RestoreAsync(archivePath, target, false, null, null, default);
+            await provider.RestoreAsync(archivePath, target, null, null, default);
 
             foreach (var entry in manifest.Files)
             {

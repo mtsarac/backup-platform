@@ -33,7 +33,6 @@ public static class AgentDownloadEndpoints
         downloads.MapPost("/signal", SignalAsync).WithMetadata(new RequestSizeLimitAttribute(64 * 1024));
         downloads.MapPost("/artifact-key", KeyAsync).WithMetadata(new RequestSizeLimitAttribute(64 * 1024));
         downloads.MapPost("/storage/access", AccessAsync).WithMetadata(new RequestSizeLimitAttribute(64 * 1024));
-        downloads.MapPost("/content", () => Results.Conflict(new { error = DownloadAgentFailureCodes.DirectPathUnavailable }));
         return endpoints;
     }
 

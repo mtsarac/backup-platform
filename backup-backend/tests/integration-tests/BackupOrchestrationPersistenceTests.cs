@@ -172,6 +172,7 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
         var first = completion.Artifact!.Replicas[0];
         var second = first with { StorageProvider = "central", StorageTarget = "secondary", Key = "tenant/job/run/attempt/second.bak" };
         completion = completion with { Artifact = completion.Artifact with { Replicas = [first, second] } };
+        await BackupStoreHarness.PublishCentralUploadAsync(fixture, seed.TenantId, run.Id, claim.Attempt.Id, second.Key, second.SizeBytes, second.Checksum, Now);
         Assert.Equal(BackupMutationResult.Accepted, await store.CompleteAttemptAsync(command, completion, default));
         var persisted = (await store.GetRunAsync(seed.TenantId, run.Id, default))!;
         var artifact = Assert.Single(persisted.CurrentAttempt.Artifacts);
@@ -255,53 +256,7 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
         Assert.Equal("file-system", fileJob.Configuration.Engine);
         Assert.Equal("customerfiles", fileJob.Configuration.Database);
     }
-    [Fact]
-    public async Task MultiDestinationJobIsAdmittedOnlyForAnAgentThatDeclaresMultiDestinationExecution()
-    {
-        var seed = await SeedAsync(declareMultiDestination: false);
-        var store = Store();
-        var multiConfig = Configuration() with
-        {
-            Destinations =
-            [
-                new BackupDestination("local", null, IsPrimary: true),
-                new BackupDestination("central", null, IsPrimary: false)
-            ],
-            RequiredVerifiedReplicaCount = 2
-        };
-        await store.UpdateJobAsync(seed.TenantId, seed.JobId, new BackupJobUpdate("MultiJob", seed.AgentId, multiConfig, BackupRetryPolicy.Default, BackupOverlapPolicy.Queue), default);
 
-        var refused = await store.StartRunAsync(seed.TenantId, seed.JobId, "guard-run", Now, default);
-
-        Assert.Equal(BackupStartOutcome.AdmissionDenied, refused.Outcome);
-        Assert.Equal(BackupAdmissionDenialCodes.AgentMultiDestinationUnsupported, refused.DenialCode);
-        Assert.Null(refused.Run);
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(seed.AgentId, seed.TenantId,
-                BackupPlatform.Contracts.Backups.BackupTaskProtocol.MultiDestinationCapability, BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "revision-1", Now));
-            context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(seed.AgentId, seed.TenantId, "mssql.backup.full", BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "revision-1", Now));
-            await context.SaveChangesAsync();
-        }
-
-        var admitted = await store.StartRunAsync(seed.TenantId, seed.JobId, "guard-run-2", Now, default);
-
-        Assert.Equal(BackupStartOutcome.Started, admitted.Outcome);
-        Assert.Equal(["local", "central"], admitted.Run!.Configuration.Destinations.Select(d => d.StorageProvider));
-        Assert.All(admitted.Run.Configuration.Destinations, d => Assert.NotNull(d.StorageConnectionId));
-        Assert.Equal(2, admitted.Run.Configuration.RequiredVerifiedReplicaCount);
-    }
-    [Fact]
-    public async Task AgentWithoutMultiDestinationCapabilityIsDeniedEvenForASingleDestination()
-    {
-        var seed = await SeedAsync(declareMultiDestination: false);
-
-        var refused = await Store().StartRunAsync(seed.TenantId, seed.JobId, "single-run", Now, default);
-
-        Assert.Equal(BackupStartOutcome.AdmissionDenied, refused.Outcome);
-        Assert.Equal(BackupAdmissionDenialCodes.AgentMultiDestinationUnsupported, refused.DenialCode);
-        Assert.Null(refused.Run);
-    }
 
     [Fact]
     public async Task PostgreSqlBackupClaimsWaitForTheMatchingEngineCapabilityEvenAfterJobReconfiguration()
@@ -449,50 +404,32 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
         Assert.Equal(run.Id, (await Store().ClaimNextAsync(seed.TenantId, seed.AgentId, Now, Lease, default))!.Run.Id);
     }
     [Fact]
-    public async Task AgentExecutedDestinationWaitsForTheAgentsDirectStorageCapability()
-    {
-        var seed = await SeedAsync();
-        var store = Store();
-        var run = (await store.StartRunAsync(seed.TenantId, seed.JobId, "direct", Now, default)).Run!;
-        await new BackupStoreHarness(fixture).SnapshotDestinationsAsync(run.Id, ["sftp"]);
-        await using (var context = fixture.CreatePlatformContext())
-            await context.AgentCapabilities.Where(row => row.AgentId == seed.AgentId && row.Identifier == BackupPlatform.Contracts.Backups.TaskStorageProtocol.DirectCapability).ExecuteDeleteAsync();
-        Assert.Null(await store.ClaimNextAsync(seed.TenantId, seed.AgentId, Now, Lease, default));
-        await GrantCapabilityAsync(seed, BackupPlatform.Contracts.Backups.TaskStorageProtocol.DirectCapability);
-        Assert.Equal(run.Id, (await store.ClaimNextAsync(seed.TenantId, seed.AgentId, Now, Lease, default))!.Run.Id);
-    }
-    [Fact]
-    public async Task BandwidthLimitedJobWaitsForTheAgentsUploadBandwidthCapability()
-    {
-        var seed = await SeedAsync();
-        var store = Store();
-        var connection = await BackupStoreHarness.EnsureConnectionAsync(fixture, seed.TenantId, "local");
-        var job = (await store.CreateJobAsync(new BackupJob(Guid.NewGuid(), seed.TenantId, "Paced", seed.AgentId,
-            BackupStoreHarness.Configuration("local", BackupStorageExecutionLocation.Agent, connection.Id), Now, overlapPolicy: BackupOverlapPolicy.Queue), default))!;
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            context.UploadBandwidthLimits.Add(new UploadBandwidthLimit(seed.TenantId, UploadBandwidthScope.Job, job.Id, 1_000_000, Now));
-            await context.SaveChangesAsync();
-        }
-        var run = (await store.StartRunAsync(seed.TenantId, job.Id, "paced", Now, default)).Run!;
-        Assert.Null(await store.ClaimNextAsync(seed.TenantId, seed.AgentId, Now, Lease, default));
-        await GrantCapabilityAsync(seed, BackupPlatform.Contracts.Backups.BackupTaskProtocol.UploadBandwidthLimitCapability);
-        Assert.Equal(run.Id, (await store.ClaimNextAsync(seed.TenantId, seed.AgentId, Now, Lease, default))!.Run.Id);
-    }
-    [Fact]
     public async Task CandidateBatchIsBoundedToTheOldestSixteenSoALaterRunWaits()
     {
         var kit = new BackupStoreHarness(fixture);
         var agent = await kit.AddAgentAsync();
         var store = kit.Store();
         var job = await kit.AddJobAsync(agent);
-        var runs = new List<BackupRun>();
-        for (var i = 0; i < 17; i++) runs.Add(await kit.StartRunAsync(store, job, $"batch-{i}", Now.AddSeconds(i)));
-        for (var i = 0; i < 16; i++) await kit.SnapshotDestinationsAsync(runs[i].Id, ["sftp"]);
+        var files = (await store.CreateJobAsync(new BackupJob(Guid.NewGuid(), agent.TenantId, "Files", agent.AgentId,
+            BackupStoreHarness.Configuration() with
+            {
+                Engine = "file-system", Database = "customerfiles", Host = "localhost", Port = null, IntegratedSecurity = true,
+                DatabaseCredentialReference = null, CopyOnly = true, ChecksumPolicy = "Required",
+                Files = new FileBackupPolicy { Paths = ["docs"], Includes = ["**"], Excludes = [], SymlinkPolicy = "Skip" }
+            }, Now, overlapPolicy: BackupOverlapPolicy.Queue), default))!;
         await using (var context = fixture.CreatePlatformContext())
-            await context.AgentCapabilities.Where(row => row.AgentId == agent.AgentId && row.Identifier == BackupPlatform.Contracts.Backups.TaskStorageProtocol.DirectCapability).ExecuteDeleteAsync();
+        {
+            context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agent.AgentId, agent.TenantId,
+                "file-system.backup.full", BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", BackupStoreHarness.T0));
+            await context.SaveChangesAsync();
+        }
+        var runs = new List<BackupRun>();
+        for (var i = 0; i < 16; i++) runs.Add(await kit.StartRunAsync(store, files, $"batch-{i}", Now.AddSeconds(i)));
+        runs.Add(await kit.StartRunAsync(store, job, "batch-16", Now.AddSeconds(16)));
+        await using (var context = fixture.CreatePlatformContext())
+            await context.AgentCapabilities.Where(row => row.AgentId == agent.AgentId && row.Identifier == "file-system.backup.full").ExecuteDeleteAsync();
         Assert.Null(await BackupStoreHarness.ClaimAsync(store, agent, Now));
-        await GrantCapabilityAsync(new Seed(agent.TenantId, agent.AgentId, job.Id), BackupPlatform.Contracts.Backups.TaskStorageProtocol.DirectCapability);
+        await GrantCapabilityAsync(new Seed(agent.TenantId, agent.AgentId, job.Id), "file-system.backup.full");
         Assert.Equal(runs[0].Id, (await BackupStoreHarness.ClaimAsync(store, agent, Now))!.Run.Id);
     }
     [Fact]
@@ -578,7 +515,7 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
         }
     }
 
-    private async Task<Seed> SeedAsync(PostgreSqlFixture? database = null, bool declareMultiDestination = true)
+    private async Task<Seed> SeedAsync(PostgreSqlFixture? database = null)
     {
         var tenantId = TenantId.New();
         var agentId = AgentId.New();
@@ -588,12 +525,9 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
             var agent = new BackupPlatform.Domain.Agents.Agent(agentId, tenantId, new AgentSoftware(AgentPlatform.Linux, new Version(1, 0), new AgentProtocolVersion(1, 0)));
             agent.RecordEnrollment();
             context.Agents.Add(agent);
-            if (declareMultiDestination) context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agentId, tenantId,
-                BackupPlatform.Contracts.Backups.BackupTaskProtocol.MultiDestinationCapability, BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", Now));
-            if (declareMultiDestination)
-            {
-                context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agentId, tenantId, "mssql.backup.full", BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", Now));
-            }
+            context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agentId, tenantId,
+                BackupPlatform.Contracts.Backups.BackupTaskProtocol.CentralUploadCapability, BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", Now));
+            context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agentId, tenantId, "mssql.backup.full", BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", Now));
             await context.SaveChangesAsync();
         }
         await BackupStoreHarness.EnsureConnectionAsync(database ?? fixture, tenantId, "local");

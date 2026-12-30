@@ -14,7 +14,6 @@ public sealed class StorageAreaFolderPolicy(IConfiguration configuration)
         new("Encryption:PlatformRecoveryKitDirectory", false),
         new("AgentSecurity:Mtls:IssuerDirectory", false),
         new("AgentSecurity:Mtls:IssuerPfxPath", true),
-        new("GoogleDrive:StagingDirectory", false),
         new("AgentDistribution:PackagesDirectory", false),
         new("AgentUpdates:PackagesDirectory", false),
         new("Audit:SigningKeyPemPath", true)
@@ -37,7 +36,7 @@ public sealed class StorageAreaFolderPolicy(IConfiguration configuration)
 
     private static readonly string[] DefaultProductFolders =
     [
-        "/app/dp-keys", "/app/agent-ca", "/app/recovery-kit", "/app/gdrive-staging",
+        "/app/dp-keys", "/app/agent-ca", "/app/recovery-kit",
         "/app/agent-dist", "/app/agent-updates", "/run/data-protection",
         "/var/lib/postgresql", "/var/lib/postgres"
     ];

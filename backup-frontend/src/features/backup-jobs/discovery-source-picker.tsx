@@ -10,7 +10,7 @@ import type { Agent } from '@/features/agents/types'
 import { DatabaseTable } from '@/features/discovery/database-table'
 import { useAutoRescan, useDiscoveryAgents, useDiscoveryInstance, useDiscoveryInstances } from '@/features/discovery/hooks'
 import { selectableNames } from '@/features/discovery/job-prefill'
-import { canCreateJob, engineLabels, instanceEndpoint, instanceUnusableReason, isRescanThrottled, plainReasonText, supportsDiscovery } from '@/features/discovery/status'
+import { canCreateJob, engineLabels, instanceEndpoint, instanceUnusableReason, isRescanThrottled, plainReasonText } from '@/features/discovery/status'
 import type { DiscoveryInstanceDetail } from '@/features/discovery/types'
 import { actionName } from '@/lib/accessible-name'
 import { failureMessage } from '@/lib/api/failure-messages'
@@ -41,8 +41,7 @@ export function DiscoverySourcePicker({ agents, agentId: startAgent, instanceId:
     setCredentialFor('')
     focusReturn.current = null
   }
-  const supported = agents.filter(agent => supportsDiscovery(agent.capabilities))
-  const agentId = supported.some(agent => agent.agentId === pickedAgent) ? pickedAgent : supported.length === 1 ? supported[0]!.agentId : ''
+  const agentId = agents.some(agent => agent.agentId === pickedAgent) ? pickedAgent : agents.length === 1 ? agents[0]!.agentId : ''
   const statuses = useDiscoveryAgents(Boolean(agentId), agentId)
   const { rescan } = useAutoRescan(agentId, Boolean(agentId), statuses.data?.items)
   const instances = useDiscoveryInstances({ agentId }, Boolean(agentId))
@@ -59,11 +58,10 @@ export function DiscoverySourcePicker({ agents, agentId: startAgent, instanceId:
     {manualButton}
     <p className="min-w-0 flex-1 text-sm text-muted-foreground">{tx("Listede olmayan bir veritabanı için bağlantı bilgilerini kendiniz girersiniz.")}</p>
   </div>
-  if (supported.length === 0) return <div className="space-y-4"><Notice tone="info">{tx("Otomatik keşfi destekleyen bilgisayar yok. Kaynağı elle yapılandırın.")}</Notice>{manualRow}</div>
   const empty = Boolean(agentId) && !scanning && !instances.isPending && !instances.error && discovered.length === 0
   return <div ref={wrapper} tabIndex={-1} className="space-y-3 outline-none">
-    {supported.length === 1 && <p className="text-sm text-foreground"><span className="font-medium text-foreground">{tx("Yedekleme bilgisayarı")}:</span> {supported[0]!.hostName ?? tx('Adsız bilgisayar')}</p>}
-    {supported.length > 1 && <SearchablePicker label={tx("Keşif Agent'ı")} value={agentId} placeholder={tx("Agent seçin")} options={supported.map(agent => ({ value: agent.agentId, label: agent.hostName ?? tx('Adsız Agent') }))}
+    {agents.length === 1 && <p className="text-sm text-foreground"><span className="font-medium text-foreground">{tx("Yedekleme bilgisayarı")}:</span> {agents[0]!.hostName ?? tx('Adsız bilgisayar')}</p>}
+    {agents.length > 1 && <SearchablePicker label={tx("Keşif Agent'ı")} value={agentId} placeholder={tx("Agent seçin")} options={agents.map(agent => ({ value: agent.agentId, label: agent.hostName ?? tx('Adsız Agent') }))}
       onChange={value => { setPickedAgent(value); setPickedInstance(''); setPicked([]); setCredentialFor(''); focusReturn.current = null }} />}
     {agentId && <>
       {statuses.error ? <ErrorNotice error={statuses.error} onRetry={() => void statuses.refetch()} />

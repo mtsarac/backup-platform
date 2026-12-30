@@ -32,7 +32,7 @@ public sealed class ScheduledAdmissionIntegrationTests(PostgreSqlFixture fixture
     [Fact]
     public async Task ACountedFirstScheduledRunWaitsForItsMeasuredSize()
     {
-        var policy = await _world.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
+        var policy = await _world.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes);
         var agent = await _world.AgentAsync(5 * QuotaWorld.Gb, policy.Key);
         var job = await _kit.AddJobAsync(agent);
         await _kit.SeenAsync(agent, H(1, 19));
@@ -76,9 +76,7 @@ public sealed class ScheduledAdmissionIntegrationTests(PostgreSqlFixture fixture
         var occurrence = Assert.Single(await _kit.OccurrencesAsync(scheduled.Job));
         Assert.Equal((H(1), BackupOccurrenceOutcome.AdmissionDenied, code, H(1, 20)), (occurrence.ScheduledAt, occurrence.Outcome, occurrence.Reason, occurrence.DecidedAt));
         Assert.Null(occurrence.RunId);
-        var view = BackupScheduleService.ToView(occurrence);
-        Assert.Equal(("AdmissionDenied", code, 1200d), (view.Outcome, view.Reason, view.DelaySeconds));
-        Assert.Null(view.RunId);
+        Assert.Equal(("AdmissionDenied", code, 1200d), (occurrence.Outcome.ToString(), occurrence.Reason, (occurrence.DecidedAt - occurrence.ScheduledAt).TotalSeconds));
         var request = Assert.Single(scheduled.Admission.Requests);
         Assert.Equal((BackupTriggerTypes.Scheduled, tenant, scheduled.Job.Id, H(1, 20)), (request.TriggerType, request.TenantId, request.JobId, request.Now));
         Assert.Equal((false, code), (scheduled.Admission.Decisions.Single().Allowed, scheduled.Admission.Decisions.Single().DenialCode));

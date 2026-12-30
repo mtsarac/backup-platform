@@ -130,9 +130,9 @@ public static class NotificationMessageFormatter
             NotificationEventTypes.StorageCapacityCritical => tr
                 ? ($"Depolama kapasitesi kritik: {name}", $"\"{name}\" depolama hedefi %{Fact("percent")} doluluğa ulaştı (%90 kritik eşik aşıldı).")
                 : ($"Storage capacity critical: {name}", $"Storage target \"{name}\" is at {Fact("percent")}% capacity (critical threshold 90% exceeded)."),
-            NotificationEventTypes.BackupSizeAnomaly => tr
-                ? ($"Yedek boyutunda olağandışı değişim: {name}", $"\"{name}\" işinin yedeği başarıyla tamamlandı ancak boyutu olağandışı: {Bytes("sizeBytes")} (son ortalama {Bytes("baselineBytes")}, %{Fact("deviationPercent")} değişim). Bu yalnızca bir uyarıdır, yedeği geçersiz kılmaz.")
-                : ($"Backup size anomaly: {name}", $"A backup of job \"{name}\" succeeded with an unusual backup file size: {Bytes("sizeBytes")} compared with a recent average of {Bytes("baselineBytes")} ({Fact("deviationPercent")}% change). This advisory does not invalidate the backup."),
+            NotificationEventTypes.BackupSizeSmall => tr
+                ? ($"Yedek beklenenden çok küçük: {name}", $"\"{name}\" işinin yeni tam yedeği {Bytes("sizeBytes")} boyutunda; bir önceki tam yedek {Bytes("previousSizeBytes")} boyutundaydı.")
+                : ($"Backup much smaller than expected: {name}", $"The latest full backup of job \"{name}\" is {Bytes("sizeBytes")}; the previous full backup was {Bytes("previousSizeBytes")}."),
             NotificationEventTypes.BackupShareCreated => tr
                 ? ($"Paylaşım oluşturuldu: {name}", $"\"{name}\" için bir yedek paylaşımı oluşturuldu.")
                 : ($"Backup share created: {name}", $"A backup share was created for \"{name}\"."),
@@ -186,6 +186,7 @@ public static class NotificationMessageFormatter
         BackupFailureCodes.ChainAnchorMissing => tr ? "temel alınan tam yedek artık yok, yeni bir tam yedek alınmalı" : "the full backup it builds on is gone, take a new full backup",
         BackupFailureCodes.ChainBroken => tr ? "yedek zinciri bozuldu, yeni bir tam yedek alınmalı" : "the backup chain is broken, take a new full backup",
         BackupFailureCodes.FileAccessDenied => tr ? "yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı" : "a file or folder to back up could not be read because of missing permissions",
+        BackupFailureCodes.FolderIsLink => tr ? "depolama klasörü bir bağlantı, gerçek klasörü girin" : "the storage folder is a link, enter the real folder",
         BackupFailureCodes.FileLocked => tr ? "yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı" : "a file to back up could not be read because another program is using it",
         BackupFailureCodes.FileBackupFailed => tr ? "dosya yedekleme işlemi tamamlanamadı" : "the file backup could not be completed",
         BackupFailureCodes.StagingDiskFull => tr ? "yedekleme bilgisayarının geçici klasöründe yer kalmadı" : "there is no space left in the backup computer's temporary folder",

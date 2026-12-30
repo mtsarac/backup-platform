@@ -72,7 +72,6 @@ public static class SqlServerPreCheckReasons
     public const string DiskSpaceInsufficient = "disk-space-insufficient";
     public const string DiskSpaceEstimateUncertain = "disk-space-estimate-uncertain";
     public const string DiskSpaceUnknown = "disk-space-unknown";
-    public const string ExtensionFailed = "extension-failed";
 }
 
 internal static class SqlServerFullBackupPreCheck

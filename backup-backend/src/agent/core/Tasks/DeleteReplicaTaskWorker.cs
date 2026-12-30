@@ -104,7 +104,7 @@ public sealed partial class DeleteReplicaTaskWorker : IAgentTaskSink
             var code = exception.Kind switch
             {
                 StorageFailureKind.InvalidConfiguration => DeleteReplicaFailureCodes.InvalidConfiguration,
-                StorageFailureKind.AccessDenied => DeleteReplicaFailureCodes.AccessDenied,
+                StorageFailureKind.AccessDenied or StorageFailureKind.FolderIsLink => DeleteReplicaFailureCodes.AccessDenied,
                 StorageFailureKind.NetworkDenied => DeleteReplicaFailureCodes.NetworkDenied,
                 StorageFailureKind.HostKeyMismatch => DeleteReplicaFailureCodes.HostKeyMismatch,
                 StorageFailureKind.NotSupported => DeleteReplicaFailureCodes.DeleteNotSupported,

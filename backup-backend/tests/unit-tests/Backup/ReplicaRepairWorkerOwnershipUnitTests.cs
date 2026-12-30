@@ -192,7 +192,8 @@ public sealed class ReplicaRepairWorkerOwnershipUnitTests
         var startResult = await service1.StartRepairAsync(Tenant, artifact.Id, new(StorageConnectionId: targetConnId), null, default);
         operationId = startResult.Operation!.Id;
 
-        var outcome = await service1.ExecuteRepairAsync(Tenant, artifact.Id, operationId);
+        var claimedOperation = await fakeStore.ClaimDueRepairAsync("worker-1", T0, ReplicaRepairService.DefaultLeaseDuration, default, Tenant);
+        var outcome = await service1.ExecuteClaimedRepairAsync(claimedOperation!, default);
 
         Assert.NotNull(outcome);
         Assert.Equal(1, fakeStore.CancelOperationCallCount);
@@ -217,9 +218,6 @@ public sealed class ReplicaRepairWorkerOwnershipUnitTests
 
         var claimedDue = await fakeStore.ClaimDueRepairAsync("worker-1", T0.AddSeconds(10), TimeSpan.FromMinutes(10), default, Tenant);
         Assert.Null(claimedDue);
-
-        var claimedOp = await fakeStore.ClaimOperationAsync(Tenant, op.Id, Guid.NewGuid(), "worker-1", T0.AddSeconds(10), TimeSpan.FromMinutes(10), default);
-        Assert.Null(claimedOp);
         Assert.Equal(0, op.AttemptCount);
     }
 
@@ -344,7 +342,8 @@ public sealed class ReplicaRepairWorkerOwnershipUnitTests
         var startResult = await service.StartRepairAsync(Tenant, artifact.Id, new(StorageConnectionId: targetConnId), null, default);
         var opId = startResult.Operation!.Id;
 
-        await service.ExecuteRepairAsync(Tenant, artifact.Id, opId);
+        var claimedOperation = await fakeStore.ClaimDueRepairAsync("worker-1", T0, ReplicaRepairService.DefaultLeaseDuration, default, Tenant);
+        await service.ExecuteClaimedRepairAsync(claimedOperation!, default);
 
         Assert.Equal(0, fakeStore.CancelOperationCallCount);
         Assert.Equal(0, fakeProvider.DeleteCallCount);
@@ -426,24 +425,6 @@ public sealed class ReplicaRepairWorkerOwnershipUnitTests
             if (CurrentOperation.NextRetryAt > now) return Task.FromResult<ReplicaRepairOperation?>(null);
             CurrentOperation.Claim(Guid.NewGuid(), leaseOwner, now, leaseDuration);
             return Task.FromResult<ReplicaRepairOperation?>(CurrentOperation);
-        }
-
-        public Task<ReplicaRepairOperation?> ClaimOperationAsync(TenantId tenantId, Guid operationId, Guid leaseToken, string leaseOwner, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (CurrentOperation is null || CurrentOperation.TenantId != tenantId || CurrentOperation.Id != operationId) return Task.FromResult<ReplicaRepairOperation?>(null);
-            if (CurrentOperation.Status == ReplicaRepairStatus.Pending)
-            {
-                if (CurrentOperation.CancellationRequestedAt != null)
-                {
-                    CurrentOperation.CancelPending(now);
-                    return Task.FromResult<ReplicaRepairOperation?>(null);
-                }
-                if (CurrentOperation.NextRetryAt > now) return Task.FromResult<ReplicaRepairOperation?>(null);
-                CurrentOperation.Claim(leaseToken, leaseOwner, now, leaseDuration);
-                return Task.FromResult<ReplicaRepairOperation?>(CurrentOperation);
-            }
-            return Task.FromResult<ReplicaRepairOperation?>(null);
         }
 
         public Task<ReplicaRepairLeaseRenewal> RenewLeaseAsync(TenantId tenantId, Guid operationId, Guid leaseToken, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken)

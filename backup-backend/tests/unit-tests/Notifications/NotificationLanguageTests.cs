@@ -12,7 +12,7 @@ public sealed partial class NotificationLanguageTests
     private static readonly string[] AllTypes =
     [
         NotificationEventTypes.BackupFailed, NotificationEventTypes.BackupStale, NotificationEventTypes.AgentOffline, NotificationEventTypes.QuotaCritical,
-        NotificationEventTypes.ReplicaDegraded, NotificationEventTypes.StorageCapacityCritical, NotificationEventTypes.BackupSizeAnomaly,
+        NotificationEventTypes.ReplicaDegraded, NotificationEventTypes.StorageCapacityCritical, NotificationEventTypes.BackupSizeSmall,
         NotificationEventTypes.BackupShareCreated, NotificationEventTypes.BackupShareExtended, NotificationEventTypes.BackupShareRevoked, NotificationEventTypes.Test
     ];
 
@@ -27,7 +27,7 @@ public sealed partial class NotificationLanguageTests
     private static readonly Dictionary<string, string> Facts = new()
     {
         ["code"] = "disk_full", ["hours"] = "30", ["minutes"] = "42", ["percent"] = "93", ["state"] = "exceeded", ["status"] = "insufficient",
-        ["verified"] = "1", ["required"] = "2", ["sizeBytes"] = "10", ["baselineBytes"] = "100", ["deviationPercent"] = "90"
+        ["verified"] = "1", ["required"] = "2", ["sizeBytes"] = "10", ["previousSizeBytes"] = "100"
     };
 
     private static readonly string[] Internal = ["disk_full", "exceeded", "insufficient", "backup_failed", "agent_offline", "BackupFailed", "Critical", "Warning"];

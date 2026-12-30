@@ -209,7 +209,7 @@ describe('storage usage', () => {
   const usageRow: StorageUsageRow = {
     tenantId: 'tenant-a', tenantName: 'Acme A.Ş.', plan: null, subscriptionStatus: 'Active', limitBytes: 10_000_000_000,
     unlimited: false, usedBytes: 5_000_000_000, reservedBytes: 0, remainingBytes: 5_000_000_000, state: 'Warning',
-    warningThreshold: 80, criticalThreshold: 95, accountingMode: 'LogicalArtifactBytes', enforcementMode: 'BlockNewBackups',
+    warningThreshold: 80, criticalThreshold: 95, accountingMode: 'LogicalArtifactBytes',
     newBackupsAllowed: true, denialCode: null, policy: { policyId: 'policy-1', key: 'default', version: 1 },
     hasUsage: true, usageCurrent: true, calculatedAt: '2026-10-08T12:00:00Z',
   }

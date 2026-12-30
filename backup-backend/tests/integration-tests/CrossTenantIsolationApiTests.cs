@@ -32,7 +32,7 @@ public sealed class CrossTenantIsolationApiTests(PostgreSqlFixture fixture) : IC
 
         string[] reads =
         [
-            $"/backup-jobs/{owned.Job}", $"/backup-jobs/{owned.Job}/runs", $"/backup-jobs/{owned.Job}/schedule/occurrences", $"/backup-runs/{owned.Run}",
+            $"/backup-jobs/{owned.Job}", $"/backup-jobs/{owned.Job}/runs", $"/backup-runs/{owned.Run}",
             $"/backup-artifacts/{owned.Artifact}", $"/backup-shares/{owned.Share}", $"/restores/{owned.Restore}",
             $"/agents/{owned.Agent}"
         ];
@@ -44,7 +44,7 @@ public sealed class CrossTenantIsolationApiTests(PostgreSqlFixture fixture) : IC
             Assert.True(foreign.StatusCode == HttpStatusCode.Forbidden, $"GET {a.Root + path} answered {(int)foreign.StatusCode}, expected 403.");
         }
 
-        using var foreignShares = await b.Admin.GetAsync($"{bRoot}/backup-artifacts/{owned.Artifact}/shares");
+        using var foreignShares = await b.Admin.GetAsync($"{bRoot}/backup-shares?artifactId={owned.Artifact}");
         Assert.Empty(Items(AgentWorld.ReadJson(foreignShares)));
 
         foreach (var list in new[] { "/backup-jobs", "/backup-runs", "/backup-artifacts", "/backup-shares", "/restores", "/agents" })

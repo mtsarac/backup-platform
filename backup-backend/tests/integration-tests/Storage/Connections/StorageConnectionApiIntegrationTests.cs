@@ -176,8 +176,7 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         await using (var db = world.Database.CreatePlatformContext())
         {
             db.StorageConnections.Add(new StorageConnection(localId, new BackupPlatform.Domain.Identity.TenantId(setup.Tenant.Id.Value), "Platform local", "local",
-                BackupPlatform.Domain.Storage.StorageOwnership.PlatformManaged, BackupPlatform.Domain.Storage.StorageQuotaScopes.Tenant,
-                new Dictionary<string, string> { ["agentId"] = ownAgent.AgentId.ToString("D"), ["volume"] = "/srv/data" }, isDefault: false, world.Clock.GetUtcNow()));
+                BackupPlatform.Domain.Storage.StorageOwnership.PlatformManaged, new Dictionary<string, string> { ["agentId"] = ownAgent.AgentId.ToString("D"), ["volume"] = "/srv/data" }, isDefault: false, world.Clock.GetUtcNow()));
             await db.SaveChangesAsync();
         }
 
@@ -218,7 +217,6 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal("central", pCentral.GetProperty("providerType").GetString());
         Assert.True(pCentral.GetProperty("permissions").GetProperty("canEdit").GetBoolean());
         Assert.True(pCentral.GetProperty("permissions").GetProperty("canToggle").GetBoolean());
-        Assert.True(pCentral.GetProperty("permissions").GetProperty("canSetQuotaScope").GetBoolean());
         Assert.True(pCentral.GetProperty("permissions").GetProperty("canDelete").GetBoolean());
     }
 
@@ -271,7 +269,7 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
     }
 
     [Fact]
-    public async Task PlatformAdminCannotMutateTenantManagedConnectionsExceptToggleAndQuotaScope()
+    public async Task PlatformAdminCannotMutateTenantManagedConnectionsExceptToggle()
     {
         await using var env = await ApiWorld.CreateAsync(fixture);
         var platform = await env.PlatformAdminAsync();
@@ -287,13 +285,10 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal("tenant_managed", AgentWorld.ReadJson(delete).GetProperty("error").GetString());
 
         using var disable = await platform.SendAsync(HttpMethod.Post, $"/api/platform/storage-connections/{localId}/disable");
-        using var setScope = await platform.SendAsync(HttpMethod.Put, $"/api/platform/storage-connections/{localId}", new { quotaScope = "custom-scope" });
         Assert.Equal(HttpStatusCode.OK, disable.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, setScope.StatusCode);
         Assert.True(AgentWorld.ReadJson(disable).GetProperty("enabled").GetBoolean());
         Assert.True(AgentWorld.ReadJson(disable).GetProperty("administrativelyDisabled").GetBoolean());
         Assert.False(AgentWorld.ReadJson(disable).GetProperty("effectiveEnabled").GetBoolean());
-        Assert.Equal("custom-scope", AgentWorld.ReadJson(setScope).GetProperty("quotaScope").GetString());
     }
 
     [Fact]
@@ -329,18 +324,6 @@ public sealed class StorageConnectionApiIntegrationTests(PostgreSqlFixture fixtu
             .ToListAsync();
         Assert.Contains(audits, row => row.Action == StorageConnectionAuditActions.Created && row.ActorKind == BackupPlatform.Domain.Audit.AuditActorKind.PlatformAdmin);
         Assert.Contains(audits, row => row.Action == StorageConnectionAuditActions.Updated && row.ActorKind == BackupPlatform.Domain.Audit.AuditActorKind.PlatformAdmin);
-    }
-
-    [Fact]
-    public async Task QuotaScopeInATenantBodyIsRejectedAsNotAllowed()
-    {
-        await using var env = await ApiWorld.CreateAsync(fixture);
-        using var create = await env.Admin.SendAsync(HttpMethod.Post, env.TenantRoot + "/storage-connections",
-            new { providerType = VaultProvider.Type, name = "Scoped Vault", quotaScope = "illegal", configuration = new { host = "vault.internal" }, secret = new { password = "pass" } });
-
-        Assert.Equal(HttpStatusCode.BadRequest, create.StatusCode);
-        var json = AgentWorld.ReadJson(create);
-        Assert.Equal(("invalid_request", "quotaScope", "not_allowed"), (json.GetProperty("error").GetString(), json.GetProperty("field").GetString(), json.GetProperty("code").GetString()));
     }
 
     [Fact]

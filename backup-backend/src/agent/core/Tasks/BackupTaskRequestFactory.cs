@@ -9,8 +9,7 @@ using BackupPlatform.StorageProviders.Abstractions;
 namespace BackupPlatform.Agent.Core.Tasks;
 
 public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver credentials, IEnumerable<StagingArea> stagingAreas,
-    ITaskStorageProviderFactory? storageFactory = null, Func<BackupTaskSnapshot, IUploadBandwidth>? uploadBandwidth = null, LocalVolumes? volumes = null, TimeSpan? uploadStallTimeout = null,
-    bool centralUpload = false)
+    ITaskStorageProviderFactory? storageFactory = null, Func<BackupTaskSnapshot, IUploadBandwidth>? uploadBandwidth = null, LocalVolumes? volumes = null, TimeSpan? uploadStallTimeout = null)
 {
     private readonly StagingArea? _staging = stagingAreas.SingleOrDefault();
 
@@ -36,7 +35,7 @@ public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver crede
         if (configuration.Engine == "postgres" && credential is not PasswordDatabaseCredential) throw new BackupTaskCredentialException();
         var targets = configuration.Destinations.Select(destination => new BackupPipelineDestination(
             new StorageProviderId(destination.StorageProvider),
-            AgentStorageProviders.External(destination.StorageProvider) || centralUpload && destination.StorageProvider == AgentStorageProviders.Central
+            AgentStorageProviders.External(destination.StorageProvider) || destination.StorageProvider == AgentStorageProviders.Central
                 ? (storageFactory ?? throw new AgentNotConfiguredException()).CreateBackup(task, destination)
                 : destination.StorageProvider == AgentStorageProviders.Local && destination.StorageTarget is { } volume
                     ? volumes?.Resolve(volume) ?? throw new AgentNotConfiguredException()
@@ -174,10 +173,6 @@ public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver crede
                 if (destination.StorageConnectionId is null || destination.StorageConnectionId == Guid.Empty || configuration.StoragePrefix != string.Empty)
                 {
                     throw new ArgumentException("The external storage configuration is invalid.");
-                }
-                if (!destination.Direct && destination.StorageExecutionLocation != "Backend")
-                {
-                    throw new ArgumentException("The backend-relayed storage configuration is invalid.");
                 }
             }
         }

@@ -17,8 +17,7 @@ public sealed class GoogleDriveStorageProvider : IStorageProvider
 {
     public static StorageProviderId ProviderId { get; } = new("google-drive");
     public static StorageCapabilities GoogleDriveCapabilities { get; } = new([
-        StorageCapabilityIds.Read, StorageCapabilityIds.Delete,
-        StorageCapabilityIds.AtomicPublish, StorageCapabilityIds.VerifyAbsence, StorageCapabilityIds.Resume]);
+        StorageCapabilityIds.Read, StorageCapabilityIds.Delete, StorageCapabilityIds.VerifyAbsence]);
     private const string ApiBase = "https://www.googleapis.com/drive/v3/files";
     private const string UploadBase = "https://www.googleapis.com/upload/drive/v3/files";
     private const string Fields = "id,name,size,md5Checksum,modifiedTime,trashed,appProperties,parents";
@@ -131,8 +130,7 @@ public sealed class GoogleDriveStorageProvider : IStorageProvider
         if (candidates.Count > 0 && options.Overwrite == StorageOverwritePolicy.Fail)
             throw new StorageException(StorageFailureKind.AlreadyExists, "Conflicting target objects exist in Google Drive.");
 
-        await using var staged = await _stagingStore!.StageAsync(content, expected.SizeBytes, expected.Checksum, token).ConfigureAwait(false);
-        token = staged.CancellationToken;
+        using var staged = await _stagingStore!.StageAsync(content, expected.SizeBytes, expected.Checksum, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         var folderId = await EnsureTargetFolderAsync(token).ConfigureAwait(false);
         var resumed = options.Checkpoint?.ProviderState is { } state ? JsonSerializer.Deserialize<DriveTransferState>(state) : null;
@@ -160,10 +158,10 @@ public sealed class GoogleDriveStorageProvider : IStorageProvider
                 return Metadata(key, recovered, expected.Checksum);
             }
             var owned = await GetOwnedFileAsync(uploaded.Id, key.Value, token).ConfigureAwait(false);
-            if (owned is null || !await MatchesAsync(owned, expected, token).ConfigureAwait(false))
+            if (owned is null || !MatchesMetadata(owned, expected))
             {
                 Observe(new("integrity_mismatch", uploaded.Id, StorageKeyHash(key.Value)));
-                throw new StorageException(StorageFailureKind.IntegrityMismatch, "Google Drive readback did not match the uploaded backup.");
+                throw new StorageException(StorageFailureKind.IntegrityMismatch, "Google Drive metadata did not match the uploaded backup.");
             }
             await PublishAsync(key, owned, expected.Checksum, token).ConfigureAwait(false);
             return Metadata(key, owned, expected.Checksum);
@@ -371,11 +369,14 @@ public sealed class GoogleDriveStorageProvider : IStorageProvider
 
     private async Task<bool> MatchesAsync(DriveFileInfo file, StorageVerificationExpectation expected, CancellationToken token)
     {
-        if (file.Size != expected.SizeBytes) return false;
-        if (!string.Equals(file.AppProperties?.GetValueOrDefault("sha256"), expected.Checksum.Hex, StringComparison.OrdinalIgnoreCase)) return false;
+        if (!MatchesMetadata(file, expected)) return false;
         var actual = await HashFileAsync(file.Id, expected.SizeBytes, token).ConfigureAwait(false);
         return actual.Length == expected.SizeBytes && actual.Checksum.Equals(expected.Checksum);
     }
+
+    private static bool MatchesMetadata(DriveFileInfo file, StorageVerificationExpectation expected) =>
+        file.Size == expected.SizeBytes
+        && string.Equals(file.AppProperties?.GetValueOrDefault("sha256"), expected.Checksum.Hex, StringComparison.OrdinalIgnoreCase);
 
     private async Task<(long Length, ContentChecksum Checksum)> HashFileAsync(string id, long expectedLength, CancellationToken token)
     {

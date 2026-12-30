@@ -179,7 +179,7 @@ public sealed class BackupShareNotificationsIntegrationTests : IAsyncLifetime
             using var uaExtendResponse = await scenario.Admin.SendAsync(
                 HttpMethod.Post,
                 $"{scenario.Root}/backup-shares/{uaShareId}/extend",
-                new { durationHours = 48 });
+                new { additionalHours = 24 });
             Assert.Equal(HttpStatusCode.OK, uaExtendResponse.StatusCode);
 
             await using (var context = fixture.CreatePlatformContext())
@@ -430,7 +430,7 @@ public sealed class BackupShareNotificationsIntegrationTests : IAsyncLifetime
             using var extendResp = await paSessionA.SendAsync(
                 HttpMethod.Post,
                 $"{nodeA.Root}/backup-shares/{shareId}/extend",
-                new { durationHours = 48 });
+                new { additionalHours = 24 });
             Assert.Equal(HttpStatusCode.OK, extendResp.StatusCode);
 
             await Eventually.AssertAsync(

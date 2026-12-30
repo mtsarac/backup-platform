@@ -29,12 +29,6 @@ public sealed class CentralLifecycleIntegrationTests(PostgreSqlFixture fixture) 
             var tenant = scenario.Setup.Tenant.Id;
             await StorageAreaFixture.BindAsync(fixture, tenant.Value, root);
             await scenario.World.Factory.Services.GetRequiredService<BackupPlatform.Api.Storage.StorageAreaCatalog>().RefreshAsync(default);
-            await using (var db = fixture.CreatePlatformContext())
-            {
-                db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), tenant,
-                    BackupTaskProtocol.CentralUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
-                await db.SaveChangesAsync();
-            }
             using var created = await scenario.CreateJobRawAsync(new
             {
                 name = "Central lifecycle", agentId = scenario.Agent.AgentId,

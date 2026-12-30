@@ -34,13 +34,8 @@ public sealed record StorageCapabilityId
 public static class StorageCapabilityIds
 {
     public static StorageCapabilityId Delete { get; } = new("storage.delete");
-    public static StorageCapabilityId AtomicPublish { get; } = new("storage.atomic-publish");
-    public static StorageCapabilityId ServerSideChecksum { get; } = new("storage.server-side-checksum");
-    public static StorageCapabilityId CapacityQuery { get; } = new("storage.capacity-query");
-    public static StorageCapabilityId Resume { get; } = new("storage.resume");
     public static StorageCapabilityId Enumerate { get; } = new("storage.enumerate");
     public static StorageCapabilityId VerifyAbsence { get; } = new("storage.verify-absence");
-    public static StorageCapabilityId Multipart { get; } = new("storage.multipart");
     public static StorageCapabilityId ImmutableStorage { get; } = new("storage.immutable");
     public static StorageCapabilityId Read { get; } = new("storage.read");
 }
@@ -154,7 +149,8 @@ public enum StorageFailureKind
     NetworkUnavailable,
 
     QuotaExceeded,
-    ScopeNotConfigured
+    ScopeNotConfigured,
+    FolderIsLink
 }
 
 public sealed class StorageException : Exception

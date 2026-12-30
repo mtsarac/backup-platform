@@ -216,7 +216,7 @@ describe('unknown failure code', () => {
 
 describe('backend codes that had no mapping', () => {
   const codes = [
-    'authentication_failed', 'invalid_configuration', 'timeout', 'network_denied', 'network_unavailable', 'secret_unavailable', 'host_key_mismatch', 'insufficient_space',
+    'authentication_failed', 'invalid_configuration', 'folder_is_link', 'timeout', 'network_denied', 'network_unavailable', 'secret_unavailable', 'host_key_mismatch', 'insufficient_space',
     'delivery_not_failed', 'feature_disabled',
     'dns_failed', 'connect_failed', 'no_sender', 'send_failed', 'authentication_none', 'port_not_allowed', 'insecure_authentication', 'incomplete_configuration', 'invalid_recipient', 'public_url_not_configured', 'transport_unavailable', 'insecure_endpoint', 'redirect_not_followed', 'invalid_endpoint', 'secret_missing', 'smtp_auth_failed', 'smtp_rejected', 'smtp_temporary', 'smtp_tls_failed', 'smtp_tls_unavailable', 'smtp_unavailable', 'http_400', 'http_429', 'http_500',
     'credential_unavailable', 'provider_unavailable', 'scan_failed', 'scan_timeout', 'too_many_databases',
@@ -226,11 +226,12 @@ describe('backend codes that had no mapping', () => {
     'storage_target_unknown', 'invalid_location', 'delete_not_supported', 'delete_not_verified',
     'LeaseLost', 'DestinationNotConfigured', 'repair_not_found', 'StorageInsufficientSpace',
     'CapacityUnavailable', 'TargetNotFound', 'ConnectionFailed',
-    'protocol_incompatible', 'protocol_missing', 'rate_limited', 'lease_conflict', 'destination_not_authorized', 'destination_unavailable', 'source_unavailable', 'source_inaccessible', 'unsupported_provider', 'agent_direct_required', 'attempt_not_terminal',
+    'protocol_incompatible', 'protocol_missing', 'rate_limited', 'lease_conflict', 'destination_not_authorized', 'destination_unavailable', 'source_unavailable', 'source_inaccessible', 'unsupported_provider', 'attempt_not_terminal',
     'share_not_found', 'share_expired', 'share_revoked', 'already_revoked', 'cannot_shorten', 'duration_exceeded', 'invalid_duration', 'missing_expiry', 'no_downloadable_replica', 'invalid_artifact',
     'invalid_cursor', 'invalid_limit', 'invalid_status', 'invalid_result', 'invalid_tenant', 'invalid_date_range', 'invalid_report_period',
     'too_many_attempts', 'invalid_password', 'current_password_required', 'current_password_incorrect', 'invalid_verification_code', 'security_verification_failed', 'invalid_setup_token', 'totp_already_enrolled', 'password_same_as_current', 'invalid_token', 'email_not_verifiable', 'email_recovery_unavailable', 'last_platform_admin', 'invalid_recovery_key',
-    'google_drive_authorization_unavailable', 'forbidden', 'unauthorized', 'retry_not_allowed', 'invalid_run_state', 'invalid_schedule', 'agent_cannot_restore', 'invalid_lifetime', 'invalid_server_url',
+    'google_drive_authorization_unavailable', 'forbidden', 'unauthorized', 'retry_not_allowed', 'invalid_run_state', 'invalid_schedule', 'agent_cannot_restore', 'agent_not_active', 'capability_not_supported', 'key_unavailable', 'invalid_lifetime', 'invalid_server_url',
+    'permission-denied', 'connection-failed', 'server-unreachable', 'database-in-use', 'rollback-marker-missing', 'unsupported-kind',
   ]
 
   it.each(codes)('maps %s to a Turkish and an English sentence, not to the unexpected-problem fallback', (code) => {
@@ -345,6 +346,7 @@ describe('fileBrowse failure scope', () => {
 
 describe('file backup and restore failure messages', () => {
   it.each([
+    ['FolderIsLink', 'Klasör bir bağlantı; gerçek klasörü girin.', 'The folder is a link; enter the real folder.'],
     ['FileAccessDenied', 'Yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı.', 'A file or folder to back up could not be read because of missing permissions.'],
     ['FileLocked', 'Yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı.', 'A file to back up could not be read because another program is using it.'],
     ['FileBackupFailed', 'Dosya yedekleme işlemi tamamlanamadı.', 'The file backup could not be completed.'],
@@ -399,6 +401,7 @@ describe('file backup and restore failure messages', () => {
     ['file-target-exists', 'Hedefte aynı adda dosya zaten var; mevcut dosyaların üzerine yazma kapalı.', 'A file with the same name already exists at the target, and overwriting existing files is turned off.'],
     ['FileRestoreFailed', 'Dosya geri yükleme işlemi tamamlanamadı.', 'The file restore could not be completed.'],
     ['file-restore-failed', 'Dosya geri yükleme işlemi tamamlanamadı.', 'The file restore could not be completed.'],
+    ['permission-denied', 'Yedekleme bilgisayarının veritabanı girişinin bu işlem için izni yok.', "The agent's database login is not allowed to perform this operation."],
   ])('maps restore code %s in Turkish and English', (code, expectedTr, expectedEn) => {
     expect(failureMessage(code, 'restore')).toBe(expectedTr)
     changeLanguage('en')

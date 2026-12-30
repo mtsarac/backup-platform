@@ -51,8 +51,8 @@ def inspect(options):
     items = listing['items']
     managed = central(items)
     local = next(item for item in items if item['providerType'] == 'local')
-    require(managed['ownership'] == 'PlatformManaged' and managed['quotaScope'] == 'managed' and managed['isDefault'] and managed['enabled'], 'Managed Storage default is wrong.')
-    require(local['ownership'] == 'TenantManaged' and local['quotaScope'] == 'tenant' and local['isDefault'], 'Local default is wrong.')
+    require(managed['ownership'] == 'PlatformManaged' and managed['isDefault'] and managed['enabled'], 'Managed Storage default is wrong.')
+    require(local['ownership'] == 'TenantManaged' and local['isDefault'], 'Local default is wrong.')
     require(not any(managed['permissions'].values()), 'A tenant must not manage the platform-managed connection.')
     require(managed['replicaCount'] == 1 and managed['storedBytes'] == artifact['sizeBytes'], 'The Central replica is not accounted on the Managed Storage connection.')
     require(not managed['hasSecret'] and managed['secretFieldNames'] == [], 'No secret expected.')
@@ -73,8 +73,8 @@ def inspect(options):
         require(previous['usedBytes'] == quota['usedBytes'], 'Usage changed across the upgrade.')
     state['connections'] = {'managedId': managed['id'], 'localId': local['id'], 'usedBytes': quota['usedBytes']}
     write_private(options.state, state)
-    print(json.dumps({'stage': stage, 'managedStorage': {'ownership': managed['ownership'], 'quotaScope': managed['quotaScope'], 'replicaCount': managed['replicaCount']},
-                      'local': local['quotaScope'], 'replicaConnectionMatches': True, 'usedBytes': quota['usedBytes'], 'googleDriveAvailability': by_type['google-drive']['availability']}))
+    print(json.dumps({'stage': stage, 'managedStorage': {'ownership': managed['ownership'], 'replicaCount': managed['replicaCount']},
+                      'replicaConnectionMatches': True, 'usedBytes': quota['usedBytes'], 'googleDriveAvailability': by_type['google-drive']['availability']}))
 
 
 def checks(options):

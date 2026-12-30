@@ -159,98 +159,6 @@
         }
       }
     },
-    "/api/backups/runs/{runId}/pause": {
-      "post": {
-        "tags": [
-          "BackupEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "runId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/backups/runs/{runId}/resume": {
-      "post": {
-        "tags": [
-          "BackupEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "runId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/v1/backups/jobs/{id}/health": {
-      "get": {
-        "tags": [
-          "BackupHealthEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/v1/observability/health-summary": {
-      "get": {
-        "tags": [
-          "BackupHealthEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "tenantId",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/platform/encryption/status": {
       "get": {
         "tags": [
@@ -1439,36 +1347,6 @@
         }
       }
     },
-    "/api/tenants/{tenantId}/reports/backups": {
-      "get": {
-        "tags": [
-          "AuditReportingEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "from",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "date-time"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/platform/tenants/{tenantId}/agent-enrollment": {
       "get": {
         "tags": [
@@ -1781,18 +1659,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/api/tenants/{tenantId}/agents/connectivity-summary": {
-      "get": {
-        "tags": [
-          "AgentAdministrationEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
           }
         }
       }
@@ -4790,58 +4656,6 @@
         }
       }
     },
-    "/api/platform/alert-settings": {
-      "get": {
-        "tags": [
-          "PlatformAlertSettingsEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformAlertSettingsView"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "PlatformAlertSettingsEndpoints"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/components/schemas/PlatformAlertSettingsCommand"
-                  }
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformAlertSettingsView"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/tenants/{tenantId}/storage-providers": {
       "get": {
         "tags": [
@@ -5396,18 +5210,6 @@
         }
       }
     },
-    "/api/tenants/{tenantId}/storage-connections/google-drive/callback": {
-      "get": {
-        "tags": [
-          "StorageConnectionEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/platform/storage-providers": {
       "get": {
         "tags": [
@@ -5786,66 +5588,6 @@
         }
       }
     },
-    "/api/platform/storage-connections/{id}/capacity": {
-      "get": {
-        "tags": [
-          "StorageConnectionEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StorageCapacityResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/platform/storage-connections/{id}/probe": {
-      "post": {
-        "tags": [
-          "StorageConnectionEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StorageCapacityResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/platform/storage-connections/{id}/enable": {
       "post": {
         "tags": [
@@ -5902,52 +5644,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "/api/v1/storage/connections/{id}/capacity": {
-      "get": {
-        "tags": [
-          "StorageConnectionEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/v1/storage/connections/{id}/probe": {
-      "post": {
-        "tags": [
-          "StorageConnectionEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
           }
         }
       }
@@ -7427,47 +7123,6 @@
         }
       }
     },
-    "/api/tenants/{tenantId}/backup-jobs/{jobId}/schedule/occurrences": {
-      "get": {
-        "tags": [
-          "BackupEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "jobId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int32"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/BackupOccurrenceView"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/tenants/{tenantId}/backup-jobs/{jobId}/history": {
       "get": {
         "tags": [
@@ -8567,67 +8222,9 @@
             }
           }
         }
-      },
-      "get": {
-        "tags": [
-          "BackupShareEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "artifactId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/BackupShareView"
-                  }
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/api/tenants/{tenantId}/backup-shares": {
-      "post": {
-        "tags": [
-          "BackupShareEndpoints"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateBackupShareRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BackupShareView"
-                }
-              }
-            }
-          }
-        }
-      },
       "get": {
         "tags": [
           "BackupShareEndpoints"
@@ -8735,110 +8332,6 @@
           "BackupShareEndpoints"
         ],
         "parameters": [
-          {
-            "name": "shareId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/components/schemas/RevokeBackupShareRequest"
-                  }
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BackupShareView"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/tenants/{tenantId}/backup-artifacts/{artifactId}/shares/{shareId}/extend": {
-      "post": {
-        "tags": [
-          "BackupShareEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "artifactId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "shareId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ExtendBackupShareRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BackupShareView"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/tenants/{tenantId}/backup-artifacts/{artifactId}/shares/{shareId}/revoke": {
-      "post": {
-        "tags": [
-          "BackupShareEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "artifactId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
           {
             "name": "shareId",
             "in": "path",
@@ -9026,36 +8519,6 @@
                   "items": {
                     "$ref": "#/components/schemas/BackupShareView"
                   }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/platform/backup-shares/{shareId}": {
-      "get": {
-        "tags": [
-          "BackupShareEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "shareId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BackupShareView"
                 }
               }
             }
@@ -11739,74 +11202,6 @@
         }
       }
     },
-    "/api/agent/downloads/{sessionId}/content": {
-      "post": {
-        "tags": [
-          "BackupPlatform.Api"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/agent/tasks/{attemptId}/storage/content": {
-      "put": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/agent/tasks/{attemptId}/storage/metadata": {
-      "get": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/agent/tasks/{attemptId}/storage/verify": {
-      "post": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/api/agent/tasks/{attemptId}/storage/access": {
       "post": {
         "tags": [
@@ -11933,27 +11328,6 @@
           },
           "required": true
         },
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "attemptId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -12098,42 +11472,6 @@
               "format": "uuid"
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/agent/restore-tasks/{attemptId}/storage/content": {
-      "get": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/agent/restore-tasks/{attemptId}/storage/metadata": {
-      "get": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/agent/restore-tasks/{attemptId}/storage/verify": {
-      "post": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
         ],
         "responses": {
           "200": {
@@ -13696,7 +13034,6 @@
           "startedAt",
           "completedAt",
           "reasonCode",
-          "reason",
           "retryable",
           "progressStage",
           "progressPercent",
@@ -13735,12 +13072,6 @@
             "format": "date-time"
           },
           "reasonCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "reason": {
             "type": [
               "null",
               "string"
@@ -14102,7 +13433,6 @@
           "isPrimary",
           "state",
           "failureCode",
-          "failureReason",
           "objectMayRemain",
           "replicaId",
           "replicaStatus"
@@ -14126,12 +13456,6 @@
             "type": "string"
           },
           "failureCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "failureReason": {
             "type": [
               "null",
               "string"
@@ -14444,9 +13768,7 @@
           "degraded",
           "critical",
           "jobs",
-          "capacityRisks",
-          "recentSizeAnomalies",
-          "recentSizeAnomaliesTotal"
+          "capacityRisks"
         ],
         "type": "object",
         "properties": {
@@ -14498,16 +13820,6 @@
             "items": {
               "$ref": "#/components/schemas/BackupCapacityRisk"
             }
-          },
-          "recentSizeAnomalies": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BackupRecentSizeAnomaly"
-            }
-          },
-          "recentSizeAnomaliesTotal": {
-            "type": "integer",
-            "format": "int32"
           }
         }
       },
@@ -14968,53 +14280,6 @@
           }
         }
       },
-      "BackupOccurrenceView": {
-        "required": [
-          "id",
-          "scheduledAt",
-          "backupType",
-          "outcome",
-          "reason",
-          "runId",
-          "decidedAt",
-          "delaySeconds"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "scheduledAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "backupType": {
-            "type": "string"
-          },
-          "outcome": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "runId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
-          "decidedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "delaySeconds": {
-            "type": "number",
-            "format": "double"
-          }
-        }
-      },
       "BackupOverlapPolicy": {
         "enum": [
           "Skip",
@@ -15169,47 +14434,6 @@
           "sizeBytes": {
             "type": "integer",
             "format": "int64"
-          }
-        }
-      },
-      "BackupRecentSizeAnomaly": {
-        "required": [
-          "runId",
-          "jobId",
-          "jobName",
-          "completedAt",
-          "sizeBytes",
-          "baselineMeanBytes",
-          "deviationRatio"
-        ],
-        "type": "object",
-        "properties": {
-          "runId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "jobId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "jobName": {
-            "type": "string"
-          },
-          "completedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "sizeBytes": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "baselineMeanBytes": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "deviationRatio": {
-            "type": "number",
-            "format": "double"
           }
         }
       },
@@ -15512,7 +14736,6 @@
           "state",
           "nextAttemptAt",
           "lastFailureCode",
-          "lastFailureReason",
           "lastFailureRetryable",
           "overlapPolicy",
           "policy"
@@ -15538,12 +14761,6 @@
             "format": "date-time"
           },
           "lastFailureCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "lastFailureReason": {
             "type": [
               "null",
               "string"
@@ -15682,7 +14899,6 @@
           "completedAt",
           "cancellationRequestedAt",
           "reasonCode",
-          "reason",
           "retry",
           "attempts"
         ],
@@ -15742,12 +14958,6 @@
             "format": "date-time"
           },
           "reasonCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "reason": {
             "type": [
               "null",
               "string"
@@ -15815,30 +15025,6 @@
               }
             ]
           },
-          "sizeAnomalyStatus": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BackupSizeAnomalyView"
-              }
-            ]
-          },
-          "sizeAnomalyDeviationRatio": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "sizeAnomalyBaselineBytes": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int64"
-          },
           "chain": {
             "oneOf": [
               {
@@ -15864,9 +15050,6 @@
                 "$ref": "#/components/schemas/BackupSkippedFilesView"
               }
             ]
-          },
-          "isSizeAnomaly": {
-            "type": "boolean"
           },
           "pauseReason": {
             "oneOf": [
@@ -16049,14 +15232,6 @@
             ]
           }
         }
-      },
-      "BackupSizeAnomalyView": {
-        "enum": [
-          "BaselinePending",
-          "Normal",
-          "SizeAnomalyWarning",
-          null
-        ]
       },
       "BackupSkippedFileEntry": {
         "required": [
@@ -16723,26 +15898,12 @@
       "CreateBackupShareRequest": {
         "type": "object",
         "properties": {
-          "artifactId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
           "durationHours": {
             "type": [
               "null",
               "integer"
             ],
             "format": "int32"
-          },
-          "duration": {
-            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
-            "type": [
-              "null",
-              "string"
-            ]
           },
           "reason": {
             "type": [
@@ -16851,13 +16012,6 @@
             ],
             "format": "int32"
           },
-          "duration": {
-            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "reason": {
             "type": [
               "null",
@@ -16903,12 +16057,6 @@
             ]
           },
           "ownership": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "quotaScope": {
             "type": [
               "null",
               "string"
@@ -18472,40 +17620,12 @@
       "ExtendBackupShareRequest": {
         "type": "object",
         "properties": {
-          "expiresAtUtc": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "durationHours": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
           "additionalHours": {
             "type": [
               "null",
               "integer"
             ],
             "format": "int32"
-          },
-          "duration": {
-            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "extension": {
-            "pattern": "^-?(\\d+\\.)?\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?$",
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
@@ -19266,69 +18386,18 @@
               "boolean"
             ]
           },
-          "eventTypes": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "minimumSeverity": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "channelKinds": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
           "recoveryNotifications": {
             "type": [
               "null",
               "boolean"
             ]
-          },
-          "agentOfflineAfterMinutes": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "reminderIntervalHours": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "maxNotificationsPerHour": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
           }
         }
       },
       "NotificationPolicyResponse": {
         "required": [
           "enabled",
-          "eventTypes",
-          "minimumSeverity",
-          "channelKinds",
           "recoveryNotifications",
-          "agentOfflineAfterMinutes",
-          "reminderIntervalHours",
-          "maxNotificationsPerHour",
           "updatedAt",
           "transports"
         ],
@@ -19337,35 +18406,8 @@
           "enabled": {
             "type": "boolean"
           },
-          "eventTypes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "minimumSeverity": {
-            "type": "string"
-          },
-          "channelKinds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "recoveryNotifications": {
             "type": "boolean"
-          },
-          "agentOfflineAfterMinutes": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "reminderIntervalHours": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "maxNotificationsPerHour": {
-            "type": "integer",
-            "format": "int32"
           },
           "updatedAt": {
             "type": [
@@ -20285,62 +19327,6 @@
           }
         }
       },
-      "PlatformAlertSettingsCommand": {
-        "required": [
-          "reminderHours",
-          "hourlyCap",
-          "recoveryNotificationsEnabled"
-        ],
-        "type": "object",
-        "properties": {
-          "reminderHours": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "hourlyCap": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "recoveryNotificationsEnabled": {
-            "type": [
-              "null",
-              "boolean"
-            ]
-          }
-        }
-      },
-      "PlatformAlertSettingsView": {
-        "required": [
-          "reminderHours",
-          "hourlyCap",
-          "recoveryNotificationsEnabled",
-          "updatedAt"
-        ],
-        "type": "object",
-        "properties": {
-          "reminderHours": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "hourlyCap": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "recoveryNotificationsEnabled": {
-            "type": "boolean"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
       "PlatformAuditEntryResponse": {
         "required": [
           "id",
@@ -20588,13 +19574,11 @@
           "warningThreshold",
           "criticalThreshold",
           "accountingMode",
-          "enforcementMode",
           "subscriptionStatus",
           "newBackupsAllowed",
           "denialCode",
           "policy",
           "plan",
-          "includedStorageScopes",
           "calculatedAt"
         ],
         "type": "object",
@@ -20642,9 +19626,6 @@
           "accountingMode": {
             "$ref": "#/components/schemas/QuotaAccountingMode"
           },
-          "enforcementMode": {
-            "$ref": "#/components/schemas/QuotaEnforcementMode"
-          },
           "subscriptionStatus": {
             "$ref": "#/components/schemas/EntitlementStatus"
           },
@@ -20669,12 +19650,6 @@
                 "$ref": "#/components/schemas/QuotaPlanResponse"
               }
             ]
-          },
-          "includedStorageScopes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QuotaScopeSelectorResponse"
-            }
           },
           "calculatedAt": {
             "type": "string",
@@ -20945,13 +19920,6 @@
           "PhysicalReplicaBytes"
         ]
       },
-      "QuotaEnforcementMode": {
-        "enum": [
-          "BlockNewBackups",
-          "WarnOnly",
-          "None"
-        ]
-      },
       "QuotaPlanResponse": {
         "required": [
           "name",
@@ -21038,21 +20006,6 @@
               "string"
             ]
           },
-          "includedStorageScopes": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/QuotaScopeSelectorBody"
-            }
-          },
-          "enforcementMode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "warningThresholdPercent": {
             "type": [
               "null",
@@ -21082,9 +20035,6 @@
           "name",
           "version",
           "accountingMode",
-          "includedStorageScopes",
-          "enforcementMode",
-          "finitePackageBehavior",
           "warningThresholdPercent",
           "criticalThresholdPercent",
           "enabled",
@@ -21110,18 +20060,6 @@
           },
           "accountingMode": {
             "$ref": "#/components/schemas/QuotaAccountingMode"
-          },
-          "includedStorageScopes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QuotaScopeSelectorResponse"
-            }
-          },
-          "enforcementMode": {
-            "$ref": "#/components/schemas/QuotaEnforcementMode"
-          },
-          "finitePackageBehavior": {
-            "type": "string"
           },
           "warningThresholdPercent": {
             "type": "integer",
@@ -21160,46 +20098,6 @@
           "tenantsRecalculated": {
             "type": "integer",
             "format": "int32"
-          }
-        }
-      },
-      "QuotaScopeSelectorBody": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "values": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      },
-      "QuotaScopeSelectorResponse": {
-        "required": [
-          "kind"
-        ],
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string"
-          },
-          "values": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
           }
         }
       },
@@ -21650,7 +20548,6 @@
           "startedAt",
           "completedAt",
           "failureCode",
-          "reason",
           "targetState",
           "progressStage",
           "progressPercent",
@@ -21695,12 +20592,6 @@
             "format": "date-time"
           },
           "failureCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "reason": {
             "type": [
               "null",
               "string"
@@ -21793,7 +20684,6 @@
           "attempts",
           "nextAttemptAt",
           "lastFailureCode",
-          "reason",
           "needsAttention",
           "canRequest",
           "retainedUntil"
@@ -21824,12 +20714,6 @@
             "format": "date-time"
           },
           "lastFailureCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "reason": {
             "type": [
               "null",
               "string"
@@ -21969,10 +20853,6 @@
             "items": {
               "type": "string"
             }
-          },
-          "relativeDirectory": {
-            "type": "string",
-            "default": ""
           }
         }
       },
@@ -22834,8 +21714,7 @@
           "canDiscover",
           "sourceEligible",
           "sourceAccess",
-          "rejectionCode",
-          "rejectionMessage"
+          "rejectionCode"
         ],
         "type": "object",
         "properties": {
@@ -22874,12 +21753,6 @@
             ]
           },
           "rejectionCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "rejectionMessage": {
             "type": [
               "null",
               "string"
@@ -23333,9 +22206,7 @@
           "completedAt",
           "cancellationRequestedAt",
           "failureCode",
-          "reason",
           "targetState",
-          "targetStateSummary",
           "progress",
           "replicaPinned",
           "result",
@@ -23411,12 +22282,6 @@
               "string"
             ]
           },
-          "reason": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "targetState": {
             "oneOf": [
               {
@@ -23425,12 +22290,6 @@
               {
                 "$ref": "#/components/schemas/RestoreTargetState"
               }
-            ]
-          },
-          "targetStateSummary": {
-            "type": [
-              "null",
-              "string"
             ]
           },
           "progress": {
@@ -24603,7 +23462,6 @@
       "StorageConnectionPermissionsResponse": {
         "required": [
           "canEdit",
-          "canSetQuotaScope",
           "canToggle",
           "canDelete",
           "canManageSecret",
@@ -24612,9 +23470,6 @@
         "type": "object",
         "properties": {
           "canEdit": {
-            "type": "boolean"
-          },
-          "canSetQuotaScope": {
             "type": "boolean"
           },
           "canToggle": {
@@ -24641,7 +23496,6 @@
           "providerDisplayName",
           "availability",
           "ownership",
-          "quotaScope",
           "enabled",
           "isDefault",
           "administrativelyDisabled",
@@ -24689,9 +23543,6 @@
           },
           "ownership": {
             "$ref": "#/components/schemas/StorageOwnership"
-          },
-          "quotaScope": {
-            "type": "string"
           },
           "enabled": {
             "type": "boolean"
@@ -25129,7 +23980,6 @@
           "warningThreshold",
           "criticalThreshold",
           "accountingMode",
-          "enforcementMode",
           "newBackupsAllowed",
           "denialCode",
           "policy",
@@ -25210,9 +24060,6 @@
           },
           "accountingMode": {
             "$ref": "#/components/schemas/QuotaAccountingMode"
-          },
-          "enforcementMode": {
-            "$ref": "#/components/schemas/QuotaEnforcementMode"
           },
           "newBackupsAllowed": {
             "type": "boolean"
@@ -25962,9 +24809,7 @@
           "subscriptionStatus",
           "newBackupsAllowed",
           "denialCode",
-          "enforcementMode",
           "plan",
-          "includedStorageScopes",
           "calculatedAt"
         ],
         "type": "object",
@@ -26020,9 +24865,6 @@
               "string"
             ]
           },
-          "enforcementMode": {
-            "$ref": "#/components/schemas/QuotaEnforcementMode"
-          },
           "plan": {
             "oneOf": [
               {
@@ -26032,12 +24874,6 @@
                 "$ref": "#/components/schemas/QuotaPlanResponse"
               }
             ]
-          },
-          "includedStorageScopes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QuotaScopeSelectorResponse"
-            }
           },
           "calculatedAt": {
             "type": "string",
@@ -26285,32 +25121,6 @@
               "string"
             ]
           },
-          "plan": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BackupPlanRequest"
-              }
-            ]
-          },
-          "retention": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BackupRetentionPolicyRequest"
-              }
-            ]
-          },
-          "enabled": {
-            "type": [
-              "null",
-              "boolean"
-            ]
-          },
           "version": {
             "type": [
               "null",
@@ -26361,12 +25171,6 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "quotaScope": {
             "type": [
               "null",
               "string"
@@ -26972,12 +25776,6 @@
       "name": "StorageConnectionEndpoints"
     },
     {
-      "name": "BackupEndpoints"
-    },
-    {
-      "name": "BackupHealthEndpoints"
-    },
-    {
       "name": "ArtifactEncryptionEndpoints"
     },
     {
@@ -26994,9 +25792,6 @@
     },
     {
       "name": "AgentUpdateEndpoints"
-    },
-    {
-      "name": "AuditReportingEndpoints"
     },
     {
       "name": "AgentAdministrationEndpoints"
@@ -27032,9 +25827,6 @@
       "name": "PlatformSystemStatusEndpoints"
     },
     {
-      "name": "PlatformAlertSettingsEndpoints"
-    },
-    {
       "name": "LocalDiskEndpoints"
     },
     {
@@ -27045,6 +25837,12 @@
     },
     {
       "name": "UserNotificationEndpoints"
+    },
+    {
+      "name": "BackupEndpoints"
+    },
+    {
+      "name": "BackupHealthEndpoints"
     },
     {
       "name": "BackupArtifactEndpoints"

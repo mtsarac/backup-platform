@@ -80,7 +80,6 @@ public sealed class StorageCapacityThresholdsAndAlertsIntegrationTests(PostgreSq
                 "Backup Drive",
                 StorageProviderTypes.GoogleDrive,
                 StorageOwnership.TenantManaged,
-                StorageQuotaScopes.Tenant,
                 new Dictionary<string, string> { ["folderId"] = "f-1" },
                 false,
                 DateTimeOffset.UtcNow);
@@ -90,11 +89,11 @@ public sealed class StorageCapacityThresholdsAndAlertsIntegrationTests(PostgreSq
         }
 
         var notifWorld = new NotificationWorld(fixture);
-        await notifWorld.EnableAsync(tenantId, eventTypes: [NotificationEventTypes.StorageCapacityCritical], severity: "warning");
+        await notifWorld.EnableAsync(tenantId);
         await notifWorld.AddWebhookAsync(tenantId, "https://webhook.example.com/alerts", "Webhook Channel");
 
         driveClient.UsedBytes = 50_000_000_000;
-        using var probe1 = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var probe1 = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal(HttpStatusCode.OK, probe1.StatusCode);
         var probe1Json = AgentWorld.ReadJson(probe1);
         Assert.Equal("Available", probe1Json.GetProperty("status").GetString());
@@ -107,7 +106,7 @@ public sealed class StorageCapacityThresholdsAndAlertsIntegrationTests(PostgreSq
 
         world.Clock.Advance(TimeSpan.FromSeconds(1));
         driveClient.UsedBytes = 85_000_000_000;
-        using var probe2 = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var probe2 = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal(HttpStatusCode.OK, probe2.StatusCode);
         var probe2Json = AgentWorld.ReadJson(probe2);
         Assert.True(probe2Json.GetProperty("status").GetString() == "Warning", $"Probe2 status is {probe2Json.GetProperty("status").GetString()}, error: {(probe2Json.TryGetProperty("errorMessage", out var err) ? err.GetString() : "none")}");
@@ -121,7 +120,7 @@ public sealed class StorageCapacityThresholdsAndAlertsIntegrationTests(PostgreSq
 
         world.Clock.Advance(TimeSpan.FromSeconds(1));
         driveClient.UsedBytes = 95_000_000_000;
-        using var probe3 = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var probe3 = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal(HttpStatusCode.OK, probe3.StatusCode);
         var probe3Json = AgentWorld.ReadJson(probe3);
         Assert.Equal("Critical", probe3Json.GetProperty("status").GetString());
@@ -141,7 +140,7 @@ public sealed class StorageCapacityThresholdsAndAlertsIntegrationTests(PostgreSq
         }
 
         world.Clock.Advance(TimeSpan.FromSeconds(1));
-        using var probe4 = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var probe4 = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
 
         await using (var context = fixture.CreatePlatformContext())
         {
@@ -151,7 +150,7 @@ public sealed class StorageCapacityThresholdsAndAlertsIntegrationTests(PostgreSq
         }
         world.Clock.Advance(TimeSpan.FromSeconds(1));
         driveClient.ShouldThrow = true;
-        using var probeUnavailable = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var probeUnavailable = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         var unavailJson = AgentWorld.ReadJson(probeUnavailable);
         Assert.Equal("CapacityUnavailable", unavailJson.GetProperty("status").GetString());
 
@@ -164,7 +163,7 @@ public sealed class StorageCapacityThresholdsAndAlertsIntegrationTests(PostgreSq
         world.Clock.Advance(TimeSpan.FromSeconds(1));
         driveClient.ShouldThrow = false;
         driveClient.UsedBytes = 95_000_000_000;
-        using var probeBack = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var probeBack = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal("Critical", AgentWorld.ReadJson(probeBack).GetProperty("status").GetString());
 
         await using (var context = fixture.CreatePlatformContext())
@@ -174,7 +173,7 @@ public sealed class StorageCapacityThresholdsAndAlertsIntegrationTests(PostgreSq
         }
         world.Clock.Advance(TimeSpan.FromSeconds(1));
         driveClient.UsedBytes = 60_000_000_000;
-        using var probe5 = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var probe5 = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
 
         await using (var context = fixture.CreatePlatformContext())
         {
@@ -201,14 +200,14 @@ public sealed class StorageCapacityThresholdsAndAlertsIntegrationTests(PostgreSq
             services.AddSingleton<IPlatformStorageCapacityClient>(new CriticalPlatformCapacityClient());
         });
         var setup = await world.CreateTenantAsync();
-        var platform = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
         var central = await StorageCapacityProbeIntegrationTests.AddConnectionAsync(world, setup, "central", new());
         var notifications = new NotificationWorld(fixture);
-        await notifications.EnableAsync(setup.Tenant.Id, eventTypes: [NotificationEventTypes.StorageCapacityCritical], severity: "warning");
+        await notifications.EnableAsync(setup.Tenant.Id);
         await notifications.AddWebhookAsync(setup.Tenant.Id, "https://webhook.example.com/alerts", "Webhook Channel");
 
-        using var probe = await platform.SendAsync(HttpMethod.Post, $"/api/platform/storage-connections/{central}/probe");
-        Assert.Equal("Critical", AgentWorld.ReadJson(probe).GetProperty("status").GetString());
+        await using var scope = world.Factory.Services.CreateAsyncScope();
+        var probe = await scope.ServiceProvider.GetRequiredService<StorageCapacityProbeService>().ProbeAsync(setup.Tenant.Id, central, default);
+        Assert.Equal("Critical", probe!.Status);
 
         await using var context = fixture.CreatePlatformContext();
         Assert.Empty(await context.NotificationEvents.Where(e => e.TenantId == setup.Tenant.Id && e.Type == NotificationEventTypes.StorageCapacityCritical).ToListAsync());
@@ -235,14 +234,12 @@ public sealed class StorageCapacityThresholdsAndAlertsIntegrationTests(PostgreSq
         {
             var staleConn = new StorageConnection(
                 staleConnectionId, tenantId, "Stale Drive", StorageProviderTypes.GoogleDrive,
-                StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant,
-                new Dictionary<string, string> { ["folderId"] = "f-1" }, false, now.AddDays(-5));
+                StorageOwnership.TenantManaged, new Dictionary<string, string> { ["folderId"] = "f-1" }, false, now.AddDays(-5));
             staleConn.AttachSecret("ref-stale", ["refreshToken"], now.AddDays(-5));
 
             var recentConn = new StorageConnection(
                 recentConnectionId, tenantId, "Recent Drive", StorageProviderTypes.GoogleDrive,
-                StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant,
-                new Dictionary<string, string> { ["folderId"] = "f-2" }, false, now);
+                StorageOwnership.TenantManaged, new Dictionary<string, string> { ["folderId"] = "f-2" }, false, now);
             recentConn.AttachSecret("ref-recent", ["refreshToken"], now);
 
             context.StorageConnections.AddRange(staleConn, recentConn);
@@ -297,8 +294,7 @@ public sealed class StorageCapacityThresholdsAndAlertsIntegrationTests(PostgreSq
         {
             var connection = new StorageConnection(
                 connectionId, tenantId, "Target Drive", StorageProviderTypes.GoogleDrive,
-                StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant,
-                new Dictionary<string, string> { ["folderId"] = "f-1" }, false, DateTimeOffset.UtcNow);
+                StorageOwnership.TenantManaged, new Dictionary<string, string> { ["folderId"] = "f-1" }, false, DateTimeOffset.UtcNow);
             connection.AttachSecret("ref-1", ["refreshToken"], DateTimeOffset.UtcNow);
             context.StorageConnections.Add(connection);
             await context.SaveChangesAsync();

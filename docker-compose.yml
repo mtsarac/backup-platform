@@ -46,13 +46,11 @@ services:
       GoogleDrive__FrontendOrigin: ${GOOGLE_FRONTEND_ORIGIN:-}
       Monitoring__FailedRunDigest__IntervalSeconds: ${MONITORING_FAILED_RUN_DIGEST_INTERVAL_SECONDS:-3600}
       Monitoring__FailedRunDigest__MaxRuns: ${MONITORING_FAILED_RUN_DIGEST_MAX_RUNS:-50}
-      GoogleDrive__StagingDirectory: /app/gdrive-staging
     depends_on:
       postgres:
         condition: service_healthy
     volumes:
       - api_dp_keys:/app/dp-keys
-      - api_gdrive_staging:/app/gdrive-staging
       - recovery_kit:/app/recovery-kit
       - agent_ca:/app/agent-ca
 
@@ -108,7 +106,6 @@ networks:
 volumes:
   postgres_data:
   api_dp_keys:
-  api_gdrive_staging:
   frontend_certs:
   recovery_kit:
   agent_ca:

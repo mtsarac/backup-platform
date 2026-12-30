@@ -59,7 +59,7 @@ public sealed record BackupRetryResult(BackupRetryOutcome Outcome, BackupRun? Ru
 public sealed record BackupRetryStarted(Guid RunId, AgentId AgentId);
 
 public sealed record BackupJobUpdate(string Name, AgentId AgentId, BackupConfiguration Configuration, BackupRetryPolicy? RetryPolicy, BackupOverlapPolicy? OverlapPolicy,
-    Action<BackupJob>? ApplyUnderLock = null, Action<BackupJob>? ObserveBeforeUpdate = null, uint? ExpectedVersion = null);
+    Action<BackupJob>? ObserveBeforeUpdate = null, uint? ExpectedVersion = null);
 
 public interface IBackupRunStore
 {
@@ -78,7 +78,6 @@ public interface IBackupRunPlatformStore
 {
     Task<BackupJob?> GetJobAsync(TenantId tenantId, Guid jobId, CancellationToken cancellationToken);
     Task<IReadOnlyList<TransferCheckpoint>> GetCheckpointsAsync(TenantId tenantId, Guid attemptId, CancellationToken cancellationToken);
-    Task<TenantId?> FindRunTenantAsync(Guid runId, CancellationToken cancellationToken);
     Task<BackupClaim?> ClaimNextAsync(TenantId tenantId, AgentId agentId, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken);
     Task<BackupClaim?> GetAttemptAsync(TenantId tenantId, AgentId agentId, Guid attemptId, CancellationToken cancellationToken);
     Task<BackupMutationResult> StartAttemptAsync(BackupLeaseCommand command, CancellationToken cancellationToken);
