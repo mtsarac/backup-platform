@@ -12,7 +12,7 @@ Contents
 Install and enroll (elevated PowerShell)
   1. Extract to an administrator-controlled permanent folder, for example C:\Program Files\BackupAgent.
      The service runs the files in bin\ from where they are; ordinary users must not be able to replace them.
-  2. In the frontend, open Agents -> Add Agent as tenant Owner/Admin, select Windows and create a one-time token.
+  2. In the frontend, open Agents -> Add Agent as tenant UserAdmin, select Windows and create a one-time token.
   3. From this archive's root, run:
        .\bin\BackupPlatform.Agent.Host.exe enroll --server 'https://backup.example.com' --token '<one-time-token>' --non-interactive
      Optional: --name 'Database host'. The command enrolls, installs and starts the delayed-auto Windows Service.
@@ -60,8 +60,9 @@ Windows VSS snapshots (optional, off by default)
 The installer prepares the working folders so backups run without extra setup: C:\ProgramData\BackupAgentData\staging (SQL Server
 backup files pass through here; a local SQL Server service account is given write access to this folder only) and
 C:\ProgramData\BackupAgentData\backups (backups stored on this computer). Uninstall never deletes them. The newest PostgreSQL client
-tools under Program Files\PostgreSQL are found and configured automatically. Other storage settings and SQL Server credentials are
-documented in config\agent.settings.example.json. Never put Agent permanent credentials in that file.
+tools under Program Files\PostgreSQL are found and configured automatically. Other storage settings are documented in
+config\agent.settings.example.json. SQL Server credentials are stored in the platform and fetched by the agent; never put Agent
+or SQL Server credentials in that file.
 
 Limitations of this release
   - A backend that sets AgentDistribution__PackagesDirectory serves this archive plus a guided/automatic one-line installer
