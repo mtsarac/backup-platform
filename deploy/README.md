@@ -32,7 +32,7 @@ DATA_DIR=/srv/backup-platform-data
 DC="docker compose -f deploy/docker-compose.traefik.yml --env-file .env"
 umask 077
 install -d -m 0700 "$DATA_DIR"
-install -d -m 0700 -o 1654 -g 1654 "$DATA_DIR"/dp-keys "$DATA_DIR"/gdrive-staging "$DATA_DIR"/agent-updates
+install -d -m 0700 -o 1654 -g 1654 "$DATA_DIR"/dp-keys "$DATA_DIR"/agent-updates
 install -d -m 0755 -o 70 -g 70 "$DATA_DIR"/postgres
 ```
 

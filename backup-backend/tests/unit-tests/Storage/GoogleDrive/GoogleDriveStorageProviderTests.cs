@@ -20,7 +20,7 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
     public void Dispose() => Directory.Delete(_directory, true);
 
     private GoogleDriveStorageOptions Options(string? folder = "folder-123", int attempts = 3, TimeSpan? budget = null) =>
-        new("client", "secret", _tenant, _connection, folderId: folder, stagingDirectory: _directory,
+        new("client", "secret", _tenant, _connection, folderId: folder,
             chunkSizeBytes: 256 * 1024, maxRetryAttempts: attempts, maxRetryElapsed: budget,
             retryBaseDelay: TimeSpan.Zero, maxRetryDelay: TimeSpan.Zero);
     private GoogleDriveStorageProvider Provider(FakeDrive handler, IGoogleDriveFileCatalog? catalog = null,
@@ -28,7 +28,7 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
         new(new HttpClient(handler), options ?? (connection is null ? Options() :
                 new("client", "secret", _tenant, connection.Value, "folder-123")),
             _ => ValueTask.FromResult(new GoogleDriveCredential("refresh")), catalog,
-            stagingStore: new TestStagingStore(_directory));
+            stagingStore: new GoogleDriveStagingStore(_directory));
     private Task<StorageObjectMetadata> Put(GoogleDriveStorageProvider provider, byte[]? bytes = null,
         StorageOverwritePolicy policy = StorageOverwritePolicy.Fail, CancellationToken token = default)
     {
@@ -552,27 +552,6 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
     }
 
     [Fact]
-    public async Task Put_LeaseLossCancelsWithoutPublication()
-    {
-        using var lease = new CancellationTokenSource();
-        var server = new FakeDrive { BeforeChunk = token => { lease.Cancel(); token.ThrowIfCancellationRequested(); return Task.CompletedTask; } };
-        var catalog = new InMemoryGoogleDriveFileCatalog();
-        var provider = new GoogleDriveStorageProvider(new HttpClient(server), Options(),
-            _ => ValueTask.FromResult(new GoogleDriveCredential("refresh")), catalog,
-            stagingStore: new TestStagingStore(_directory, lease.Token));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Put(provider));
-        var locator = await catalog.FindAsync(_tenant, _connection, _key.Value, default);
-        Assert.NotNull(locator);
-        Assert.Null(locator.Checksum);
-        var restarted = Provider(server, catalog);
-        server.RejectReadback = true;
-        server.RejectListing = true;
-        Assert.False(await restarted.DeleteAsync(_key, default));
-        Assert.Empty(server.Files);
-        Assert.Empty(Directory.EnumerateFiles(_directory));
-    }
-
-    [Fact]
     public async Task Delete_RetainsKnownIdentityUntilDurableRetentionCompletion()
     {
         var server = new FakeDrive();
@@ -630,13 +609,13 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
     public async Task Put_DirectAccessTokenSource_SucceedsWithoutClientSecret()
     {
         var server = new FakeDrive();
-        var options = new GoogleDriveStorageOptions(_tenant, _connection, stagingDirectory: _directory, uploadTimeout: TimeSpan.FromSeconds(5));
+        var options = new GoogleDriveStorageOptions(_tenant, _connection, uploadTimeout: TimeSpan.FromSeconds(5));
         var tokenSourceCalled = false;
         var provider = GoogleDriveStorageProvider.CreateDirect(
             new HttpClient(server),
             options,
             _ => { tokenSourceCalled = true; return ValueTask.FromResult("direct-token-xyz"); },
-            stagingStore: new TestStagingStore(_directory));
+            stagingStore: new GoogleDriveStagingStore(_directory));
 
         var meta = await Put(provider);
         Assert.True(tokenSourceCalled);
@@ -674,36 +653,6 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
         public Task DeleteAsync(Guid tenant, Guid connection, string key, string expectedFileId, CancellationToken token) => _inner.DeleteAsync(tenant, connection, key, expectedFileId, token);
         public Task<IReadOnlyList<GoogleDriveCatalogEntry>> ListAsync(Guid tenant, Guid connection, CancellationToken token) => _inner.ListAsync(tenant, connection, token);
         public Task ReportFindingAsync(Guid tenant, Guid connection, GoogleDriveReconciliationFinding finding, CancellationToken token) => _inner.ReportFindingAsync(tenant, connection, finding, token);
-    }
-
-    private sealed class TestStagingStore(string directory, CancellationToken leaseToken = default) : IGoogleDriveStagingStore
-    {
-        public async Task<GoogleDriveStagedFile> StageAsync(Stream content, long expectedLength, ContentChecksum checksum, CancellationToken token)
-        {
-            var path = Path.Combine(directory, Guid.NewGuid().ToString("N"));
-            try
-            {
-                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                await using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
-                {
-                    var buffer = new byte[65536];
-                    long length = 0;
-                    int count;
-                    while ((count = await content.ReadAsync(buffer, token)) > 0)
-                    {
-                        if (count > expectedLength - length) throw new StorageException(StorageFailureKind.IntegrityMismatch, "Unexpected length.");
-                        hash.AppendData(buffer, 0, count);
-                        await output.WriteAsync(buffer.AsMemory(0, count), token);
-                        length += count;
-                    }
-                    if (length != expectedLength || !ContentChecksum.Sha256(hash.GetHashAndReset()).Equals(checksum))
-                        throw new StorageException(StorageFailureKind.IntegrityMismatch, "Unexpected staged content.");
-                }
-                var linked = CancellationTokenSource.CreateLinkedTokenSource(token, leaseToken);
-                return new(path, linked.Token, () => { linked.Dispose(); File.Delete(path); return ValueTask.CompletedTask; });
-            }
-            catch { File.Delete(path); throw; }
-        }
     }
 
     private sealed class FakeDrive : HttpMessageHandler

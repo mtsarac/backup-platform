@@ -14,7 +14,7 @@ public sealed class GoogleDriveTokenManagerHardeningTests
     {
         using var handler = new TokenHandler(3600);
         using var http = new HttpClient(handler);
-        var options = new GoogleDriveStorageOptions("client", "secret", Guid.NewGuid(), Guid.NewGuid(), "folder", Path.GetTempPath());
+        var options = new GoogleDriveStorageOptions("client", "secret", Guid.NewGuid(), Guid.NewGuid(), "folder");
         var attempts = 0;
         var manager = new GoogleDriveTokenManager(http, options,
             _ => ValueTask.FromResult(new GoogleDriveCredential("initial")),
@@ -36,7 +36,7 @@ public sealed class GoogleDriveTokenManagerHardeningTests
     {
         using var handler = new TokenHandler(1);
         using var http = new HttpClient(handler);
-        var options = new GoogleDriveStorageOptions("client", "secret", Guid.NewGuid(), Guid.NewGuid(), "folder", Path.GetTempPath());
+        var options = new GoogleDriveStorageOptions("client", "secret", Guid.NewGuid(), Guid.NewGuid(), "folder");
         var manager = new GoogleDriveTokenManager(http, options,
             _ => ValueTask.FromResult(new GoogleDriveCredential("initial")), (_, _) => Task.CompletedTask);
 
@@ -187,7 +187,7 @@ public sealed class GoogleDriveTokenManagerHardeningTests
     }
 
     private static GoogleDriveStorageOptions Options(int attempts = 3, TimeSpan? budget = null, TimeSpan? timeout = null) =>
-        new("client", "secret", Guid.NewGuid(), Guid.NewGuid(), "folder", Path.GetTempPath(),
+        new("client", "secret", Guid.NewGuid(), Guid.NewGuid(), "folder",
             maxRetryAttempts: attempts, maxRetryElapsed: budget ?? TimeSpan.FromSeconds(2), requestTimeout: timeout ?? TimeSpan.FromSeconds(1),
             retryBaseDelay: TimeSpan.FromMilliseconds(1), maxRetryDelay: TimeSpan.FromSeconds(1));
 

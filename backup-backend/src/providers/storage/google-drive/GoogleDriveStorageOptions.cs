@@ -3,7 +3,6 @@ namespace BackupPlatform.StorageProviders.GoogleDrive;
 public sealed class GoogleDriveStorageOptions
 {
     public const int DefaultChunkSize = 1024 * 1024;
-    public const long DefaultMinStagingFreeBytes = 100 * 1024 * 1024;
 
     public GoogleDriveStorageOptions(
         string clientId,
@@ -11,9 +10,7 @@ public sealed class GoogleDriveStorageOptions
         Guid tenantId,
         Guid connectionId,
         string? folderId = null,
-        string? stagingDirectory = null,
         int chunkSizeBytes = DefaultChunkSize,
-        long minStagingFreeBytes = DefaultMinStagingFreeBytes,
         int maxRetryAttempts = 5,
         TimeSpan? maxRetryElapsed = null,
         TimeSpan? requestTimeout = null,
@@ -21,7 +18,7 @@ public sealed class GoogleDriveStorageOptions
         TimeSpan? maxRetryDelay = null,
         TimeSpan? uploadTimeout = null,
         int maxSessionRestarts = 2)
-        : this(clientId, clientSecret, tenantId, connectionId, folderId, stagingDirectory, chunkSizeBytes, minStagingFreeBytes, maxRetryAttempts, maxRetryElapsed, requestTimeout, retryBaseDelay, maxRetryDelay, uploadTimeout, maxSessionRestarts, requireClientSecrets: true)
+        : this(clientId, clientSecret, tenantId, connectionId, folderId, chunkSizeBytes, maxRetryAttempts, maxRetryElapsed, requestTimeout, retryBaseDelay, maxRetryDelay, uploadTimeout, maxSessionRestarts, requireClientSecrets: true)
     {
     }
 
@@ -29,9 +26,7 @@ public sealed class GoogleDriveStorageOptions
         Guid tenantId,
         Guid connectionId,
         string? folderId = null,
-        string? stagingDirectory = null,
         int chunkSizeBytes = DefaultChunkSize,
-        long minStagingFreeBytes = DefaultMinStagingFreeBytes,
         int maxRetryAttempts = 5,
         TimeSpan? maxRetryElapsed = null,
         TimeSpan? requestTimeout = null,
@@ -39,7 +34,7 @@ public sealed class GoogleDriveStorageOptions
         TimeSpan? maxRetryDelay = null,
         TimeSpan? uploadTimeout = null,
         int maxSessionRestarts = 2)
-        : this(string.Empty, string.Empty, tenantId, connectionId, folderId, stagingDirectory, chunkSizeBytes, minStagingFreeBytes, maxRetryAttempts, maxRetryElapsed, requestTimeout, retryBaseDelay, maxRetryDelay, uploadTimeout, maxSessionRestarts, requireClientSecrets: false)
+        : this(string.Empty, string.Empty, tenantId, connectionId, folderId, chunkSizeBytes, maxRetryAttempts, maxRetryElapsed, requestTimeout, retryBaseDelay, maxRetryDelay, uploadTimeout, maxSessionRestarts, requireClientSecrets: false)
     {
     }
 
@@ -49,9 +44,7 @@ public sealed class GoogleDriveStorageOptions
         Guid tenantId,
         Guid connectionId,
         string? folderId,
-        string? stagingDirectory,
         int chunkSizeBytes,
-        long minStagingFreeBytes,
         int maxRetryAttempts,
         TimeSpan? maxRetryElapsed,
         TimeSpan? requestTimeout,
@@ -70,7 +63,6 @@ public sealed class GoogleDriveStorageOptions
         if (connectionId == Guid.Empty) throw new ArgumentException("Connection ID must not be empty.", nameof(connectionId));
         if (chunkSizeBytes <= 0 || chunkSizeBytes % (256 * 1024) != 0)
             throw new ArgumentException("Chunk size must be a positive multiple of 256 KiB.", nameof(chunkSizeBytes));
-        if (minStagingFreeBytes < 0) throw new ArgumentOutOfRangeException(nameof(minStagingFreeBytes));
         if (maxRetryAttempts <= 0) throw new ArgumentOutOfRangeException(nameof(maxRetryAttempts));
         MaxRetryAttempts = maxRetryAttempts;
         MaxRetryElapsed = maxRetryElapsed ?? TimeSpan.FromMinutes(2);
@@ -89,9 +81,7 @@ public sealed class GoogleDriveStorageOptions
         TenantId = tenantId;
         ConnectionId = connectionId;
         FolderId = folderId;
-        StagingDirectory = stagingDirectory ?? Path.Combine(Path.GetTempPath(), "backup-platform-staging");
         ChunkSizeBytes = chunkSizeBytes;
-        MinStagingFreeBytes = minStagingFreeBytes;
     }
 
     public string ClientId { get; }
@@ -99,9 +89,7 @@ public sealed class GoogleDriveStorageOptions
     public Guid TenantId { get; }
     public Guid ConnectionId { get; }
     public string? FolderId { get; }
-    public string StagingDirectory { get; }
     public int ChunkSizeBytes { get; }
-    public long MinStagingFreeBytes { get; }
     public int MaxRetryAttempts { get; }
     public TimeSpan MaxRetryElapsed { get; }
     public TimeSpan RequestTimeout { get; }

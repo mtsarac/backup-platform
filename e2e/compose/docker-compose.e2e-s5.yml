@@ -13,7 +13,6 @@ services:
       Features__smb: "true"
     volumes:
       - api_dp_keys:/app/dp-keys
-      - api_gdrive_staging:/app/gdrive-staging
       - ./e2e/.s5-certs/public.crt:/etc/ssl/s5-minio.crt:ro
   frontend:
     container_name: ${COMPOSE_PROJECT_NAME}-frontend

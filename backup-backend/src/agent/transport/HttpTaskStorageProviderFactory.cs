@@ -1,6 +1,4 @@
 using System.Net;
-using System.Buffers;
-using System.Security.Cryptography;
 using System.Collections.Concurrent;
 using BackupPlatform.StorageProviders.GoogleDrive;
 using BackupPlatform.StorageProviders.Sftp;
@@ -564,8 +562,7 @@ public sealed class HttpTaskStorageProviderFactory(
                     var options = new GoogleDriveStorageOptions(
                         tenantId,
                         connectionId,
-                        folderId: access.FolderId,
-                        stagingDirectory: stagingDirectory);
+                        folderId: access.FolderId);
                     IGoogleDriveFileCatalog catalog = scopedAccessPath is null
                         ? new BackendGoogleDriveFileCatalog(http, endpoint, identities, attemptId, lease, connectionId, restoreRead)
                         : _scopedCatalog = new InMemoryGoogleDriveFileCatalog();
@@ -582,7 +579,7 @@ public sealed class HttpTaskStorageProviderFactory(
                             return refreshed.AccessToken ?? throw new StorageException(StorageFailureKind.AuthenticationFailed, "No Google Drive access token returned.");
                         },
                         catalog: catalog,
-                        stagingStore: !string.IsNullOrWhiteSpace(stagingDirectory) ? new AgentGoogleDriveStagingStore(stagingDirectory) : null);
+                        stagingStore: !string.IsNullOrWhiteSpace(stagingDirectory) ? new GoogleDriveStagingStore(stagingDirectory) : null);
                     return _targetProvider;
                 }
                 throw new StorageException(StorageFailureKind.NotSupported, $"Unsupported direct storage provider {access.ProviderType}.");
@@ -824,52 +821,6 @@ public sealed class HttpTaskStorageProviderFactory(
         public Task<bool> ExistsAsync(StorageObjectKey key, CancellationToken cancellationToken) => _absent
             ? Task.FromResult(false)
             : Task.FromException<bool>(new StorageException(StorageFailureKind.NotSupported, "A delete grant has no head; absence follows a successful delete."));
-    }
-
-    private sealed class AgentGoogleDriveStagingStore(string stagingDirectory) : IGoogleDriveStagingStore
-    {
-        public async Task<GoogleDriveStagedFile> StageAsync(Stream content, long expectedLength, ContentChecksum checksum, CancellationToken token)
-        {
-            Directory.CreateDirectory(stagingDirectory);
-            var path = Path.Combine(stagingDirectory, $"gdrive_{Guid.NewGuid():N}.staging");
-            try
-            {
-                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                await using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, useAsync: true))
-                {
-                    var buffer = ArrayPool<byte>.Shared.Rent(65536);
-                    try
-                    {
-                        long length = 0;
-                        int count;
-                        while ((count = await content.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
-                        {
-                            if (count > expectedLength - length)
-                                throw new StorageException(StorageFailureKind.IntegrityMismatch, "Staged length exceeded expectation.");
-                            hash.AppendData(buffer, 0, count);
-                            await output.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
-                            length += count;
-                        }
-                        if (length != expectedLength || !ContentChecksum.Sha256(hash.GetHashAndReset()).Equals(checksum))
-                            throw new StorageException(StorageFailureKind.IntegrityMismatch, "Staged file checksum mismatch.");
-                    }
-                    finally
-                    {
-                        ArrayPool<byte>.Shared.Return(buffer);
-                    }
-                }
-                return new GoogleDriveStagedFile(path, token, () =>
-                {
-                    try { File.Delete(path); } catch { }
-                    return ValueTask.CompletedTask;
-                });
-            }
-            catch
-            {
-                try { File.Delete(path); } catch { }
-                throw;
-            }
-        }
     }
 
     private sealed class BackendGoogleDriveFileCatalog(
