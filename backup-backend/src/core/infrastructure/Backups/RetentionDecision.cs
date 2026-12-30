@@ -62,7 +62,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
             var destination = replica.ExecutionLocation == BackupStorageExecutionLocation.Agent
                 ? $"{replica.OwningAgentId}/{replica.StorageProvider}/{replica.StorageTarget}"
                 : null;
-            return new(replica.Id, !going && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId, revoked, now), going, destination,
+            return new(replica.Id, !going && BackupRetrievability.CountsAsDeletionEvidence(artifact, replica, agentId, revoked), going, destination,
                 destination is null || replica.OwningAgentId == agentId.Value && local.Contains((replica.StorageProvider, replica.StorageTarget)));
         }
 

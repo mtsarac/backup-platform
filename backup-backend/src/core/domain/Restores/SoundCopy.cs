@@ -18,4 +18,8 @@ public static class SoundCopy
 
     public static bool IsSound(in RestoreSource source, DateTimeOffset now) =>
         HasUsableState(source, now) && IsVerified(source) && HasMatchingChecksum(source);
+
+    public static bool IsSoundIgnoringGrace(in RestoreSource source) =>
+        (source.Status is BackupReplicaStatus.Available or BackupReplicaStatus.DeletePending)
+        && IsVerified(source) && HasMatchingChecksum(source);
 }

@@ -22,7 +22,7 @@ internal static class RestorePointMemberQuery
                    join artifact in context.BackupArtifacts.AsNoTracking() on attempt.Id equals artifact.AttemptId
                    join replica in context.BackupReplicas.AsNoTracking() on artifact.Id equals replica.ArtifactId
                    where run.TenantId == tenantId && run.JobId == jobId && attempt.TenantId == tenantId && artifact.TenantId == tenantId
-                       && artifact.ChainId == null && replica.TenantId == tenantId && replica.Status == BackupReplicaStatus.Available
+                       && artifact.ChainId == null && replica.TenantId == tenantId && replica.Status != BackupReplicaStatus.Deleted
                    select new RestoreSource(artifact.BackupType, artifact.SourceMetadataJson, replica.Status, replica.DeleteAfter,
                        replica.VerificationState, replica.VerifiedAt, replica.ChecksumAlgorithm, replica.Checksum.Length, replica.ExecutionLocation,
                        replica.OwningAgentId, replica.StorageProvider, replica.StorageTarget, replica.StorageConnectionId,
@@ -104,7 +104,7 @@ internal static class RestorePointMemberQuery
             var sources = copies.Select(copy => new RestoreSource(copy.BackupType, copy.SourceMetadataJson,
                 copy.Status, copy.DeleteAfter, copy.VerificationState, copy.VerifiedAt, copy.ChecksumAlgorithm,
                 copy.ChecksumLength, copy.ExecutionLocation, copy.OwningAgentId, copy.StorageProvider, copy.StorageTarget, copy.StorageConnectionId,
-                copy.Checksum, copy.SizeBytes, copy.ArtifactChecksum, copy.ArtifactSizeBytes, copy.ChecksumAlgorithm));
+                copy.Checksum, copy.SizeBytes, copy.ArtifactChecksum, copy.ArtifactSizeBytes, copy.ArtifactChecksumAlgorithm));
             var restorable = sources.Any(source => BackupRetrievability.CanBeRestored(source, job.AgentId, job.Revoked, job.Direct, now));
             return new RestoreChainMember
             {
