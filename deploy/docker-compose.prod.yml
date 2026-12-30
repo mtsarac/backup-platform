@@ -79,7 +79,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    volumes:
 
   frontend:
     image: ghcr.io/mtsarac/backup-platform-frontend:${IMAGE_TAG:?set IMAGE_TAG to a commit SHA built by the Images workflow}

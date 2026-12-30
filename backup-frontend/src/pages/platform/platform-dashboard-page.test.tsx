@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { PlatformDashboardPage } from './platform-dashboard-page'
 import * as api from '@/features/platform/api'
@@ -39,7 +39,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   setLanguage('tr')
   vi.mocked(api.getSummary).mockResolvedValue(healthy)
-  vi.mocked(api.getPlatformEncryptionStatus).mockResolvedValue({ platformRecovery: { configured: true, keyId: 'k1' } })
+  vi.mocked(api.getPlatformEncryptionStatus).mockResolvedValue({ platformRecovery: { state: 'configured', keyId: 'k1' } })
   vi.mocked(api.getSystemStatus).mockResolvedValue(systemStatus)
   vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage([]))
   vi.mocked(api.getTenants).mockResolvedValue(paged<PlatformTenant>([]))
@@ -48,7 +48,7 @@ beforeEach(() => {
 describe('platform recovery key notice', () => {
   const text = /Platform kurtarma anahtarı yapılandırılmamış/
   it('warns when the platform recovery key is not configured', async () => {
-    vi.mocked(api.getPlatformEncryptionStatus).mockResolvedValue({ platformRecovery: { configured: false, keyId: null } })
+    vi.mocked(api.getPlatformEncryptionStatus).mockResolvedValue({ platformRecovery: { state: 'not_configured', keyId: null } })
     renderPlatform(<PlatformDashboardPage />)
     expect(await screen.findByText(text)).toBeInTheDocument()
   })
@@ -57,6 +57,14 @@ describe('platform recovery key notice', () => {
     expect(await screen.findByText('Platform kurtarma anahtarı hazır')).toBeInTheDocument()
     expect(screen.getByText('k1')).toBeInTheDocument()
     expect(screen.queryByText(text)).not.toBeInTheDocument()
+  })
+  it('reports an unreadable key as unavailable in Turkish and English', async () => {
+    vi.mocked(api.getPlatformEncryptionStatus).mockResolvedValue({ platformRecovery: { state: 'unavailable', keyId: null } })
+    renderPlatform(<PlatformDashboardPage />)
+    expect(await screen.findByText('Platform kurtarma anahtarı okunamıyor; yeni şifreli yedekler reddedilir.')).toBeInTheDocument()
+    expect(screen.queryByText(text)).not.toBeInTheDocument()
+    act(() => setLanguage('en'))
+    expect(screen.getByText('The platform recovery key cannot be read; new encrypted backups are refused.')).toBeInTheDocument()
   })
 })
 

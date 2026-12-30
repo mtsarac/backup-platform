@@ -54,9 +54,9 @@ not rotate the master key.
 - [ ] The deployment `.env` file and the release image tag that matches the database backup
 
 Without the Data Protection ring and certificate, stored storage credentials in the database stay unreadable, even
-when the database itself is restored, and the master key kept in the secret store cannot be read back. The platform
-then has no platform recovery recipient for new backups until a master key is available; existing backups still open
-with the recovery file and code.
+when the database itself is restored, and the master key kept in the secret store cannot be read back. The API still
+starts and reports the platform recovery key as unavailable; new encrypted backups are refused until it is readable
+again, while existing backups still open with the recovery file and code.
 
 ## Dev stack key ring
 

@@ -71,8 +71,29 @@ internal static class BpDecryptCli
 
     private static async Task<string> ReadRecoveryCodeAsync(TextReader? input, TextWriter error)
     {
-        if (input is null && !Console.IsInputRedirected) await error.WriteAsync("Recovery code: ");
-        return (await (input ?? Console.In).ReadLineAsync() ?? string.Empty).Trim();
+        if (input is not null) return (await input.ReadLineAsync() ?? string.Empty).Trim();
+        if (Console.IsInputRedirected) return (await Console.In.ReadLineAsync() ?? string.Empty).Trim();
+        await error.WriteAsync("Recovery code: ");
+        var code = ReadHiddenLine();
+        await error.WriteLineAsync();
+        return code.Trim();
+    }
+
+    internal static string ReadHiddenLine(Func<bool, ConsoleKeyInfo>? readKey = null)
+    {
+        readKey ??= intercept => Console.ReadKey(intercept);
+        var characters = new List<char>();
+        while (true)
+        {
+            var key = readKey(true);
+            if (key.Key == ConsoleKey.Enter) return new string(characters.ToArray());
+            if (key.Key == ConsoleKey.Backspace)
+            {
+                if (characters.Count > 0) characters.RemoveAt(characters.Count - 1);
+                continue;
+            }
+            if (!char.IsControl(key.KeyChar)) characters.Add(key.KeyChar);
+        }
     }
 
     private static RSA ImportKey(string pem)

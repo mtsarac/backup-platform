@@ -94,7 +94,6 @@ services:
       BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME: ${BOOTSTRAP_ADMIN_NAME:-}
       BACKUP_PLATFORM_BOOTSTRAP_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
     command: ["--bootstrap-user"]
-    volumes:
     depends_on:
       postgres:
         condition: service_healthy

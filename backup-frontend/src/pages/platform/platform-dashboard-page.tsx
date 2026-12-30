@@ -55,12 +55,14 @@ function DashboardSummary() {
   const encryption = usePlatformEncryptionStatus().data
   return <QueryState forbiddenMessage={platformOnlyMessage} isPending={query.isPending} error={query.error}>
     {data && <>
-      {encryption && (encryption.platformRecovery.configured
+      {encryption && (encryption.platformRecovery.state === 'configured'
         ? <p className={statusLineClass}>
             <StatusBadge level="safe">{tx("Platform kurtarma anahtarı hazır")}</StatusBadge>
             {encryption.platformRecovery.keyId && <span>{tx("Platform kurtarma anahtarı kimliği")}: <code className="font-mono">{encryption.platformRecovery.keyId}</code></span>}
           </p>
-        : <Notice tone="warning">{tx("Platform kurtarma anahtarı yapılandırılmamış: yeni şifreli yedekler yalnızca uygulamanın anahtarıyla açılabilir. Uygulamanın anahtarı kaybolursa bu dosyalar açılamayabilir.")}</Notice>)}
+        : encryption.platformRecovery.state === 'unavailable'
+          ? <Notice tone="warning">{tx('Platform kurtarma anahtarı okunamıyor; yeni şifreli yedekler reddedilir.')}</Notice>
+          : <Notice tone="warning">{tx("Platform kurtarma anahtarı yapılandırılmamış: yeni şifreli yedekler yalnızca uygulamanın anahtarıyla açılabilir. Uygulamanın anahtarı kaybolursa bu dosyalar açılamayabilir.")}</Notice>)}
       <DashboardAttention data={data} status={status.data} isPending={status.isPending} error={status.error} onRetry={() => void status.refetch()} />
       <Card padding="none" className="grid grid-cols-2 xl:grid-cols-4 xl:divide-x xl:divide-border">
         <KpiCard bare icon={Building2} to={platformPaths.tenants} label={tx("Çalışma alanları")} value={data.tenants} />

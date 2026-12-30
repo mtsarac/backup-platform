@@ -7,13 +7,17 @@ using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Audit;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Encryption;
 using BackupPlatform.Identity;
 using BackupPlatform.SecretProviders.Abstractions;
+using BackupPlatform.SecretProviders.DataProtection;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace BackupPlatform.IntegrationTests.Recovery;
@@ -63,6 +67,40 @@ public sealed class PlatformRecoveryIntegrationTests
             await settings.ExecuteScalarAsync();
         await using var command = new NpgsqlCommand("SELECT \"Ciphertext\" FROM platform_secrets WHERE \"Name\" = 'platform-master-key'", connection);
         return (string)(await command.ExecuteScalarAsync())!;
+    }
+
+    private static async Task SetStoredCiphertextAsync(PostgreSqlFixture database, string ciphertext) =>
+        await database.ExecuteAsync($"UPDATE platform_secrets SET \"Ciphertext\" = '{ciphertext.Replace("'", "''")}', \"UpdatedAt\" = now() WHERE \"Name\" = 'platform-master-key';");
+
+    private sealed class RecordingLoggerProvider(List<string> entries) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new RecordingLogger(entries);
+        public void Dispose() { }
+
+        private sealed class RecordingLogger(List<string> entries) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Error;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                if (logLevel >= LogLevel.Error) lock (entries) entries.Add(formatter(state, exception));
+            }
+        }
+    }
+
+    private sealed class BrokenMasterKeySecretStore(ISecretStore inner) : ISecretStore
+    {
+        private static bool IsMasterKey(SecretReference reference) => reference.Name == PlatformMasterKeyService.Secret.Name;
+        public ValueTask<SecretValue> ResolveAsync(SecretReference reference, CancellationToken cancellationToken) =>
+            IsMasterKey(reference) ? throw new SecretUnavailableException() : inner.ResolveAsync(reference, cancellationToken);
+        public Task SetAsync(SecretReference reference, SecretValue value, CancellationToken cancellationToken) =>
+            IsMasterKey(reference) ? throw new SecretUnavailableException() : inner.SetAsync(reference, value, cancellationToken);
+        public Task<bool> DeleteAsync(SecretReference reference, CancellationToken cancellationToken) =>
+            IsMasterKey(reference) ? throw new SecretUnavailableException() : inner.DeleteAsync(reference, cancellationToken);
+        public Task<bool> DestroyAsync(SecretReference reference, CancellationToken cancellationToken) =>
+            IsMasterKey(reference) ? throw new SecretUnavailableException() : inner.DestroyAsync(reference, cancellationToken);
+        public Task<bool> ExistsAsync(SecretReference reference, CancellationToken cancellationToken) =>
+            IsMasterKey(reference) ? Task.FromResult(true) : inner.ExistsAsync(reference, cancellationToken);
     }
 
     private static async Task<JsonElement> PollBackupTaskAsync(BackupApiScenario scenario)
@@ -262,6 +300,162 @@ public sealed class PlatformRecoveryIntegrationTests
             recipient => recipient.GetProperty("type").GetString() == "platform-recovery");
         Assert.Equal(keyId, platformRecipient.GetProperty("keyId").GetString());
         Assert.Equal(1, platformRecipient.GetProperty("keyVersion").GetInt32());
+        });
+    }
+
+    [Fact]
+    public async Task FailedAuditWriteLeavesNoMasterKeyAndStatusStillNotConfigured()
+    {
+        await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
+        {
+            var database = harness.Database;
+            var (world, admin, account, _) = await CreateAsync(database);
+            await using var worldScope = world;
+            await database.ExecuteAsync("""
+                CREATE FUNCTION bp_fail_master_key_audit() RETURNS trigger AS $$
+                BEGIN
+                    IF NEW."Action" = 'platform_master_key.created' THEN RAISE EXCEPTION 'audit write failed'; END IF;
+                    RETURN NEW;
+                END $$ LANGUAGE plpgsql;
+                CREATE TRIGGER bp_fail_master_key_audit BEFORE INSERT ON audit_events FOR EACH ROW EXECUTE FUNCTION bp_fail_master_key_audit();
+                """);
+
+            await Assert.ThrowsAnyAsync<Exception>(async () =>
+            {
+                using var response = await admin.SendAsync(HttpMethod.Post, RecoveryFileRoute, new { currentPassword = account.Password });
+                Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+            });
+            Assert.False(await world.Factory.Services.GetRequiredService<ISecretStore>().ExistsAsync(PlatformMasterKeyService.Secret, default));
+            using var status = await admin.GetAsync(StatusRoute);
+            var recovery = AgentWorld.ReadJson(status).GetProperty("platformRecovery");
+            Assert.Equal("not_configured", recovery.GetProperty("state").GetString());
+            Assert.Equal(JsonValueKind.Null, recovery.GetProperty("keyId").ValueKind);
+            await using var context = database.CreatePlatformContext();
+            Assert.Equal(0, await context.AuditEvents.CountAsync(e => e.Action == AuditActions.PlatformMasterKeyCreated));
+        });
+    }
+
+    [Fact]
+    public async Task DamagedStoredKeyKeepsTheApiUpLogsAnErrorAndReportsUnavailable()
+    {
+        await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
+        {
+            var database = harness.Database;
+            await database.ExecuteAsync("""
+                INSERT INTO platform_secrets ("Name", "Ciphertext", "CreatedAt", "UpdatedAt")
+                VALUES ('platform-master-key', 'damaged-value', now(), now());
+                """);
+            var errors = new List<string>();
+            await using var world = await AgentWorld.CreateAsync(database, configureServices: services =>
+                services.AddLogging(builder => builder.AddProvider(new RecordingLoggerProvider(errors))));
+            using (var health = await world.Anonymous.GetAsync("/health/live")) Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+            lock (errors) Assert.Contains(errors, message => message.Contains("platform_recovery_unavailable", StringComparison.Ordinal));
+
+            var account = await world.SeedUserAsync(platformAdmin: true);
+            var admin = await world.SignInAsync(account);
+            using var status = await admin.GetAsync(StatusRoute);
+            Assert.Equal(HttpStatusCode.OK, status.StatusCode);
+            var recovery = AgentWorld.ReadJson(status).GetProperty("platformRecovery");
+            Assert.Equal("unavailable", recovery.GetProperty("state").GetString());
+            Assert.Equal(JsonValueKind.Null, recovery.GetProperty("keyId").ValueKind);
+
+            await Assert.ThrowsAnyAsync<Exception>(async () =>
+            {
+                using var replace = await admin.SendAsync(HttpMethod.Post, RecoveryFileRoute, new { currentPassword = account.Password });
+                Assert.Equal(HttpStatusCode.InternalServerError, replace.StatusCode);
+            });
+            Assert.Equal("damaged-value", await StoredCiphertextAsync(database));
+        });
+    }
+
+    [Fact]
+    public async Task PollRefusesEncryptedWorkWithoutLeasingUntilTheStoredKeyIsReadable()
+    {
+        await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
+        {
+            var database = harness.Database;
+            await using var scenario = await BackupApiScenario.CreateAsync(database);
+            var platformAdmin = await scenario.World.SeedUserAsync(platformAdmin: true);
+            var admin = await scenario.World.SignInAsync(platformAdmin);
+            var handover = await IssueAsync(admin, platformAdmin.Password);
+            var keyId = handover.GetProperty("keyId").GetString();
+            var original = await StoredCiphertextAsync(database);
+            await SetStoredCiphertextAsync(database, "damaged-value");
+            var jobBody = new
+            {
+                name = "Encrypted backup", agentId = scenario.Agent.AgentId,
+                configuration = new BackupExecutionConfiguration
+                {
+                    Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Local(location: "Backend")],
+                    EncryptionPolicy = "Required"
+                }
+            };
+            await BackupStoreHarness.EnsureConnectionAsync(database, scenario.Setup.Tenant.Id, "local");
+            using var created = await scenario.CreateJobRawAsync(jobBody);
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            var jobId = AgentWorld.ReadJson(created).GetProperty("id").GetGuid();
+            var runId = await scenario.StartRunAsync(jobId);
+
+            using var refused = await scenario.World.PollAsync(scenario.Agent);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, refused.StatusCode);
+            await using (var context = database.CreatePlatformContext())
+            {
+                var attempt = await context.BackupRunAttempts.AsNoTracking().SingleAsync(a => a.RunId == runId);
+                Assert.Equal(BackupStatus.Pending, attempt.Status);
+                Assert.Null(attempt.LeaseToken);
+            }
+
+            await SetStoredCiphertextAsync(database, original);
+            using var poll = await scenario.World.PollAsync(scenario.Agent);
+            Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
+            var task = Assert.Single(AgentWorld.ReadJson(poll).GetProperty("tasks").EnumerateArray());
+            var platformRecipient = Assert.Single(task.GetProperty("backup").GetProperty("encryption").GetProperty("recipients").EnumerateArray(),
+                recipient => recipient.GetProperty("type").GetString() == "platform-recovery");
+            Assert.Equal(keyId, platformRecipient.GetProperty("keyId").GetString());
+        });
+    }
+
+    [Fact]
+    public async Task SecretStoreErrorKeepsTheApiUpAndRefusesEncryptedWorkWithoutLease()
+    {
+        await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
+        {
+            var database = harness.Database;
+            var errors = new List<string>();
+            await using var scenario = await BackupApiScenario.CreateAsync(database, configureServices: services =>
+            {
+                services.AddLogging(builder => builder.AddProvider(new RecordingLoggerProvider(errors)));
+                services.RemoveAll<ISecretStore>();
+                services.AddSingleton<ISecretStore>(provider => new BrokenMasterKeySecretStore(new DataProtectionSecretStore(
+                    provider.GetRequiredService<IDataProtectionProvider>(), provider.GetRequiredService<ISecretCiphertextRepository>())));
+            });
+            lock (errors) Assert.Contains(errors, message => message.Contains("platform_recovery_unavailable", StringComparison.Ordinal));
+            var platformAdmin = await scenario.World.SeedUserAsync(platformAdmin: true);
+            var admin = await scenario.World.SignInAsync(platformAdmin);
+            using var status = await admin.GetAsync(StatusRoute);
+            Assert.Equal(HttpStatusCode.OK, status.StatusCode);
+            Assert.Equal("unavailable", AgentWorld.ReadJson(status).GetProperty("platformRecovery").GetProperty("state").GetString());
+            var jobBody = new
+            {
+                name = "Encrypted backup", agentId = scenario.Agent.AgentId,
+                configuration = new BackupExecutionConfiguration
+                {
+                    Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = [BackupTestDestinations.Local(location: "Backend")],
+                    EncryptionPolicy = "Required"
+                }
+            };
+            await BackupStoreHarness.EnsureConnectionAsync(database, scenario.Setup.Tenant.Id, "local");
+            using var created = await scenario.CreateJobRawAsync(jobBody);
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            var jobId = AgentWorld.ReadJson(created).GetProperty("id").GetGuid();
+            var runId = await scenario.StartRunAsync(jobId);
+
+            using var poll = await scenario.World.PollAsync(scenario.Agent);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, poll.StatusCode);
+            await using var context = database.CreatePlatformContext();
+            var attempt = await context.BackupRunAttempts.AsNoTracking().SingleAsync(a => a.RunId == runId);
+            Assert.Equal(BackupStatus.Pending, attempt.Status);
+            Assert.Null(attempt.LeaseToken);
         });
     }
 }

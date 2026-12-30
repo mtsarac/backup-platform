@@ -19492,14 +19492,14 @@
       },
       "PlatformRecoveryResponse": {
         "required": [
-          "configured",
+          "state",
           "keyId",
           "keyVersion"
         ],
         "type": "object",
         "properties": {
-          "configured": {
-            "type": "boolean"
+          "state": {
+            "type": "string"
           },
           "keyId": {
             "type": [
@@ -19518,13 +19518,13 @@
       },
       "PlatformRecoveryStatusResponse": {
         "required": [
-          "configured",
+          "state",
           "keyId"
         ],
         "type": "object",
         "properties": {
-          "configured": {
-            "type": "boolean"
+          "state": {
+            "type": "string"
           },
           "keyId": {
             "type": [

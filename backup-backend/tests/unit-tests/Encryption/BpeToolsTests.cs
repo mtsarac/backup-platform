@@ -80,7 +80,41 @@ public sealed class BpeToolsTests : IDisposable
         Assert.DoesNotContain(code, result.Err);
         Assert.DoesNotContain("--code", result.Err.Split("usage:")[1]);
         Assert.Equal(2, positional.Code);
+        Assert.DoesNotContain(code, positional.Err);
         Assert.False(File.Exists(Path("plain.bin")));
+    }
+
+    [Fact]
+    public async Task UnknownArgumentValuesAreNotRepeatedInErrors()
+    {
+        var secret = "unknown-secret-value";
+
+        var result = await Decrypt(null, "--in", "a", "--out", "b", "--key", "c", secret);
+
+        Assert.Equal(2, result.Code);
+        Assert.DoesNotContain(secret, result.Err);
+    }
+
+    [Fact]
+    public void InteractiveCodePromptReadsKeysWithoutEchoAndSupportsBackspace()
+    {
+        var keys = new Queue<ConsoleKeyInfo>([
+            new('A', ConsoleKey.A, false, false, false),
+            new('B', ConsoleKey.B, false, false, false),
+            new('\b', ConsoleKey.Backspace, false, false, false),
+            new('C', ConsoleKey.C, false, false, false),
+            new('\r', ConsoleKey.Enter, false, false, false),
+        ]);
+        var intercepted = new List<bool>();
+
+        var line = BpDecryptCli.ReadHiddenLine(intercept =>
+        {
+            intercepted.Add(intercept);
+            return keys.Dequeue();
+        });
+
+        Assert.Equal("AC", line);
+        Assert.All(intercepted, Assert.True);
     }
 
     [Fact]

@@ -80,8 +80,18 @@ _ = app.Services.GetRequiredService<BackupPlatform.Application.Backups.BackupExe
 _ = app.Services.GetRequiredService<BackupPlatform.Application.Backups.BackupSchedulingOptions>();
 _ = app.Services.GetRequiredService<BackupPlatform.Application.Restores.RestoreExecutionOptions>();
 _ = app.Services.GetRequiredService<BackupPlatform.Application.Downloads.ShareRevocationOptions>();
-if (isServing && await app.Services.GetRequiredService<BackupPlatform.Application.Backups.IPlatformRecoveryKeyProvider>().GetAsync(CancellationToken.None) is null)
-    app.Logger.LogWarning("platform_recovery_missing: the platform master key has not been created yet, so newly encrypted artifacts have no platform recovery recipient until a PlatformAdmin creates the recovery file.");
+if (isServing)
+{
+    try
+    {
+        if (await app.Services.GetRequiredService<BackupPlatform.Application.Backups.IPlatformRecoveryKeyProvider>().GetAsync(CancellationToken.None) is null)
+            app.Logger.LogWarning("platform_recovery_missing: the platform master key has not been created yet, so newly encrypted artifacts have no platform recovery recipient until a PlatformAdmin creates the recovery file.");
+    }
+    catch (BackupPlatform.SecretProviders.Abstractions.SecretUnavailableException)
+    {
+        app.Logger.LogError("platform_recovery_unavailable: the stored platform master key cannot be read, so encrypted backups are refused until it is readable.");
+    }
+}
 
 if (isServing && app.Configuration.GetValue<bool>("AgentSecurity:Mtls:Enabled"))
 {

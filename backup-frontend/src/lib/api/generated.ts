@@ -14989,13 +14989,13 @@ export interface components {
             loginIdentifier: null | string;
         };
         PlatformRecoveryResponse: {
-            configured: boolean;
+            state: string;
             keyId: null | string;
             /** Format: int32 */
             keyVersion: null | number;
         };
         PlatformRecoveryStatusResponse: {
-            configured: boolean;
+            state: string;
             keyId: null | string;
         };
         PlatformSummaryResponse: {

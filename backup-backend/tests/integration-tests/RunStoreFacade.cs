@@ -35,7 +35,8 @@ internal sealed class RunStoreFacade(DbContextOptions<PlatformDbContext> options
     public Task<BackupMutationResult> SetPauseAsync(TenantId tenantId, Guid runId, bool resume, DateTimeOffset now, CancellationToken cancellationToken, UserId? actor = null) => For(tenantId).SetPauseAsync(tenantId, runId, resume, now, cancellationToken, actor);
     public Task<IReadOnlyList<TransferCheckpoint>> GetCheckpointsAsync(TenantId tenantId, Guid attemptId, CancellationToken cancellationToken) => _platform.GetCheckpointsAsync(tenantId, attemptId, cancellationToken);
 
-    public Task<BackupClaim?> ClaimNextAsync(TenantId tenantId, AgentId agentId, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken) => _platform.ClaimNextAsync(tenantId, agentId, now, leaseDuration, cancellationToken);
+    public Task<BackupClaim?> ClaimNextAsync(TenantId tenantId, AgentId agentId, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken,
+        Func<BackupRun, Task>? admitCandidate = null) => _platform.ClaimNextAsync(tenantId, agentId, now, leaseDuration, cancellationToken, admitCandidate);
     public Task<BackupClaim?> GetAttemptAsync(TenantId tenantId, AgentId agentId, Guid attemptId, CancellationToken cancellationToken) => _platform.GetAttemptAsync(tenantId, agentId, attemptId, cancellationToken);
     public Task<BackupMutationResult> StartAttemptAsync(BackupLeaseCommand command, CancellationToken cancellationToken) => _platform.StartAttemptAsync(command, cancellationToken);
     public Task<BackupQuotaReservationResult> AdjustQuotaReservationAsync(BackupLeaseCommand command, long sizeBytes, CancellationToken cancellationToken) => _platform.AdjustQuotaReservationAsync(command, sizeBytes, cancellationToken);

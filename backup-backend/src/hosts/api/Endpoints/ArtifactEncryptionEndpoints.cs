@@ -6,6 +6,7 @@ using BackupPlatform.Application.Platform;
 using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Identity;
+using BackupPlatform.SecretProviders.Abstractions;
 
 namespace BackupPlatform.Api.Endpoints;
 
@@ -14,7 +15,7 @@ public sealed class TenantRecoveryKeyRequest
     public string? PublicKeyPem { get; init; }
 }
 
-public sealed record PlatformRecoveryResponse(bool Configured, string? KeyId, int? KeyVersion);
+public sealed record PlatformRecoveryResponse(string State, string? KeyId, int? KeyVersion);
 
 public sealed record TenantRecoveryKeyResponse(string KeyId, int KeyVersion, DateTimeOffset CreatedAt);
 
@@ -25,7 +26,7 @@ public sealed record TenantEncryptionResponse(PlatformRecoveryResponse PlatformR
 
 public sealed record PlatformEncryptionStatusResponse(PlatformRecoveryStatusResponse PlatformRecovery);
 
-public sealed record PlatformRecoveryStatusResponse(bool Configured, string? KeyId);
+public sealed record PlatformRecoveryStatusResponse(string State, string? KeyId);
 
 public sealed class IssueRecoveryFileRequest
 {
@@ -67,8 +68,21 @@ public static class ArtifactEncryptionEndpoints
 
     private static async Task<IResult> GetPlatformEncryptionStatus(IPlatformRecoveryKeyProvider recovery, CancellationToken cancellationToken)
     {
-        var key = await recovery.GetAsync(cancellationToken);
-        return Results.Ok(new PlatformEncryptionStatusResponse(new PlatformRecoveryStatusResponse(key is not null, key?.KeyId)));
+        var (state, key) = await PlatformRecoveryStateAsync(recovery, cancellationToken);
+        return Results.Ok(new PlatformEncryptionStatusResponse(new PlatformRecoveryStatusResponse(state, key?.KeyId)));
+    }
+
+    private static async Task<(string State, PlatformRecoveryKey? Key)> PlatformRecoveryStateAsync(IPlatformRecoveryKeyProvider recovery, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var key = await recovery.GetAsync(cancellationToken);
+            return key is null ? ("not_configured", null) : ("configured", key);
+        }
+        catch (SecretUnavailableException)
+        {
+            return ("unavailable", null);
+        }
     }
 
     private static async Task<IResult> IssueRecoveryFileAsync(IssueRecoveryFileRequest? request, HttpContext context, IIdentityStore identityStore, PasswordHashService passwordHasher,
@@ -152,9 +166,9 @@ public static class ArtifactEncryptionEndpoints
     {
         var tenantKey = await recovery.GetAsync(tenantId, cancellationToken);
         var active = (await keys.ListAsync(tenantId, cancellationToken)).FirstOrDefault(key => key.State == Domain.Backups.TenantWrapKeyState.Active);
-        var platformKey = await platform.GetAsync(cancellationToken);
+        var (platformState, platformKey) = await PlatformRecoveryStateAsync(platform, cancellationToken);
         return new TenantEncryptionResponse(
-            new PlatformRecoveryResponse(platformKey is not null, platformKey?.KeyId, platformKey?.Version),
+            new PlatformRecoveryResponse(platformState, platformKey?.KeyId, platformKey?.Version),
             tenantKey is null ? null : new TenantRecoveryKeyResponse(tenantKey.KeyId, tenantKey.Version, tenantKey.CreatedAt),
             active is null ? null : new TenantActiveWrapKeyResponse(active.Version, active.KeyId, active.State));
     }

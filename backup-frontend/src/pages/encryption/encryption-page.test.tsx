@@ -33,7 +33,7 @@ describe('tenant encryption page', () => {
   })
 
   it('does not show the platform recovery key status to the tenant', async () => {
-    vi.mocked(api.getTenantEncryption).mockResolvedValue(makeTenantEncryption({ platformRecovery: { configured: false, keyId: null, keyVersion: null }, wrapKey: null }))
+    vi.mocked(api.getTenantEncryption).mockResolvedValue(makeTenantEncryption({ platformRecovery: { state: 'not_configured', keyId: null, keyVersion: null }, wrapKey: null }))
     mount()
     expect(await screen.findByText('Kendi kurtarma anahtarınız yok.')).toBeInTheDocument()
     expect(screen.queryByText(/Platform kurtarma anahtarı yapılandırılmamış/)).not.toBeInTheDocument()

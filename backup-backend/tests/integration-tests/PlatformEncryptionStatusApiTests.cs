@@ -22,7 +22,7 @@ public sealed class PlatformEncryptionStatusApiTests(PostgreSqlFixture fixture) 
         using var response = await admin.GetAsync(StatusRoute);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var recovery = AgentWorld.ReadJson(response).GetProperty("platformRecovery");
-        Assert.False(recovery.GetProperty("configured").GetBoolean());
+        Assert.Equal("not_configured", recovery.GetProperty("state").GetString());
         Assert.Equal(JsonValueKind.Null, recovery.GetProperty("keyId").ValueKind);
 
         using var issued = await admin.SendAsync(HttpMethod.Post, RecoveryFileRoute, new { currentPassword = account.Password });
@@ -30,7 +30,7 @@ public sealed class PlatformEncryptionStatusApiTests(PostgreSqlFixture fixture) 
         var body = AgentWorld.ReadJson(issued);
         using var withKey = await admin.GetAsync(StatusRoute);
         var status = AgentWorld.ReadJson(withKey);
-        Assert.True(status.GetProperty("platformRecovery").GetProperty("configured").GetBoolean());
+        Assert.Equal("configured", status.GetProperty("platformRecovery").GetProperty("state").GetString());
         Assert.Equal(body.GetProperty("keyId").GetString(), status.GetProperty("platformRecovery").GetProperty("keyId").GetString());
         Assert.DoesNotContain("PUBLIC KEY", await withKey.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 

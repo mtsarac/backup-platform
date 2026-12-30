@@ -47,7 +47,7 @@ describe('platform recovery file page', () => {
     const downloads: string[] = []
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { downloads.push(this.download) })
     try {
-      renderPlatform(<PlatformRecoveryFilePage />)
+      const { client, unmount } = renderPlatform(<PlatformRecoveryFilePage />)
       const user = userEvent.setup()
 
       await user.type(screen.getByLabelText(/Mevcut şifreniz/), 'secret-pass')
@@ -61,6 +61,9 @@ describe('platform recovery file page', () => {
       expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob))
       expect(downloads).toEqual(['backup-recovery-file.pem'])
       expect(revokeObjectURL).toHaveBeenCalledWith('blob:recovery')
+      unmount()
+      expect(client.getMutationCache().getAll()).toHaveLength(0)
+      expect(client.getQueryCache().getAll()).toHaveLength(0)
     } finally {
       URL.createObjectURL = originalCreate
       URL.revokeObjectURL = originalRevoke

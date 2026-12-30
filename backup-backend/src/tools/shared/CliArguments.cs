@@ -10,9 +10,14 @@ internal sealed class CliArguments
         error = null;
         for (var i = 0; i < args.Count; i++)
         {
-            if (!options.Contains(args[i]) || i + 1 >= args.Count)
+            if (!options.Contains(args[i]))
             {
-                error = $"unexpected or incomplete argument '{args[i]}'";
+                error = "unexpected argument";
+                return null;
+            }
+            if (i + 1 >= args.Count)
+            {
+                error = $"incomplete argument '{args[i]}'";
                 return null;
             }
 

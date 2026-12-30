@@ -5,6 +5,7 @@ using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Backups;
 using BackupCompletion = BackupPlatform.Application.Backups.BackupCompletion;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.SecretProviders.Abstractions;
 using static BackupPlatform.UnitTests.BackupRunTestSupport;
 
 namespace BackupPlatform.UnitTests.Backup;
@@ -24,6 +25,11 @@ public sealed class ArtifactEncryptionPolicyTests
     private sealed class FixedPlatformRecoveryKey(PlatformRecoveryKey? key) : IPlatformRecoveryKeyProvider
     {
         public Task<PlatformRecoveryKey?> GetAsync(CancellationToken cancellationToken) => Task.FromResult(key);
+    }
+
+    private sealed class UnavailablePlatformRecoveryKey : IPlatformRecoveryKeyProvider
+    {
+        public Task<PlatformRecoveryKey?> GetAsync(CancellationToken cancellationToken) => throw new SecretUnavailableException();
     }
 
     private static TenantRecoveryKeyInfo TenantKey() => new(2, TenantKeyId, TenantSpki, Now);
@@ -73,6 +79,21 @@ public sealed class ArtifactEncryptionPolicyTests
         var run = RunWith("Required");
         var orchestrator = new BackupOrchestrator(new Store(run), new Store(run), TimeProvider.System);
         await Assert.ThrowsAsync<InvalidOperationException>(() => orchestrator.ClaimAsync(Identity(run), default));
+    }
+
+    [Fact]
+    public async Task AnUnavailablePlatformKeyRefusesEncryptedWorkBeforeItIsClaimed()
+    {
+        var (orchestrator, _, identity, store) = SetupWithStore("Required", new UnavailablePlatformRecoveryKey());
+        await Assert.ThrowsAsync<SecretUnavailableException>(() => orchestrator.ClaimAsync(identity, default));
+        Assert.Equal(0, store.Claimed);
+    }
+
+    [Fact]
+    public async Task AnUnavailablePlatformKeyDoesNotStopUnencryptedWork()
+    {
+        var (orchestrator, _, identity) = Setup("Off", new UnavailablePlatformRecoveryKey());
+        Assert.Null((await orchestrator.ClaimAsync(identity, default))!.Encryption);
     }
 
     [Fact]
@@ -347,12 +368,18 @@ public sealed class ArtifactEncryptionPolicyTests
     private sealed class Store(BackupRun run) : IBackupRunStore, IBackupRunPlatformStore
     {
         public BackupRun Run => run;
+        public int Claimed;
         public Task<BackupJob?> FindJobByIdempotencyKeyAsync(TenantId tenantId, string idempotencyKey, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BackupCompletion? Completed;
         public Task<IReadOnlyList<TransferCheckpoint>> GetCheckpointsAsync(TenantId tenantId, Guid attemptId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<TransferCheckpoint>>([]);
         public Task<BackupMutationResult> SetPauseAsync(TenantId tenantId, Guid runId, bool resume, DateTimeOffset now, CancellationToken cancellationToken, UserId? actor = null) => throw new NotSupportedException();
-        public Task<BackupClaim?> ClaimNextAsync(TenantId tenantId, AgentId agentId, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken) =>
-            Task.FromResult<BackupClaim?>(new BackupClaim(run, run.CurrentAttempt));
+        public async Task<BackupClaim?> ClaimNextAsync(TenantId tenantId, AgentId agentId, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken,
+            Func<BackupRun, Task>? admitCandidate = null)
+        {
+            if (admitCandidate is not null && run.Configuration.EncryptionPolicy != "Off") await admitCandidate(run);
+            Claimed++;
+            return new BackupClaim(run, run.CurrentAttempt);
+        }
         public Task<BackupClaim?> GetAttemptAsync(TenantId tenantId, AgentId agentId, Guid attemptId, CancellationToken cancellationToken) =>
             Task.FromResult<BackupClaim?>(new BackupClaim(run, run.CurrentAttempt));
         public Task<BackupMutationResult> CompleteAttemptAsync(BackupLeaseCommand command, BackupCompletion completion, CancellationToken cancellationToken)

@@ -155,7 +155,14 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
 
     public async Task<BackupTaskSnapshot?> ClaimAsync(AgentIdentity identity, CancellationToken cancellationToken)
     {
-        var claim = await platformStore.ClaimNextAsync(identity.TenantId, identity.AgentId, time.GetUtcNow(), LeaseDuration, cancellationToken);
+        PlatformRecoveryKey? platform = null;
+        var recoveryRead = false;
+        var claim = await platformStore.ClaimNextAsync(identity.TenantId, identity.AgentId, time.GetUtcNow(), LeaseDuration, cancellationToken,
+            recovery is null ? null : async _ =>
+            {
+                platform = await recovery.GetAsync(cancellationToken);
+                recoveryRead = true;
+            });
         if (claim is null) return null;
         var policy = claim.Run.Configuration.EncryptionPolicy;
         BackupEncryptionInstruction? encryption = null;
@@ -163,7 +170,8 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         {
             var key = await (wrapKeys ?? throw new InvalidOperationException("Encryption requires a tenant wrap key store.")).EnsureActiveAsync(claim.Run.TenantId, cancellationToken);
             var recipients = new List<BackupEncryptionRecipient> { Recipient(BackupRecipientTypes.TenantWrap, key.Version, key.KeyId, key.PublicKeySpki) };
-            if (recovery is not null && await recovery.GetAsync(cancellationToken) is { } platform) recipients.Add(Recipient(BackupRecipientTypes.PlatformRecovery, platform.Version, platform.KeyId, platform.PublicKeySpki));
+            if (recovery is not null && !recoveryRead) platform = await recovery.GetAsync(cancellationToken);
+            if (platform is not null) recipients.Add(Recipient(BackupRecipientTypes.PlatformRecovery, platform.Version, platform.KeyId, platform.PublicKeySpki));
             if (tenantRecoveryKeys is not null && await tenantRecoveryKeys.GetAsync(claim.Run.TenantId, cancellationToken) is { } tenantKey)
                 recipients.Add(Recipient(BackupRecipientTypes.TenantRecovery, tenantKey.Version, tenantKey.KeyId, tenantKey.PublicKeySpki));
             encryption = new BackupEncryptionInstruction { Required = policy == "Required", Recipients = recipients };

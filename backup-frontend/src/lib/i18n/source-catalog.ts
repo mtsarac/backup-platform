@@ -4416,4 +4416,5 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Kurtarma dosyasını indir": { tr: "Kurtarma dosyasını indir", en: "Download recovery file" },
   "Platform kurtarma dosyası yenilendi": { tr: "Platform kurtarma dosyası yenilendi", en: "Platform recovery file was renewed" },
   "Platform ana anahtarı oluşturuldu": { tr: "Platform ana anahtarı oluşturuldu", en: "Platform master key created" },
+  "Platform kurtarma anahtarı okunamıyor; yeni şifreli yedekler reddedilir.": { tr: "Platform kurtarma anahtarı okunamıyor; yeni şifreli yedekler reddedilir.", en: "The platform recovery key cannot be read; new encrypted backups are refused." },
 }

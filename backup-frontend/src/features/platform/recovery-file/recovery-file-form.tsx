@@ -1,5 +1,4 @@
 import { useId, useState, type FormEvent } from 'react'
-import { useMutation } from '@tanstack/react-query'
 import { tx, useLanguage } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
@@ -27,17 +26,23 @@ export function RecoveryFileForm() {
   useLanguage()
   const [password, setPassword] = useState('')
   const [handover, setHandover] = useState<RecoveryFileHandover | null>(null)
-  const issue = useMutation({ mutationFn: (currentPassword: string) => issueRecoveryFile(currentPassword), retry: false })
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<unknown>(null)
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
-    if (issue.isPending || !password.trim()) return
-    issue.mutate(password, {
-      onSuccess: data => {
-        setHandover(data)
-        setPassword('')
-      },
-    })
+    if (pending || !password.trim()) return
+    setPending(true)
+    setError(null)
+    try {
+      const data = await issueRecoveryFile(password)
+      setHandover(data)
+      setPassword('')
+    } catch (caught) {
+      setError(caught)
+    } finally {
+      setPending(false)
+    }
   }
 
   return <Section title={tx('Kurtarma dosyası')} description={tx('Platformun acil durum kurtarma dosyasını ve kodunu oluşturun veya yenileyin.')}>
@@ -50,13 +55,13 @@ export function RecoveryFileForm() {
       <form id={formId} onSubmit={submit} noValidate className="space-y-4">
         <Field label={tx('Mevcut şifreniz')} hint={tx('Dosyayı oluşturmadan veya yenilemeden önce mevcut şifrenizi doğrulayın.')} required>
           {control => <TextInput {...control} type="password" autoComplete="current-password" value={password}
-            onChange={event => { setPassword(event.target.value); issue.reset() }} />}
+            onChange={event => { setPassword(event.target.value); setError(null) }} />}
         </Field>
-        <Button type="submit" disabled={issue.isPending || !password.trim()}>
-          {issue.isPending ? tx('Oluşturuluyor…') : handover ? tx('Yeni dosya ve kod oluştur') : tx('Kurtarma dosyasını oluştur')}
+        <Button type="submit" disabled={pending || !password.trim()}>
+          {pending ? tx('Oluşturuluyor…') : handover ? tx('Yeni dosya ve kod oluştur') : tx('Kurtarma dosyasını oluştur')}
         </Button>
       </form>
-      {issue.isError && <ErrorNotice error={issue.error} />}
+      {Boolean(error) && <ErrorNotice error={error} />}
       {handover && <Notice tone="success" title={handover.created ? tx('Kurtarma dosyası oluşturuldu.') : tx('Kurtarma dosyası yenilendi.')}>
         <div className="space-y-3">
           <Facts columns={1}>
