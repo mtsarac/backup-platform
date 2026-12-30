@@ -1,9 +1,7 @@
-using BackupPlatform.Agents.Capabilities;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Backups;
-using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Backups;
 using BackupPlatform.IntegrationTests.Quota;
@@ -50,11 +48,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests
                 new BackupDestinationReport("central", central.Id, "Verified", "Succeeded", "Verified", null, centralKey, false, T0, T0),
                 new BackupDestinationReport("sftp", sftp.Id, "Verified", "Succeeded", "Verified", null, sftpKey, false, T0, T0)
             ]), T0);
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            context.AgentCapabilities.Add(new AgentCapabilityRecord(agent.AgentId, agent.TenantId, ReplicaLifecycleProtocol.Capability, CapabilitySupport.Supported, null, "repair-tests", T0));
-            await context.SaveChangesAsync();
-        }
         var artifact = await fixture.CreatePlatformContext().BackupArtifacts.SingleAsync(a => a.TenantId == agent.TenantId && a.AttemptId == claim.Attempt.Id);
         var store = new ReplicaRepairStoreFacade(World.Options());
         var service = new ReplicaRepairService(store, store, null!, new MutableClock(BackupStoreHarness.T0), NullLogger<ReplicaRepairService>.Instance);

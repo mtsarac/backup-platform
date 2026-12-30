@@ -4,7 +4,6 @@ using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Restores;
 using BackupPlatform.Domain.Storage;
-using BackupPlatform.Contracts.Storage;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -257,7 +256,6 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
 
     [Theory]
     [InlineData("offline")]
-    [InlineData("unsupported")]
     [InlineData("expired")]
     public async Task CapacityAndHealthReadsAgreeWhenFreshAgentMeasurementIsNoLongerApplicable(string reason)
     {
@@ -278,14 +276,6 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
         using (var summary = await scenario.Admin.GetAsync(scenario.Root + "/observability/health-summary"))
             Assert.Single(AgentWorld.ReadJson(summary).GetProperty("capacityRisks").EnumerateArray());
         if (reason == "offline") scenario.Clock.Advance(TimeSpan.FromSeconds(121));
-        else if (reason == "unsupported")
-        {
-            var unsupported = AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(CapacityProbeProtocol.Capability, "Unsupported"));
-            using var sync = await scenario.World.SyncCapabilitiesAsync(scenario.Agent, unsupported);
-            Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
-            using var heartbeat = await scenario.World.HeartbeatAsync(scenario.Agent, AgentWorld.Heartbeat(capabilityRevision: unsupported.Revision));
-            Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
-        }
         else
         {
             await using var db = fixture.CreatePlatformContext();
@@ -403,11 +393,8 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
         var scenario = await BackupApiScenario.CreateAsync(fixture);
         await scenario.World.Factory.Services.GetRequiredService<BackupPlatform.Api.Storage.StorageCapacityPeriodicProbeWorker>().StopAsync(CancellationToken.None);
         var capabilities = AgentWorld.CapabilitySnapshot(
-            AgentWorld.CapabilityReport(BackupTaskProtocol.MultiDestinationCapability),
             AgentWorld.CapabilityReport("mssql.backup.full"),
-            AgentWorld.CapabilityReport("postgres.backup.full"),
-            AgentWorld.CapabilityReport(BackupTaskProtocol.UploadBandwidthLimitCapability),
-            AgentWorld.CapabilityReport(CapacityProbeProtocol.Capability));
+            AgentWorld.CapabilityReport("postgres.backup.full"));
         using (var sync = await scenario.World.SyncCapabilitiesAsync(scenario.Agent, capabilities)) Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
         using (var heartbeat = await scenario.World.HeartbeatAsync(scenario.Agent, AgentWorld.Heartbeat(capabilityRevision: capabilities.Revision))) Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
         return scenario;

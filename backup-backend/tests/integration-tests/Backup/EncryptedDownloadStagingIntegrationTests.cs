@@ -31,7 +31,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         var prepared = (await service.PrepareAsync(scenario.Backup.Backup.Setup.Tenant.Id, scenario.Accepted.ArtifactId,
             scenario.Backup.Backup.Setup.Account.UserId.Value, new PrepareDownloadRequest(Decrypt: true), default))!;
         var session = (await store.GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, prepared.SessionId, default))!;
-        using var spool = new AgentDownloadSpool(scenario.Backup.Clock, NullLogger<AgentDownloadSpool>.Instance);
+        using var spool = new AgentDownloadSpool(NullLogger<AgentDownloadSpool>.Instance);
         string staging;
         using (var probe = spool.CreateFile()) staging = Path.GetDirectoryName(probe.Name)!;
         var http = new DefaultHttpContext();

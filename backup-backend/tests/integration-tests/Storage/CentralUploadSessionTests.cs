@@ -209,12 +209,6 @@ public sealed class CentralUploadSessionTests(PostgreSqlFixture fixture) : IClas
         var key = await AdmissionTestKit.CreatePolicyAsync(quota);
         await quota.AssignAsync(scenario.Setup.Tenant.Id, await quota.PlanAsync(100, key));
         scenario.Clock.Advance(TimeSpan.FromSeconds(2));
-        await using var db = fixture.CreatePlatformContext();
-        db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
-            BackupTaskProtocol.QuotaBoundedUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
-        db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
-            BackupTaskProtocol.QuotaDecisionCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
-        await db.SaveChangesAsync();
         using var created = await scenario.CreateJobRawAsync(new
         {
             name = "Central upload", agentId = scenario.Agent.AgentId,

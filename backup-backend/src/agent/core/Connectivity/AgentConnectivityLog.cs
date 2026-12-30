@@ -6,8 +6,8 @@ namespace BackupPlatform.Agent.Core.Connectivity;
 public sealed partial class AgentConnectivityService
 {
     [LoggerMessage(EventId = 1, Level = LogLevel.Information,
-        Message = "Agent connectivity started: AgentId={AgentId} BackendHost={BackendHost} Protocol={ProtocolVersion} HeartbeatInterval={HeartbeatInterval} PollInterval={PollInterval} PushFallbackDelay={PushFallbackDelay}")]
-    private partial void LogStarted(Guid agentId, string backendHost, string protocolVersion, TimeSpan heartbeatInterval, TimeSpan pollInterval, TimeSpan pushFallbackDelay);
+        Message = "Agent connectivity started: AgentId={AgentId} BackendHost={BackendHost} Protocol={ProtocolVersion} HeartbeatInterval={HeartbeatInterval} PollInterval={PollInterval}")]
+    private partial void LogStarted(Guid agentId, string backendHost, string protocolVersion, TimeSpan heartbeatInterval, TimeSpan pollInterval);
 
     [LoggerMessage(EventId = 2, Level = LogLevel.Information, Message = "Agent connectivity stopped: AgentId={AgentId}")]
     private partial void LogStopped(Guid agentId);
@@ -34,14 +34,8 @@ public sealed partial class AgentConnectivityService
     [LoggerMessage(EventId = 16, Level = LogLevel.Information, Message = "Poll hint received: AgentId={AgentId} Reason={Reason}")]
     private partial void LogPollHint(Guid agentId, string reason);
 
-    [LoggerMessage(EventId = 20, Level = LogLevel.Information, Message = "Polling fallback active: AgentId={AgentId} PushUnavailableFor={Unavailable} PollPeriod={PollPeriod}")]
-    private partial void LogPollingActivated(Guid agentId, TimeSpan unavailable, TimeSpan pollPeriod);
-
-    [LoggerMessage(EventId = 21, Level = LogLevel.Information, Message = "Polling fallback idle, push channel is back: AgentId={AgentId}")]
-    private partial void LogPollingDeactivated(Guid agentId);
-
-    [LoggerMessage(EventId = 22, Level = LogLevel.Debug, Message = "Poll succeeded: AgentId={AgentId} Tasks={TaskCount} NextPollAfterSeconds={NextPollAfterSeconds} PollingActive={PollingActive}")]
-    private partial void LogPollSucceeded(Guid agentId, int taskCount, int nextPollAfterSeconds, bool pollingActive);
+    [LoggerMessage(EventId = 22, Level = LogLevel.Debug, Message = "Poll succeeded: AgentId={AgentId} Tasks={TaskCount} NextPollAfterSeconds={NextPollAfterSeconds}")]
+    private partial void LogPollSucceeded(Guid agentId, int taskCount, int nextPollAfterSeconds);
 
     [LoggerMessage(EventId = 23, Level = LogLevel.Warning,
         Message = "Poll failed: AgentId={AgentId} Failure={Failure} Reason={Reason} ConsecutiveFailures={RetryCount} NextPollIn={Delay} BackendHost={BackendHost}")]

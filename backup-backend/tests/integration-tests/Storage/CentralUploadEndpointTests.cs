@@ -99,17 +99,6 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
             services.RemoveAll<IBackupStorageResolver>();
             services.AddSingleton<IBackupStorageResolver>(bound ? new TenantCentral(root) : new UnboundStorage());
         });
-        await using (var db = fixture.CreatePlatformContext())
-        {
-            if (firstBackup)
-            {
-                db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
-                    BackupTaskProtocol.QuotaBoundedUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
-                db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
-                    BackupTaskProtocol.QuotaDecisionCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
-            }
-            await db.SaveChangesAsync();
-        }
         if (firstBackup && limit is { } packageBytes)
         {
             var quota = new QuotaWorld(fixture);
@@ -826,18 +815,6 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
             var agents = new List<EnrolledAgent> { scenario.Agent };
             for (var i = 0; i < 3; i++)
                 agents.Add(await scenario.World.DeclareBackupCapabilityAsync(await scenario.World.EnrollAsync(scenario.Setup)));
-
-            await using (var capDb = fixture.CreatePlatformContext())
-            {
-                foreach (var enrolled in agents)
-                {
-                    capDb.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(enrolled.AgentId), tenant,
-                        BackupTaskProtocol.QuotaBoundedUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
-                    capDb.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(enrolled.AgentId), tenant,
-                        BackupTaskProtocol.QuotaDecisionCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
-                }
-                await capDb.SaveChangesAsync();
-            }
 
             var starts = new List<(EnrolledAgent Agent, Guid Job, Guid Run, TaskClaim Claim, string Key)>();
             for (var i = 0; i < agents.Count; i++)

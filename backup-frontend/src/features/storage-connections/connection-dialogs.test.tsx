@@ -30,13 +30,10 @@ function mount() {
 
 beforeEach(() => { vi.mocked(getAgents).mockResolvedValue([]) })
 
-it.each([
-  ['offline', agent('offline', []), 'Bu yedekleme bilgisayarı çevrimdışı. Disk ve klasör seçmek için bilgisayarı çevrimiçi yapın.'],
-  ['outdated', agent('online', []), 'Bu bilgisayardaki yedekleme programı klasör seçmek için çok eski. Programı güncelleyin.'],
-])('shows the stored folder path as read-only text for an %s computer', async (_name, current, notice) => {
-  vi.mocked(getAgents).mockResolvedValue([current])
+it('shows the stored folder path as read-only text for an offline computer', async () => {
+  vi.mocked(getAgents).mockResolvedValue([agent('offline', [])])
   const { container } = mount()
-  expect(await screen.findByText(notice)).toBeVisible()
+  expect(await screen.findByText('Bu yedekleme bilgisayarı çevrimdışı. Disk ve klasör seçmek için bilgisayarı çevrimiçi yapın.')).toBeVisible()
   const path = await screen.findByText('/srv/backups')
   expect(path.tagName).toBe('CODE')
   expect(screen.queryByRole('textbox', { name: /Disk adı/ })).not.toBeInTheDocument()

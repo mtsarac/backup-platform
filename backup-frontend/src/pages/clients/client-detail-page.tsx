@@ -21,7 +21,6 @@ import { AgentLogs } from '@/features/agent-logs/agent-logs'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { backupJobQueryKeys } from '@/features/backup-jobs/hooks'
 import { formatDateTime } from '@/lib/format'
-import { supportsDiscovery } from '@/features/discovery/status'
 import { useUrlParams, oneOf } from '@/features/lists/url-params'
 import { AgentDatabases } from './agent-databases'
 import { BandwidthLimitRow } from '@/features/upload-bandwidth/bandwidth-limit-section'
@@ -85,7 +84,7 @@ function AgentDetailContent({ tenantId, id }: { tenantId: string; id: string }) 
         {tab === 'overview' && <AgentOverview agent={agent} />}
         {tab === 'databases' && (agent.status === 'Revoked'
           ? <Notice tone="info">{tx('Bilgisayar iptal edildiği için veritabanı listesi gösterilmiyor.')}</Notice>
-          : <AgentDatabases agentId={id} supported={supportsDiscovery(agent.capabilities)} />)}
+          : <AgentDatabases agentId={id} />)}
         {tab === 'jobs' && <BackupJobList agentId={id} />}
         {tab === 'sources' && <AgentSources agentId={id} />}
         {tab === 'disks' && <AgentDisks agentId={id} isWindows={agent.platform === 'Windows'} />}

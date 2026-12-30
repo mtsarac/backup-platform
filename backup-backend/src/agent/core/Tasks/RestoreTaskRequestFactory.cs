@@ -50,7 +50,7 @@ public sealed class RestoreTaskRequestFactory(
                     ExpectedChecksum = new ContentChecksum(ChecksumAlgorithm.Sha256, part.Source.Checksum),
                     Decryption = decryption,
                     BackupType = part.BackupType,
-                    StorageOverride = part.Source.Access is "BackendRelayed" or "AgentDirect" or "CentralStorage"
+                    StorageOverride = part.Source.Access is "AgentDirect" or "CentralStorage"
                         ? (storageFactory ?? throw new RestoreTaskRequestException(RestoreAgentFailureCodes.AgentNotConfigured)).CreateRestore(task, part)
                         : LocalVolumeOverride(part.Source)
                 });

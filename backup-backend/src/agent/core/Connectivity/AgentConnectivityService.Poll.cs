@@ -9,7 +9,6 @@ public sealed partial class AgentConnectivityService
         long? requestedAt = null;
         long? scheduledAt = null;
         long? notBefore = null;
-        var pollingActive = false;
         var pollFailures = 0;
         var serverPollAfter = TimeSpan.Zero;
         Restriction? retryWindow = null;
@@ -17,14 +16,11 @@ public sealed partial class AgentConnectivityService
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            bool pushUp, catchUp, hint;
-            long downSince;
+            bool catchUp, hint;
             Restriction? restriction;
             long attempt;
             lock (_gate)
             {
-                pushUp = _pushUp;
-                downSince = _pushDownSince;
                 catchUp = _catchUpRequested;
                 hint = _hintRequested;
                 _catchUpRequested = false;
@@ -41,75 +37,39 @@ public sealed partial class AgentConnectivityService
             {
                 requestedAt ??= now;
             }
-
-            long? activateAt = null;
-            if (pushUp && !_options.PollWhilePushConnected)
+            scheduledAt ??= now;
+            var due = requestedAt is { } request ? Math.Min(request, scheduledAt.Value) : scheduledAt.Value;
+            if (lastPollAt is { } previous)
             {
-                if (pollingActive)
-                {
-                    pollingActive = false;
-                    scheduledAt = null;
-                    Update(static s => s with { PollingActive = false });
-                    LogPollingDeactivated(Identity.AgentId);
-                }
+                due = Math.Max(due, After(previous, _options.MinimumPollSpacing));
             }
-            else if (!pollingActive)
+            if (notBefore is { } floor)
             {
-                activateAt = _options.PollWhilePushConnected ? now : After(downSince, _options.PushFallbackDelay);
-                if (now >= activateAt)
-                {
-                    pollingActive = true;
-                    activateAt = null;
-                    scheduledAt = lastPollAt is { } last ? Math.Max(now, After(last, PollPeriod(serverPollAfter))) : now;
-                    Update(static s => s with { PollingActive = true });
-                    LogPollingActivated(Identity.AgentId, _time.GetElapsedTime(downSince), PollPeriod(serverPollAfter));
-                }
+                due = Math.Max(due, floor);
             }
-
-            var due = (requestedAt, scheduledAt) switch
+            if (restriction is not null)
             {
-                (null, null) => (long?)null,
-                (long r, null) => r,
-                (null, long s) => s,
-                (long r, long s) => Math.Min(r, s),
-            };
-            long? wakeAt = activateAt;
-            if (due is { } dueAt)
+                retryWindow ??= restriction;
+                due = Math.Max(due, restriction.RetryAt);
+            }
+            if (due <= now)
             {
-                if (lastPollAt is { } previous)
-                {
-                    dueAt = Math.Max(dueAt, After(previous, _options.MinimumPollSpacing));
-                }
-                if (notBefore is { } floor)
-                {
-                    dueAt = Math.Max(dueAt, floor);
-                }
                 if (restriction is not null)
                 {
-                    retryWindow ??= restriction;
-                    dueAt = Math.Max(dueAt, restriction.RetryAt);
+                    await RefreshIdentityIfRejectedAsync(restriction, cancellationToken).ConfigureAwait(false);
                 }
-                if (dueAt <= now)
-                {
-                    if (restriction is not null)
-                    {
-                        await RefreshIdentityIfRejectedAsync(restriction, cancellationToken).ConfigureAwait(false);
-                    }
-                    await _time.ObserveAdmissionAsync("poll", cancellationToken).ConfigureAwait(false);
-                    var outcome = await PollOnceAsync(cursor, pollingActive, pollFailures, serverPollAfter, attempt, cancellationToken).ConfigureAwait(false);
-                    retryWindow = null;
-                    lastPollAt = Now;
-                    requestedAt = null;
-                    cursor = outcome.Cursor ?? cursor;
-                    pollFailures = outcome.Failures;
-                    serverPollAfter = outcome.ServerPollAfter;
-                    notBefore = outcome.NotBefore is { } wait ? After(lastPollAt.Value, wait) : null;
-                    scheduledAt = pollingActive ? After(lastPollAt.Value, outcome.NextDelay) : null;
-                    continue;
-                }
-                wakeAt = wakeAt is { } other ? Math.Min(other, dueAt) : dueAt;
+                var outcome = await PollOnceAsync(cursor, pollFailures, serverPollAfter, attempt, cancellationToken).ConfigureAwait(false);
+                retryWindow = null;
+                lastPollAt = Now;
+                requestedAt = null;
+                cursor = outcome.Cursor ?? cursor;
+                pollFailures = outcome.Failures;
+                serverPollAfter = outcome.ServerPollAfter;
+                notBefore = outcome.NotBefore is { } wait ? After(lastPollAt.Value, wait) : null;
+                scheduledAt = After(lastPollAt.Value, outcome.NextDelay);
+                continue;
             }
-            await WaitForWakeAsync(wakeAt is { } target ? Until(target) : null, cancellationToken).ConfigureAwait(false);
+            await WaitForWakeAsync(Until(due), cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -118,7 +78,7 @@ public sealed partial class AgentConnectivityService
     private TimeSpan PollPeriod(TimeSpan serverPollAfter) =>
         TimeSpan.FromTicks(Math.Max(_options.PollInterval.Ticks, serverPollAfter.Ticks));
 
-    private async Task<PollOutcome> PollOnceAsync(string? cursor, bool pollingActive, int failures, TimeSpan serverPollAfter, long attempt, CancellationToken cancellationToken)
+    private async Task<PollOutcome> PollOnceAsync(string? cursor, int failures, TimeSpan serverPollAfter, long attempt, CancellationToken cancellationToken)
     {
         var identity = Identity;
         var result = await GuardAsync("poll", () => _client.PollAsync(identity, cursor, cancellationToken)).ConfigureAwait(false);
@@ -127,9 +87,7 @@ public sealed partial class AgentConnectivityService
             var response = result.Value;
             var next = response.NextPollAfterSeconds > 0 ? TimeSpan.FromSeconds(response.NextPollAfterSeconds) : TimeSpan.Zero;
             ClearRestriction(attempt);
-            var polledAt = _time.GetUtcNow();
-            Update(s => s with { ConsecutivePollFailures = 0, LastSuccessfulPollUtc = polledAt });
-            LogPollSucceeded(identity.AgentId, response.Tasks.Count, response.NextPollAfterSeconds, pollingActive);
+            LogPollSucceeded(identity.AgentId, response.Tasks.Count, response.NextPollAfterSeconds);
             if (_taskSink is not null)
             {
                 foreach (var task in response.Tasks)
@@ -143,7 +101,6 @@ public sealed partial class AgentConnectivityService
 
         var failure = result.Failure;
         failures++;
-        Update(s => s with { ConsecutivePollFailures = failures });
         var period = PollPeriod(serverPollAfter);
         TimeSpan nextDelay;
         TimeSpan notBefore;

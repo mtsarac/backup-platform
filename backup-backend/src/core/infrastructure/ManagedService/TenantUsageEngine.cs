@@ -249,13 +249,6 @@ internal static class TenantUsageEngine
         return !await context.QuotaReservations.AsNoTracking().AnyAsync(row => row.TenantId == run.TenantId && row.RunId == run.Id, cancellationToken);
     }
 
-    internal static Task<bool> SupportsQuotaBoundedUploadAsync(
-        PlatformDbContext context, TenantId tenantId, AgentId agentId, CancellationToken cancellationToken,
-        string capability = BackupPlatform.Contracts.Backups.BackupTaskProtocol.QuotaBoundedUploadCapability) =>
-        context.AgentCapabilities.AsNoTracking().AnyAsync(record => record.TenantId == tenantId && record.AgentId == agentId
-            && record.Identifier == capability
-            && record.Support == BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, cancellationToken);
-
     public static async Task<StoredArtifact?> ReadArtifactAsync(
         PlatformDbContext context, TenantId tenantId, Guid artifactId, CancellationToken cancellationToken)
     {

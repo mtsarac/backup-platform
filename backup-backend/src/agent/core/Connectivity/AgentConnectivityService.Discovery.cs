@@ -11,16 +11,14 @@ public sealed partial class AgentConnectivityService
         {
             return;
         }
-        _time.StartOperation("discovery scan");
         _discoveryScan = Task.Run(() => RunDiscoveryScanAsync(_discovery, identity, cancellationToken), CancellationToken.None);
     }
 
     private async Task RunDiscoveryScanAsync(IDiscoveryScanRunner discovery, AgentLocalIdentity identity, CancellationToken cancellationToken)
     {
-        _time.EnterOperation("discovery scan");
         try
         {
-            await _time.ObserveAsync("discovery scan", discovery.RunAsync(identity, cancellationToken)).ConfigureAwait(false);
+            await discovery.RunAsync(identity, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -32,7 +30,6 @@ public sealed partial class AgentConnectivityService
         finally
         {
             Volatile.Write(ref _discoveryScanRunning, 0);
-            _time.EndOperation("discovery scan");
         }
     }
 }

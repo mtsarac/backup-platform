@@ -26,12 +26,7 @@ public static class AgentHostServiceCollectionExtensions
         services.AddSingleton<IValidateOptions<AgentHostOptions>, AgentHostOptionsValidator>();
 
         services.TryAddSingleton<TimeProvider>(static _ => new ServerAlignedTimeProvider(TimeProvider.System));
-        services.AddSingleton(static provider =>
-        {
-            var connectivity = provider.GetRequiredService<IOptions<AgentHostOptions>>().Value.Connectivity;
-            connectivity.PollWhilePushConnected = true;
-            return connectivity;
-        });
+        services.AddSingleton(static provider => provider.GetRequiredService<IOptions<AgentHostOptions>>().Value.Connectivity);
         services.AddSingleton(static provider =>
         {
             var connectivity = provider.GetRequiredService<IOptions<AgentHostOptions>>().Value.Connectivity;

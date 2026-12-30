@@ -174,10 +174,6 @@ public sealed class BackupTaskRequestFactory(IBackupTaskCredentialResolver crede
                 {
                     throw new ArgumentException("The external storage configuration is invalid.");
                 }
-                if (!destination.Direct && destination.StorageExecutionLocation != "Backend")
-                {
-                    throw new ArgumentException("The backend-relayed storage configuration is invalid.");
-                }
             }
         }
         if (!HasValidAuthentication(configuration.IntegratedSecurity, configuration.DatabaseCredentialReference))

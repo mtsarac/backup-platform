@@ -202,7 +202,6 @@ public sealed class ScheduledBackupRunTests
 
     [Theory]
     [InlineData(BackupAdmissionDenialCodes.QuotaSizeUnknown)]
-    [InlineData(BackupAdmissionDenialCodes.QuotaBoundedUploadUnsupported)]
     public void UnsafeQuotaAdmissionCanBeRecordedWithoutClaimingTheQuotaIsFull(string reason)
     {
         var occurrence = new BackupScheduleOccurrence(Guid.NewGuid(), TenantId.New(), Guid.NewGuid(), BackupTypes.Full, Occurrence,

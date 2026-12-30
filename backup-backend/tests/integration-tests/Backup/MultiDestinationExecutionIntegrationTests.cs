@@ -31,7 +31,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         public IReadOnlyList<(string Provider, StorageConnection Connection)> All => [("central", Central), ("sftp", Sftp), ("google-drive", Drive)];
     }
 
-    private async Task<Multi> SetupAsync(bool capable = true, int required = 2, bool scheduled = false, QuotaAccountingMode? mode = null)
+    private async Task<Multi> SetupAsync(int required = 2, bool scheduled = false, QuotaAccountingMode? mode = null)
     {
         var policy = await World.CreatePolicyAsync(mode ?? QuotaAccountingMode.LogicalArtifactBytes);
         var agent = await World.AgentAsync(null, policy.Key);
@@ -47,22 +47,17 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         var job = new BackupJob(Guid.NewGuid(), agent.TenantId, "Replicated", agent.AgentId, configuration, T0, null, BackupOverlapPolicy.Queue,
             schedule is null ? null : [BackupPlanEntry.Create(BackupTypes.Full, schedule)]);
         job = (await World.RunStore().CreateJobAsync(job, default))!;
-        await SetCapabilityAsync(agent, capable ? CapabilitySupport.Supported : null);
+        await SetCapabilityAsync(agent);
         return new Multi(agent, job, central, sftp, drive);
     }
 
-    private async Task SetCapabilityAsync(StoreAgent agent, CapabilitySupport? support)
+    private async Task SetCapabilityAsync(StoreAgent agent)
     {
         await using var context = fixture.CreatePlatformContext();
         await context.AgentCapabilities.Where(row => row.AgentId == agent.AgentId).ExecuteDeleteAsync();
         foreach (var engine in new[] { "mssql", "postgres" })
             context.AgentCapabilities.Add(new AgentCapabilityRecord(agent.AgentId, agent.TenantId, engine + ".backup.full", CapabilitySupport.Supported, null, "revision-1", T0));
-        if (support is { } declared)
-        {
-            context.AgentCapabilities.Add(new AgentCapabilityRecord(agent.AgentId, agent.TenantId, BackupTaskProtocol.MultiDestinationCapability, declared, null, "revision-1", T0));
-            context.AgentCapabilities.Add(new AgentCapabilityRecord(agent.AgentId, agent.TenantId, BackupTaskProtocol.CentralUploadCapability, declared, null, "revision-1", T0));
-            context.AgentCapabilities.Add(new AgentCapabilityRecord(agent.AgentId, agent.TenantId, TaskStorageProtocol.DirectCapability, declared, null, "revision-1", T0));
-        }
+        context.AgentCapabilities.Add(new AgentCapabilityRecord(agent.AgentId, agent.TenantId, BackupTaskProtocol.CentralUploadCapability, CapabilitySupport.Supported, null, "revision-1", T0));
         await context.SaveChangesAsync();
     }
 
@@ -152,59 +147,11 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
     }
 
     [Fact]
-    public async Task Both_entry_points_refuse_when_the_agent_does_not_declare_multi_destination_execution()
-    {
-        var multi = await SetupAsync(capable: false, scheduled: true);
-
-        var manual = await World.RunStore().StartRunAsync(multi.Agent.TenantId, multi.Job.Id, "manual-1", T0, default);
-        await _kit.SeenAsync(multi.Agent, T0.AddHours(1).AddMinutes(19));
-        var scheduled = await World.ScheduleStore().EvaluateAsync(multi.Job.TenantId, multi.Job.Id, T0.AddHours(1).AddMinutes(20), default);
-
-        Assert.Equal(BackupStartOutcome.AdmissionDenied, manual.Outcome);
-        Assert.Equal(BackupAdmissionDenialCodes.AgentMultiDestinationUnsupported, manual.DenialCode);
-        Assert.Null(scheduled.CreatedRunId);
-        var occurrence = Assert.Single(await _kit.OccurrencesAsync(multi.Job));
-        Assert.Equal(BackupOccurrenceOutcome.AdmissionDenied, occurrence.Outcome);
-        Assert.Equal(BackupAdmissionDenialCodes.AgentMultiDestinationUnsupported, occurrence.Reason);
-        Assert.Equal(0, await World.Harness.CountRunsAsync(multi.Job.Id));
-    }
-
-    [Theory]
-    [InlineData(CapabilitySupport.Unsupported)]
-    [InlineData(CapabilitySupport.Unknown)]
-    public async Task A_capability_that_is_not_Supported_is_not_a_capability(CapabilitySupport support)
-    {
-        var multi = await SetupAsync(capable: false);
-        await SetCapabilityAsync(multi.Agent, support);
-
-        var result = await World.RunStore().StartRunAsync(multi.Agent.TenantId, multi.Job.Id, "manual-1", T0, default);
-
-        Assert.Equal(BackupAdmissionDenialCodes.AgentMultiDestinationUnsupported, result.DenialCode);
-    }
-
-    [Fact]
-    public async Task A_denied_occurrence_is_never_re_run_when_the_capability_appears_later()
-    {
-        var multi = await SetupAsync(capable: false, scheduled: true);
-        await _kit.SeenAsync(multi.Agent, T0.AddHours(1).AddMinutes(19));
-        await World.ScheduleStore().EvaluateAsync(multi.Job.TenantId, multi.Job.Id, T0.AddHours(1).AddMinutes(20), default);
-        await SetCapabilityAsync(multi.Agent, CapabilitySupport.Supported);
-
-        var again = await World.ScheduleStore().EvaluateAsync(multi.Job.TenantId, multi.Job.Id, T0.AddHours(1).AddMinutes(25), default);
-
-        Assert.Null(again.CreatedRunId);
-        var occurrence = Assert.Single(await _kit.OccurrencesAsync(multi.Job));
-        Assert.Equal(BackupOccurrenceOutcome.AdmissionDenied, occurrence.Outcome);
-        Assert.Equal(0, await World.Harness.CountRunsAsync(multi.Job.Id));
-    }
-
-    [Fact]
     public async Task A_three_two_one_job_without_two_media_classes_and_an_offsite_copy_is_denied_with_its_own_reason()
     {
         var multi = await SetupAsync(required: 3);
         await using (var context = fixture.CreatePlatformContext())
         {
-            context.AgentCapabilities.Add(new AgentCapabilityRecord(multi.Agent.AgentId, multi.Agent.TenantId, "backup.three-two-one", CapabilitySupport.Supported, null, "revision-2", T0));
             var job = await context.BackupJobs.SingleAsync(j => j.Id == multi.Job.Id);
             job.Reconfigure(job.Configuration with { EnforceThreeTwoOne = true, SourceSite = "office" });
             await context.SaveChangesAsync();
@@ -215,20 +162,6 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         Assert.Equal(BackupStartOutcome.AdmissionDenied, manual.Outcome);
         Assert.Equal(BackupAdmissionDenialCodes.ThreeTwoOneUnsatisfied, manual.DenialCode);
     }
-
-    [Fact]
-    public async Task A_queued_multi_destination_run_waits_for_an_agent_that_declares_the_capability()
-    {
-        var multi = await SetupAsync();
-        var store = World.RunStore();
-        await store.StartRunAsync(multi.Agent.TenantId, multi.Job.Id, "manual-1", T0, default);
-        await SetCapabilityAsync(multi.Agent, CapabilitySupport.Unsupported);
-
-        Assert.Null(await BackupStoreHarness.ClaimAsync(store, multi.Agent, T0));
-        await SetCapabilityAsync(multi.Agent, CapabilitySupport.Supported);
-        Assert.NotNull(await BackupStoreHarness.ClaimAsync(store, multi.Agent, T0));
-    }
-
 
     [Fact]
     public async Task A_partial_success_publishes_the_verified_replicas_records_every_destination_and_projects_Degraded()
@@ -358,8 +291,6 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         Assert.Equal("Unavailable", BackupOrchestrator.ToView(run, null).Replication!.Status);
         await World.AssertUsedAsync(multi.Agent.TenantId, 200);
         await World.AssertNoDriftAsync(multi.Agent.TenantId);
-        await using (var context = fixture.CreatePlatformContext())
-            await AgentReplicaDeletionTestKit.EnableLifecycleAsync(context, multi.Agent);
         var clock = new MutableClock(T0);
         var identity = AgentReplicaDeletionTestKit.Identity(multi.Agent);
         await DispatchDeletionsAsync("before-restart", clock.GetUtcNow());

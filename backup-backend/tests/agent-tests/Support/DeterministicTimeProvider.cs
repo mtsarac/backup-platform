@@ -1,144 +1,33 @@
-using BackupPlatform.Agent.Core.Connectivity;
 using Microsoft.Extensions.Time.Testing;
 
 namespace BackupPlatform.AgentTests.Support;
 
-internal sealed class DeterministicTimeProvider : FakeTimeProvider, IAgentLoopObserver
+internal sealed class DeterministicTimeProvider : FakeTimeProvider
 {
     private readonly object _gate = new();
-    private readonly Dictionary<string, Task?> _operations = [];
     private readonly HashSet<TrackedTimer> _timers = [];
-    private TaskCompletionSource _changed = CreateSignal();
-    private readonly AsyncLocal<string?> _executing = new();
+
+    public TimeSpan QuietPeriod { get; set; } = TimeSpan.FromMilliseconds(15);
 
     public DeterministicTimeProvider() : base(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero)) { }
 
-    public Func<string, CancellationToken, Task>? OnAdmission { get; set; }
-
-    Task IAgentLoopObserver.AdmittedAsync(string operation, CancellationToken cancellationToken) =>
-        OnAdmission?.Invoke(operation, cancellationToken) ?? Task.CompletedTask;
-
-    void IAgentLoopObserver.Started(string operation) => UpdateOperation(operation, null);
-    void IAgentLoopObserver.Waiting(string operation, Task checkpoint) => UpdateOperation(operation, checkpoint);
-    void IAgentLoopObserver.Resumed(string operation) => UpdateOperation(operation, null);
-
-    void IAgentLoopObserver.Executing(string operation) => _executing.Value = operation;
-
-    bool IAgentLoopObserver.Signal(string operation, Func<bool> signal)
-    {
-        lock (_gate)
-        {
-            _operations.TryGetValue(operation, out var previous);
-            _operations[operation] = null;
-            var accepted = signal();
-            if (!accepted)
-            {
-                _operations[operation] = previous;
-            }
-            SignalChanged();
-            return accepted;
-        }
-    }
-
-    void IAgentLoopObserver.Completed(string operation)
-    {
-        lock (_gate)
-        {
-            if (operation is "heartbeat" or "push" or "poll")
-            {
-                _operations[operation] = null;
-            }
-            else
-            {
-                _operations.Remove(operation);
-                if (operation == "connectivity")
-                {
-                    _operations.Remove("heartbeat");
-                    _operations.Remove("push");
-                    _operations.Remove("poll");
-                }
-            }
-            SignalChanged();
-        }
-    }
-
-    private void UpdateOperation(string operation, Task? checkpoint)
-    {
-        lock (_gate)
-        {
-            _operations[operation] = checkpoint;
-            SignalChanged();
-        }
-    }
-
-    private static TaskCompletionSource CreateSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-    private void SignalChanged()
-    {
-        var previous = _changed;
-        _changed = CreateSignal();
-        previous.TrySetResult();
-    }
-
-    public Task WaitForCheckpointAsync(string operation) =>
-        WaitForCheckpointCoreAsync(operation).WaitAsync(TimeSpan.FromSeconds(10));
-
-    private async Task WaitForCheckpointCoreAsync(string operation)
-    {
-        while (true)
-        {
-            Task changed;
-            lock (_gate)
-            {
-                if (_operations.TryGetValue(operation, out var checkpoint) && checkpoint is { IsCompleted: false })
-                {
-                    return;
-                }
-                changed = _changed.Task;
-            }
-            await changed;
-        }
-    }
-
     public async Task DrainAsync()
     {
-        try
+        for (var attempt = 0; attempt < 200; attempt++)
         {
-            await DrainCoreAsync().WaitAsync(TimeSpan.FromSeconds(10));
-        }
-        catch (TimeoutException exception)
-        {
-            string active;
-            lock (_gate)
-            {
-                active = string.Join(", ", _operations.Where(pair => pair.Value is null || pair.Value.IsCompleted).Select(pair => pair.Key));
-            }
-            throw new TimeoutException($"Consumers did not reach a checkpoint: {active}.", exception);
-        }
-    }
-
-    private async Task DrainCoreAsync()
-    {
-        while (true)
-        {
-            Task changed;
-            bool timerDue;
-            lock (_gate)
-            {
-                timerDue = _timers.Any(timer => timer.DueAt is { } due && due <= GetUtcNow());
-                if (!timerDue && _operations.Values.All(checkpoint => checkpoint is { IsCompleted: false }))
-                {
-                    return;
-                }
-                changed = _changed.Task;
-            }
-            if (timerDue)
+            await Task.Yield();
+            bool due;
+            lock (_gate) due = _timers.Any(timer => timer.DueAt is { } at && at <= GetUtcNow());
+            if (due)
             {
                 base.Advance(TimeSpan.Zero);
                 continue;
             }
-            await changed;
+            await Task.Delay(QuietPeriod);
+            lock (_gate) due = _timers.Any(timer => timer.DueAt is { } at && at <= GetUtcNow());
+            if (!due) return;
         }
+        throw new TimeoutException("Deterministic timers did not settle.");
     }
 
     public async Task AdvanceAsync(TimeSpan duration)
@@ -150,13 +39,8 @@ internal sealed class DeterministicTimeProvider : FakeTimeProvider, IAgentLoopOb
         {
             DateTimeOffset next;
             lock (_gate)
-            {
                 next = _timers.Where(timer => timer.DueAt.HasValue).Select(timer => timer.DueAt!.Value).DefaultIfEmpty(target).Min();
-            }
-            if (next > target)
-            {
-                next = target;
-            }
+            if (next > target) next = target;
             base.Advance(next - GetUtcNow());
             await DrainAsync();
         }
@@ -164,13 +48,13 @@ internal sealed class DeterministicTimeProvider : FakeTimeProvider, IAgentLoopOb
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
-        var timer = new TrackedTimer(this, callback, state, _executing.Value);
+        var timer = new TrackedTimer(this, callback, state);
         timer.Inner = base.CreateTimer(timer.Fire, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         timer.Change(dueTime, period);
         return timer;
     }
 
-    private sealed class TrackedTimer(DeterministicTimeProvider owner, TimerCallback callback, object? state, string? operation) : ITimer
+    private sealed class TrackedTimer(DeterministicTimeProvider owner, TimerCallback callback, object? state) : ITimer
     {
         private TimeSpan _period;
         private bool _disposed;
@@ -181,15 +65,11 @@ internal sealed class DeterministicTimeProvider : FakeTimeProvider, IAgentLoopOb
         {
             lock (owner._gate)
             {
-                if (_disposed)
-                {
-                    return false;
-                }
+                if (_disposed) return false;
                 _period = period;
                 DueAt = dueTime == Timeout.InfiniteTimeSpan ? null : owner.GetUtcNow() + dueTime;
                 owner._timers.Add(this);
                 var changed = Inner.Change(dueTime, period);
-                owner.SignalChanged();
                 return changed;
             }
         }
@@ -199,11 +79,6 @@ internal sealed class DeterministicTimeProvider : FakeTimeProvider, IAgentLoopOb
             lock (owner._gate)
             {
                 DueAt = _period > TimeSpan.Zero ? owner.GetUtcNow() + _period : null;
-                if (!_disposed && operation is not null && owner._operations.ContainsKey(operation))
-                {
-                    owner._operations[operation] = null;
-                }
-                owner.SignalChanged();
             }
             callback(state);
         }
@@ -216,7 +91,6 @@ internal sealed class DeterministicTimeProvider : FakeTimeProvider, IAgentLoopOb
                 DueAt = null;
                 owner._timers.Remove(this);
                 Inner.Dispose();
-                owner.SignalChanged();
             }
         }
 

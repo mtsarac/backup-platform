@@ -1,9 +1,7 @@
-using BackupPlatform.Agents.Capabilities;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Backups;
-using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Backups;
 using Microsoft.EntityFrameworkCore;
@@ -19,14 +17,8 @@ public sealed class UploadBandwidthStoreIntegrationTests(PostgreSqlFixture fixtu
     private readonly BackupStoreHarness _kit = new(fixture);
     private UploadBandwidthStoreFacade Bandwidth => new(fixture.Options);
 
-    private async Task<StoreAgent> AddPacingAgentAsync(TenantId tenant)
-    {
-        var agent = new StoreAgent(tenant, await _kit.AddAgentToAsync(tenant));
-        await using var context = fixture.CreatePlatformContext();
-        context.AgentCapabilities.Add(new AgentCapabilityRecord(agent.AgentId, tenant, BackupTaskProtocol.UploadBandwidthLimitCapability, CapabilitySupport.Supported, null, "fixture", T0));
-        await context.SaveChangesAsync();
-        return agent;
-    }
+    private async Task<StoreAgent> AddPacingAgentAsync(TenantId tenant) =>
+        new(tenant, await _kit.AddAgentToAsync(tenant));
 
     private async Task<(BackupClaim Claim, StoreAgent Agent, BackupJob Job)> RunningAsync(TenantId tenant, DateTimeOffset at)
     {
@@ -389,26 +381,6 @@ public sealed class UploadBandwidthStoreIntegrationTests(PostgreSqlFixture fixtu
     }
 
     [Fact]
-    public async Task A_run_with_an_agent_written_destination_that_a_limit_applies_to_waits_for_an_agent_that_can_pace()
-    {
-        var agent = await _kit.AddAgentAsync();
-        var job = await AddJobAsync(agent, BackupStorageExecutionLocation.Agent);
-        var store = _kit.Store(Limits());
-        await _kit.StartRunAsync(store, job, "a", T0);
-        await SetAsync(agent.TenantId, UploadBandwidthScope.Job, job.Id, 1_000_000);
-
-        Assert.Null(await ClaimAsync(store, agent, T0));
-
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            context.AgentCapabilities.Add(new AgentCapabilityRecord(agent.AgentId, agent.TenantId, BackupTaskProtocol.UploadBandwidthLimitCapability,
-                CapabilitySupport.Supported, null, "fixture", T0));
-            await context.SaveChangesAsync();
-        }
-        Assert.NotNull(await ClaimAsync(store, agent, T0.AddSeconds(1)));
-    }
-
-    [Fact]
     public async Task A_run_whose_destinations_the_backend_relays_is_claimed_by_any_agent_because_the_backend_paces_it()
     {
         var agent = await _kit.AddAgentAsync();
@@ -421,16 +393,4 @@ public sealed class UploadBandwidthStoreIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(relayed.Id, (await ClaimAsync(store, agent, T0))!.Run.JobId);
     }
 
-    [Fact]
-    public async Task A_run_no_limit_applies_to_starts_on_an_agent_without_the_capability()
-    {
-        var agent = await _kit.AddAgentAsync();
-        var limited = await AddJobAsync(agent, BackupStorageExecutionLocation.Agent);
-        var free = await AddJobAsync(agent, BackupStorageExecutionLocation.Agent);
-        var store = _kit.Store(Limits());
-        await _kit.StartRunAsync(store, free, "free", T0);
-        await SetAsync(agent.TenantId, UploadBandwidthScope.Job, limited.Id, 1_000_000);
-
-        Assert.Equal(free.Id, (await ClaimAsync(store, agent, T0))!.Run.JobId);
-    }
 }
