@@ -172,6 +172,7 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
         var first = completion.Artifact!.Replicas[0];
         var second = first with { StorageProvider = "central", StorageTarget = "secondary", Key = "tenant/job/run/attempt/second.bak" };
         completion = completion with { Artifact = completion.Artifact with { Replicas = [first, second] } };
+        await BackupStoreHarness.PublishCentralUploadAsync(fixture, seed.TenantId, run.Id, claim.Attempt.Id, second.Key, second.SizeBytes, second.Checksum, Now);
         Assert.Equal(BackupMutationResult.Accepted, await store.CompleteAttemptAsync(command, completion, default));
         var persisted = (await store.GetRunAsync(seed.TenantId, run.Id, default))!;
         var artifact = Assert.Single(persisted.CurrentAttempt.Artifacts);
@@ -280,6 +281,8 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
         {
             context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(seed.AgentId, seed.TenantId,
                 BackupPlatform.Contracts.Backups.BackupTaskProtocol.MultiDestinationCapability, BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "revision-1", Now));
+            context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(seed.AgentId, seed.TenantId,
+                BackupPlatform.Contracts.Backups.BackupTaskProtocol.CentralUploadCapability, BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "revision-1", Now));
             context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(seed.AgentId, seed.TenantId, "mssql.backup.full", BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "revision-1", Now));
             await context.SaveChangesAsync();
         }
@@ -592,6 +595,8 @@ public sealed class BackupOrchestrationPersistenceTests(PostgreSqlFixture fixtur
                 BackupPlatform.Contracts.Backups.BackupTaskProtocol.MultiDestinationCapability, BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", Now));
             if (declareMultiDestination)
             {
+                context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agentId, tenantId,
+                    BackupPlatform.Contracts.Backups.BackupTaskProtocol.CentralUploadCapability, BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", Now));
                 context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agentId, tenantId, "mssql.backup.full", BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", Now));
             }
             await context.SaveChangesAsync();

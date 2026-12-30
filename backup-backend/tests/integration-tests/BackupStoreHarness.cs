@@ -87,6 +87,8 @@ internal sealed class BackupStoreHarness(PostgreSqlFixture database)
         context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agentId, tenantId,
             BackupPlatform.Contracts.Backups.BackupTaskProtocol.MultiDestinationCapability, BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", T0));
         context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agentId, tenantId,
+            BackupPlatform.Contracts.Backups.BackupTaskProtocol.CentralUploadCapability, BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", T0));
+        context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agentId, tenantId,
             BackupPlatform.Contracts.Backups.TaskStorageProtocol.DirectCapability, BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", T0));
         context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agentId, tenantId, "mssql.backup.full", BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", T0));
         context.AgentCapabilities.Add(new BackupPlatform.Agents.Capabilities.AgentCapabilityRecord(agentId, tenantId, "postgres.backup.full", BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, null, "fixture", T0));
@@ -126,6 +128,30 @@ internal sealed class BackupStoreHarness(PostgreSqlFixture database)
 
     public static async Task CompleteAsync(RunStoreFacade store, BackupClaim claim, Completion completion, DateTimeOffset at) =>
         Assert.Equal(BackupMutationResult.Accepted, await store.CompleteAttemptAsync(Command(claim, at), completion, default));
+
+    public static async Task CompleteWithCentralAsync(RunStoreFacade store, BackupClaim claim, Completion completion, DateTimeOffset at)
+    {
+        if (completion.Artifact?.Replicas.FirstOrDefault(replica => replica.StorageProvider == "central") is { } central)
+            await PublishCentralUploadAsync(store.Options, claim.Run.TenantId, claim.Run.Id, claim.Attempt.Id, central.Key, central.SizeBytes, central.Checksum, at);
+        await CompleteAsync(store, claim, completion, at);
+    }
+
+    public static Task PublishCentralUploadAsync(PostgreSqlFixture database, TenantId tenantId, Guid runId, Guid attemptId,
+        string key, long sizeBytes, string checksum, DateTimeOffset at) =>
+        PublishCentralUploadAsync(database.Options, tenantId, runId, attemptId, key, sizeBytes, checksum, at);
+
+    internal static async Task PublishCentralUploadAsync(DbContextOptions<PlatformDbContext> options, TenantId tenantId, Guid runId, Guid attemptId,
+        string key, long sizeBytes, string checksum, DateTimeOffset at)
+    {
+        await using var context = PlatformOperationsDbContext.Create(options);
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO quota_reservations ("RunId", "TenantId", "Bytes", "CreatedAt", "ExpiresAt")
+            VALUES ({runId}, {tenantId.Value}, {sizeBytes}, {at}, {at.AddHours(1)})
+            ON CONFLICT ("RunId", "TenantId") DO NOTHING;
+            INSERT INTO central_upload_sessions ("Id", "TenantId", "AttemptId", "ReservationId", "State", "TemporaryKey", "FinalKey", "BytesWritten", "Checksum", "SizeBytes", "LeaseUntil", "CreatedAt", "UpdatedAt")
+            VALUES ({Guid.NewGuid()}, {tenantId.Value}, {attemptId}, {runId}, 'Published', {key + ".part"}, {key}, {sizeBytes}, {checksum}, {sizeBytes}, {at.AddHours(1)}, {at}, {at});
+            """);
+    }
 
     public static Completion Failed(string code) => new("Failed", code, null);
 

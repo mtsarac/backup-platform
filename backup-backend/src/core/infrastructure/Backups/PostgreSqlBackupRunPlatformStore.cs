@@ -176,30 +176,15 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
                             : chain.BackupType == BackupTypes.Differential && !await DifferentialAnchorMatchesAsync(context, active, chain, cancellationToken)
                                 ? BackupFailureCodes.ChainAnchorMissing : null;
                 }
-                var centralProtocol = await context.AgentCapabilities.AsNoTracking().AnyAsync(capability =>
-                    capability.TenantId == command.TenantId && capability.AgentId == command.AgentId
-                    && capability.Identifier == BackupTaskProtocol.CentralUploadCapability
-                    && capability.Support == BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, cancellationToken);
-                var hasCentralSession = await context.Database.SqlQuery<int>($"""
-                    SELECT 1 AS "Value" FROM central_upload_sessions
-                    WHERE "TenantId" = {command.TenantId.Value} AND "AttemptId" = {command.AttemptId}
-                    LIMIT 1
-                    """).AnyAsync(cancellationToken);
                 var sessions = await context.Database.SqlQuery<CentralUploadEvidence>($"""
                     SELECT "FinalKey", "SizeBytes", "Checksum", "UpdatedAt"
                     FROM central_upload_sessions
                     WHERE "TenantId" = {command.TenantId.Value} AND "AttemptId" = {command.AttemptId}
                       AND "State" = 'Published'
                     """).ToListAsync(cancellationToken);
-                if ((centralProtocol || hasCentralSession)
-                    && run.Configuration.Destinations.Any(destination => destination.StorageProvider == StorageProviderTypes.Central)
-                    && (completion.Outcome == "Succeeded" || completion.Artifact?.Replicas.Any(replica =>
-                        replica.StorageProvider == StorageProviderTypes.Central && replica.VerificationState == "Verified") == true))
-                {
+                if (run.Configuration.Destinations.Any(destination => destination.StorageProvider == StorageProviderTypes.Central)
+                    && completion.Artifact?.Replicas.Any(replica => replica.StorageProvider == StorageProviderTypes.Central) == true)
                     centralEvidence = sessions.SingleOrDefault() ?? throw new InvalidOperationException("Central upload has not been published.");
-                    if (completion.Artifact is null || !completion.Artifact.Replicas.Any(replica => replica.StorageProvider == StorageProviderTypes.Central))
-                        throw new InvalidOperationException("Central upload completion requires a central replica.");
-                }
                 var pending = run.CurrentAttempt.Artifacts.ToArray();
                 retained = pending.Select(artifact => new BackupArtifactResult(artifact.SizeBytes, artifact.SourceChecksum, artifact.ArtifactChecksum,
                     artifact.ChecksumAlgorithm, artifact.CreatedAt, artifact.SourceMetadataJson, artifact.AppliedOptionsJson,

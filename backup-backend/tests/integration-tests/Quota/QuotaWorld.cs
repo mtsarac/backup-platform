@@ -124,7 +124,10 @@ internal sealed class QuotaWorld(PostgreSqlFixture database)
         var claim = await BackupStoreHarness.ClaimAsync(store, agent, at);
         Assert.NotNull(claim);
         await BackupStoreHarness.StartAttemptAsync(store, claim!, at);
-        await BackupStoreHarness.CompleteAsync(store, claim!, Success(sizeBytes, replicas, at), at);
+        var completion = Success(sizeBytes, replicas, at);
+        if (completion.Artifact!.Replicas.FirstOrDefault(replica => replica.StorageProvider == "central") is { } central)
+            await BackupStoreHarness.PublishCentralUploadAsync(Database, agent.TenantId, started.Run!.Id, claim!.Attempt.Id, central.Key, central.SizeBytes, central.Checksum, at);
+        await BackupStoreHarness.CompleteAsync(store, claim!, completion, at);
         await using var context = Database.CreatePlatformContext();
         var artifactId = await context.BackupArtifacts.AsNoTracking().Where(artifact => artifact.AttemptId == claim!.Attempt.Id).Select(artifact => artifact.Id).SingleAsync();
         return (started.Run!, artifactId);

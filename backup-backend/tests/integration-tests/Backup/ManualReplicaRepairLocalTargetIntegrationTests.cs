@@ -36,16 +36,18 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         var claim = (await BackupStoreHarness.ClaimAsync(runs, agent, T0))!;
         await BackupStoreHarness.StartAttemptAsync(runs, claim, T0);
         var scope = ManagedBackupLayout.AttemptScope(agent.TenantId.Value, job.Id, started.Run!.Id, claim.Attempt.Id);
+        var centralKey = $"{scope}/db_central_FULL.bak";
         var sftpKey = $"{scope}/db_sftp_FULL.bak";
+        await BackupStoreHarness.PublishCentralUploadAsync(fixture, agent.TenantId, started.Run!.Id, claim.Attempt.Id, centralKey, Content.Length, Checksum, T0);
         await BackupStoreHarness.CompleteAsync(runs, claim, new Completion("Succeeded", null,
             new BackupArtifactResult(Content.Length, Checksum, Checksum, "sha256", T0, "{}", "{}",
             [
-                new BackupReplicaResult("central", "central", $"{scope}/db_central_FULL.bak", Content.Length, Checksum, "sha256", "Verified", "ReadBack", T0, T0, central.Id),
+                new BackupReplicaResult("central", "central", centralKey, Content.Length, Checksum, "sha256", "Verified", "ReadBack", T0, T0, central.Id),
                 new BackupReplicaResult("sftp", sftp.Id.ToString("D"), sftpKey, Content.Length, Checksum, "sha256", "Verified", "ReadBack", T0, T0, sftp.Id)
             ]),
             [
                 new BackupDestinationReport("local", local.Id, "Failed", "Failed", "NotRun", "StorageUnavailable", null, false, T0, T0),
-                new BackupDestinationReport("central", central.Id, "Verified", "Succeeded", "Verified", null, $"{scope}/db_central_FULL.bak", false, T0, T0),
+                new BackupDestinationReport("central", central.Id, "Verified", "Succeeded", "Verified", null, centralKey, false, T0, T0),
                 new BackupDestinationReport("sftp", sftp.Id, "Verified", "Succeeded", "Verified", null, sftpKey, false, T0, T0)
             ]), T0);
         await using (var context = fixture.CreatePlatformContext())
@@ -101,6 +103,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         var claim = (await BackupStoreHarness.ClaimAsync(runs, agent, T0))!;
         await BackupStoreHarness.StartAttemptAsync(runs, claim, T0);
         var key = $"{ManagedBackupLayout.AttemptScope(agent.TenantId.Value, job.Id, started.Run!.Id, claim.Attempt.Id)}/db_central_FULL.bak";
+        await BackupStoreHarness.PublishCentralUploadAsync(fixture, agent.TenantId, started.Run!.Id, claim.Attempt.Id, key, Content.Length, Checksum, T0);
         await BackupStoreHarness.CompleteAsync(runs, claim, new Completion("Succeeded", null,
             new BackupArtifactResult(Content.Length, Checksum, Checksum, "sha256", T0, "{}", "{}",
                 [new BackupReplicaResult("central", "central", key, Content.Length, Checksum, "sha256", "Verified", "ReadBack", T0, T0, central.Id)]),

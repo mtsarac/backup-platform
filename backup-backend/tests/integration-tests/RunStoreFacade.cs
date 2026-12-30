@@ -10,6 +10,7 @@ namespace BackupPlatform.IntegrationTests;
 
 internal sealed class RunStoreFacade(DbContextOptions<PlatformDbContext> options, IBackupAdmissionPolicy admission, TimeSpan reservationTimeToLive, BackupExecutionOptions? limits = null, Func<double>? jitter = null, FeatureFlags? flags = null) : IBackupRunStore, IBackupRunPlatformStore
 {
+    internal DbContextOptions<PlatformDbContext> Options => options;
     private readonly PostgreSqlBackupRunPlatformStore _platform = new(options, reservationTimeToLive, limits, jitter);
     private IBackupRunStore For(TenantId tenantId) => new PostgreSqlBackupRunStore(options, new MutableTenantContext(tenantId), admission, flags);
 

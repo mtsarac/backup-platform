@@ -247,6 +247,8 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             new BackupArtifactResult(content.Length, checksum, checksum, "sha256", T0, sourceMetadataJson, "{}", replicaResults),
             destReports);
 
+        if (verified.Contains("central"))
+            await BackupStoreHarness.PublishCentralUploadAsync(fixture, agent.TenantId, started.Run!.Id, claim.Attempt.Id, KeyFor("central", central), content.Length, checksum, T0);
         await BackupStoreHarness.CompleteAsync(store, claim, completion, T0);
 
         await using var loadCtx = fixture.CreatePlatformContext();
