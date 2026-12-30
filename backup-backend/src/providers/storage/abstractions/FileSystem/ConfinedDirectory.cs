@@ -18,7 +18,8 @@ internal sealed class ConfinedDirectory : IDisposable
     private static readonly bool Arm = RuntimeInformation.ProcessArchitecture is Architecture.Arm or Architecture.Arm64;
     private static readonly int NoFollow = Arm ? 0x8000 : 0x20000;
     private static readonly int DirectoryFlag = Arm ? 0x4000 : 0x10000;
-    private static readonly int DirectoryFlags = DirectoryFlag | NoFollow | 0x80000;
+    private static readonly int PathFlag = 0x200000;
+    private static readonly int DirectoryFlags = PathFlag | DirectoryFlag | NoFollow | 0x80000;
     private const int CreateFlag = 64;
     private const int ExclusiveFlag = 128;
     private const int WriteFlag = 1;
@@ -164,7 +165,7 @@ internal sealed class ConfinedDirectory : IDisposable
             case EntryKind.Directory:
                 throw new StorageException(StorageFailureKind.AlreadyExists, "An object already exists under this key.");
             case EntryKind.Reparse:
-                throw new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed.");
+                throw LinkError();
             default:
                 if (!replace)
                 {
@@ -177,7 +178,12 @@ internal sealed class ConfinedDirectory : IDisposable
 
     public void RequireRegularOrMissing(string name)
     {
-        if (KindOf(name) is EntryKind.Directory or EntryKind.Reparse)
+        var kind = KindOf(name);
+        if (kind == EntryKind.Reparse)
+        {
+            throw LinkError();
+        }
+        if (kind == EntryKind.Directory)
         {
             throw new StorageException(StorageFailureKind.AccessDenied, "The retained upload is not a regular file.");
         }
@@ -324,7 +330,7 @@ internal sealed class ConfinedDirectory : IDisposable
             {
                 var createError = Marshal.GetLastPInvokeError();
                 if (createError != 17) throw Unix.MapWalkError(createError);
-                if (Unix.IsSymlink(parent, segment)) throw Unix.LinkError();
+                if (Unix.IsSymlink(parent, segment)) throw LinkError();
             }
 
             descriptor = Unix.OpenAt(parent, segment, DirectoryFlags, 0);
@@ -343,9 +349,12 @@ internal sealed class ConfinedDirectory : IDisposable
     {
         if (error == 20 && Unix.IsSymlink(parent, segment))
         {
-            throw Unix.LinkError();
+            throw LinkError();
         }
     }
+
+    internal static StorageException LinkError() =>
+        new(StorageFailureKind.FolderIsLink, "The folder is a link; enter the real folder.");
 
     private void WalkWindows(string segment, bool create, bool fullAccess)
     {
@@ -359,7 +368,7 @@ internal sealed class ConfinedDirectory : IDisposable
         {
             if ((Windows.Attributes(handle) & Windows.ReparsePointAttribute) != 0)
             {
-                throw new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed.");
+                throw LinkError();
             }
 
             _handles.Add(handle);
@@ -425,15 +434,13 @@ internal sealed class ConfinedDirectory : IDisposable
         internal static Exception MapError(int error) => error switch
         {
             2 => new StorageException(StorageFailureKind.NotFound, "The stored object does not exist."),
-            1 or 13 or 40 => LinkError(),
+            1 or 13 => new StorageException(StorageFailureKind.AccessDenied, "Access to the storage was denied."),
+            40 => LinkError(),
             _ => new IOException("The storage could not be opened.", error)
         };
 
         internal static bool IsSymlink(SafeFileHandle directory, string name) =>
             StatX(directory, name, 0x100, 0x1, out var status) == 0 && (status.Mode & 0xf000) == 0xa000;
-
-        internal static Exception LinkError() =>
-            new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed.");
 
         internal static Exception MapWalkError(int error) => error switch
         {
@@ -559,7 +566,7 @@ internal sealed class ConfinedDirectory : IDisposable
             var attributes = Attributes(handle);
             if ((attributes & ReparsePointAttribute) != 0)
             {
-                throw new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed.");
+                throw LinkError();
             }
 
             if ((attributes & DirectoryAttribute) != 0)
@@ -638,7 +645,7 @@ internal sealed class ConfinedDirectory : IDisposable
         internal static Exception MapError(int error) => error switch
         {
             2 or 3 => new StorageException(StorageFailureKind.NotFound, "The stored object does not exist."),
-            5 or 32 or 1920 => new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed."),
+            5 or 32 or 1920 => new StorageException(StorageFailureKind.AccessDenied, "Access to the storage was denied."),
             183 => new StorageException(StorageFailureKind.AlreadyExists, "An object already exists under this key."),
             _ => new IOException("The storage could not be opened.", new Win32Exception(error))
         };
@@ -646,7 +653,8 @@ internal sealed class ConfinedDirectory : IDisposable
         internal static Exception MapStatus(int status) => status switch
         {
             ObjectNameNotFound or ObjectPathNotFound => new StorageException(StorageFailureKind.NotFound, "The stored object does not exist."),
-            AccessDenied or SharingViolation or ReparsePointEncountered => new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed."),
+            ReparsePointEncountered => LinkError(),
+            AccessDenied or SharingViolation => new StorageException(StorageFailureKind.AccessDenied, "Access to the storage was denied."),
             ObjectNameCollision => new StorageException(StorageFailureKind.AlreadyExists, "An object already exists under this key."),
             NotADirectory or FileIsADirectory => new StorageException(StorageFailureKind.AccessDenied, "The storage location is not a regular file."),
             _ => new IOException("The storage could not be opened.", status)

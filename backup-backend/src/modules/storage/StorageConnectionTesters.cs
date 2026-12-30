@@ -16,6 +16,7 @@ public static class StorageTestCodes
     public const string SecretUnavailable = "secret_unavailable";
     public const string SecretUndecryptable = "secret_undecryptable";
     public const string AccessDenied = "access_denied";
+    public const string FolderIsLink = "folder_is_link";
     public const string InvalidConfiguration = "invalid_configuration";
     public const string InsufficientSpace = "insufficient_space";
     public const string IoError = "io_error";
@@ -88,6 +89,7 @@ internal static class ConnectionProbe
     public static string CodeFor(StorageFailureKind kind) => kind switch
     {
         StorageFailureKind.AccessDenied => StorageTestCodes.AccessDenied,
+        StorageFailureKind.FolderIsLink => StorageTestCodes.FolderIsLink,
         StorageFailureKind.InvalidConfiguration => StorageTestCodes.InvalidConfiguration,
         StorageFailureKind.InsufficientSpace => StorageTestCodes.InsufficientSpace,
         StorageFailureKind.IntegrityMismatch => StorageTestCodes.IntegrityMismatch,

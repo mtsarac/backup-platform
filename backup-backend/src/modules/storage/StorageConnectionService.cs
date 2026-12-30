@@ -704,6 +704,7 @@ public static class StorageTestMessages
         StorageTestCodes.SecretUnavailable => "The stored credentials could not be read.",
         StorageTestCodes.SecretUndecryptable => "The stored credentials cannot be decrypted (the encryption key ring may have been lost or replaced). Re-enter the credentials.",
         StorageTestCodes.AccessDenied => "The storage refused access.",
+        StorageTestCodes.FolderIsLink => "The folder is a link; enter the real folder.",
         StorageTestCodes.InvalidConfiguration => "The storage is not configured correctly.",
         StorageTestCodes.InsufficientSpace => "The storage has no space left.",
         StorageTestCodes.IntegrityMismatch => "The probe object did not read back as written.",

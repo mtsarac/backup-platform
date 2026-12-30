@@ -187,7 +187,7 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
                 StorageFailureKind.InsufficientSpace => RepairFailure.StorageInsufficientSpace,
                 StorageFailureKind.HostKeyMismatch => RepairFailure.StorageHostKeyMismatch,
                 StorageFailureKind.Timeout => RepairFailure.OperationTimedOut,
-                StorageFailureKind.NotFound or StorageFailureKind.AccessDenied or StorageFailureKind.Io => RepairFailure.StorageWriteFailed,
+                StorageFailureKind.NotFound or StorageFailureKind.AccessDenied or StorageFailureKind.FolderIsLink or StorageFailureKind.Io => RepairFailure.StorageWriteFailed,
                 _ => RepairFailure.StorageUnavailable
             }, $"The storage operation failed ({exception.Kind}).", orphan, quarantine);
         }

@@ -1,4 +1,5 @@
 export const sourceCatalog: Record<string, { tr: string; en: string }> = {
+  "Klasör bir bağlantı; gerçek klasörü girin.": { tr: "Klasör bir bağlantı; gerçek klasörü girin.", en: "The folder is a link; enter the real folder." },
   "Yedekleme bilgisayarının veritabanı girişinin bu veritabanını kaldırma izni yok.": { tr: "Yedekleme bilgisayarının veritabanı girişinin bu veritabanını kaldırma izni yok.", en: "The agent's database login is not allowed to remove the database." },
   "Veritabanı sunucusuna ulaşılamadı.": { tr: "Veritabanı sunucusuna ulaşılamadı.", en: "The database server could not be reached." },
   "Veritabanında hâlâ etkin oturumlar var.": { tr: "Veritabanında hâlâ etkin oturumlar var.", en: "The database still has active sessions." },

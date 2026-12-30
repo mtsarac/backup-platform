@@ -42,6 +42,7 @@ internal sealed partial class DatabaseBackupExecution
     private static BackupFailureCause StorageCause(StorageFailureKind kind) => kind switch
     {
         StorageFailureKind.AccessDenied => BackupFailureCause.PermissionDenied,
+        StorageFailureKind.FolderIsLink => BackupFailureCause.FolderIsLink,
         StorageFailureKind.AuthenticationFailed => BackupFailureCause.StorageAuthenticationFailed,
         StorageFailureKind.HostKeyMismatch => BackupFailureCause.StorageHostKeyMismatch,
         StorageFailureKind.InvalidConfiguration => BackupFailureCause.InvalidConfiguration,
@@ -59,6 +60,7 @@ internal sealed partial class DatabaseBackupExecution
         StorageFailureKind.InsufficientSpace => BackupPipelineReasons.StorageInsufficientSpace,
         StorageFailureKind.QuotaExceeded => BackupPipelineReasons.QuotaExceeded,
         StorageFailureKind.AccessDenied => BackupPipelineReasons.StorageAccessDenied,
+        StorageFailureKind.FolderIsLink => BackupPipelineReasons.StorageFolderIsLink,
         StorageFailureKind.AuthenticationFailed => BackupPipelineReasons.StorageAuthenticationFailed,
         StorageFailureKind.HostKeyMismatch => BackupPipelineReasons.StorageHostKeyMismatch,
         StorageFailureKind.NotSupported => BackupPipelineReasons.StorageNotSupported,

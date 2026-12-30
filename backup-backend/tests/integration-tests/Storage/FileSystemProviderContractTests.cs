@@ -509,11 +509,11 @@ public abstract partial class FileSystemProviderContractTests : IDisposable
         var key = new StorageObjectKey("escape/planted.bak");
         await File.WriteAllBytesAsync(Path.Combine(outside, "planted.bak"), [1, 2, 3]);
 
-        await ExpectFailure(StorageFailureKind.AccessDenied, () => Provider.PutAsync(key, new PatternStream(10), new StoragePutOptions(StorageOverwritePolicy.Replace), null, CancellationToken.None), outside);
-        await ExpectFailure(StorageFailureKind.AccessDenied, () => Provider.ExistsAsync(key, CancellationToken.None), outside);
-        await ExpectFailure(StorageFailureKind.AccessDenied, () => Provider.GetMetadataAsync(key, CancellationToken.None), outside);
-        await ExpectFailure(StorageFailureKind.AccessDenied, () => Provider.DeleteAsync(key, CancellationToken.None), outside);
-        await ExpectFailure(StorageFailureKind.AccessDenied, () => Provider.VerifyAsync(key, new StorageVerificationExpectation(3, PatternStream.ChecksumOf(3)), CancellationToken.None), outside);
+        await ExpectFailure(StorageFailureKind.FolderIsLink, () => Provider.PutAsync(key, new PatternStream(10), new StoragePutOptions(StorageOverwritePolicy.Replace), null, CancellationToken.None), outside);
+        await ExpectFailure(StorageFailureKind.FolderIsLink, () => Provider.ExistsAsync(key, CancellationToken.None), outside);
+        await ExpectFailure(StorageFailureKind.FolderIsLink, () => Provider.GetMetadataAsync(key, CancellationToken.None), outside);
+        await ExpectFailure(StorageFailureKind.FolderIsLink, () => Provider.DeleteAsync(key, CancellationToken.None), outside);
+        await ExpectFailure(StorageFailureKind.FolderIsLink, () => Provider.VerifyAsync(key, new StorageVerificationExpectation(3, PatternStream.ChecksumOf(3)), CancellationToken.None), outside);
 
         Assert.Equal([Path.Combine(outside, "planted.bak")], Directory.GetFileSystemEntries(outside));
         Assert.Equal(new byte[] { 1, 2, 3 }, await File.ReadAllBytesAsync(Path.Combine(outside, "planted.bak")));
@@ -529,10 +529,10 @@ public abstract partial class FileSystemProviderContractTests : IDisposable
         File.CreateSymbolicLink(Path.Combine(ObjectsDirectory, "link.bak"), secret);
         var key = new StorageObjectKey("link.bak");
 
-        await ExpectFailure(StorageFailureKind.AccessDenied, () => Provider.PutAsync(key, new PatternStream(10), new StoragePutOptions(StorageOverwritePolicy.Replace), null, CancellationToken.None), outside);
-        await ExpectFailure(StorageFailureKind.AccessDenied, () => Provider.PutAsync(key, new PatternStream(10), new StoragePutOptions(StorageOverwritePolicy.Fail), null, CancellationToken.None), outside);
-        await ExpectFailure(StorageFailureKind.AccessDenied, () => Provider.VerifyAsync(key, new StorageVerificationExpectation(3, PatternStream.ChecksumOf(3)), CancellationToken.None), outside);
-        await ExpectFailure(StorageFailureKind.AccessDenied, () => Provider.DeleteAsync(key, CancellationToken.None), outside);
+        await ExpectFailure(StorageFailureKind.FolderIsLink, () => Provider.PutAsync(key, new PatternStream(10), new StoragePutOptions(StorageOverwritePolicy.Replace), null, CancellationToken.None), outside);
+        await ExpectFailure(StorageFailureKind.FolderIsLink, () => Provider.PutAsync(key, new PatternStream(10), new StoragePutOptions(StorageOverwritePolicy.Fail), null, CancellationToken.None), outside);
+        await ExpectFailure(StorageFailureKind.FolderIsLink, () => Provider.VerifyAsync(key, new StorageVerificationExpectation(3, PatternStream.ChecksumOf(3)), CancellationToken.None), outside);
+        await ExpectFailure(StorageFailureKind.FolderIsLink, () => Provider.DeleteAsync(key, CancellationToken.None), outside);
 
         Assert.Equal(new byte[] { 9, 9, 9 }, await File.ReadAllBytesAsync(secret));
         Assert.NotNull(new FileInfo(Path.Combine(ObjectsDirectory, "link.bak")).LinkTarget);
@@ -545,7 +545,7 @@ public abstract partial class FileSystemProviderContractTests : IDisposable
         Directory.CreateDirectory(ObjectsDirectory);
         File.CreateSymbolicLink(Path.Combine(ObjectsDirectory, "dangling.bak"), Path.Combine(outside, "not-there"));
 
-        await ExpectFailure(StorageFailureKind.AccessDenied, () => Provider.PutAsync(new StorageObjectKey("dangling.bak"), new PatternStream(10), new StoragePutOptions(StorageOverwritePolicy.Replace), null, CancellationToken.None), outside);
+        await ExpectFailure(StorageFailureKind.FolderIsLink, () => Provider.PutAsync(new StorageObjectKey("dangling.bak"), new PatternStream(10), new StoragePutOptions(StorageOverwritePolicy.Replace), null, CancellationToken.None), outside);
 
         Assert.Empty(Directory.GetFileSystemEntries(outside));
     }
@@ -558,7 +558,7 @@ public abstract partial class FileSystemProviderContractTests : IDisposable
         Directory.CreateSymbolicLink(linkedRoot, real);
         var provider = CreateProvider(linkedRoot);
 
-        await ExpectFailure(StorageFailureKind.AccessDenied, () => provider.PutAsync(new StorageObjectKey("via-link.bak"), new PatternStream(100), new StoragePutOptions(StorageOverwritePolicy.Fail), null, CancellationToken.None), real);
+        await ExpectFailure(StorageFailureKind.FolderIsLink, () => provider.PutAsync(new StorageObjectKey("via-link.bak"), new PatternStream(100), new StoragePutOptions(StorageOverwritePolicy.Fail), null, CancellationToken.None), real);
 
         Assert.Empty(Directory.EnumerateFiles(real, "*", SearchOption.AllDirectories));
     }

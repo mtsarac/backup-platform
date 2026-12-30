@@ -556,7 +556,7 @@ public abstract class FileSystemStorageProvider : IStorageProvider
 
             if (attributes.HasFlag(FileAttributes.ReparsePoint))
             {
-                throw new StorageException(StorageFailureKind.AccessDenied, "The storage location contains a link, which is never followed.");
+                throw ConfinedDirectory.LinkError();
             }
 
             if (!attributes.HasFlag(FileAttributes.Directory))

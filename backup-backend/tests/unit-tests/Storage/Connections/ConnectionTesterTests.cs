@@ -204,6 +204,21 @@ public sealed class ConnectionTesterTests : IDisposable
     }
 
 
+    [LinuxFact]
+    public async Task ALinkedRootFailsAsFolderIsLinkAndLeavesNothingBehind()
+    {
+        var real = Path.Combine(_root, "real");
+        var linked = Path.Combine(_root, "linked");
+        Directory.CreateDirectory(real);
+        Directory.CreateSymbolicLink(linked, real);
+
+        var result = await Run(RealProvider(linked));
+
+        Assert.Equal(StorageTestStatus.Failed, result.Status);
+        Assert.Equal(StorageTestCodes.FolderIsLink, result.Code);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(real));
+    }
+
     [Theory]
     [InlineData(StorageFailureKind.HostKeyMismatch, StorageTestCodes.HostKeyMismatch)]
     [InlineData(StorageFailureKind.AuthenticationFailed, StorageTestCodes.AuthenticationFailed)]
@@ -275,6 +290,7 @@ public sealed class ConnectionTesterTests : IDisposable
 
     [Theory]
     [InlineData(StorageFailureKind.AccessDenied, StorageTestCodes.AccessDenied)]
+    [InlineData(StorageFailureKind.FolderIsLink, StorageTestCodes.FolderIsLink)]
     [InlineData(StorageFailureKind.InvalidConfiguration, StorageTestCodes.InvalidConfiguration)]
     [InlineData(StorageFailureKind.InsufficientSpace, StorageTestCodes.InsufficientSpace)]
     [InlineData(StorageFailureKind.IntegrityMismatch, StorageTestCodes.IntegrityMismatch)]

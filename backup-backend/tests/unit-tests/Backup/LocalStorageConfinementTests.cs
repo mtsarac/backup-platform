@@ -54,11 +54,37 @@ public sealed class LocalStorageConfinementTests
             var error = await WriteAsync(provider, "sub/object.bin");
 
             var storage = Assert.IsType<StorageException>(error);
-            Assert.Equal(StorageFailureKind.AccessDenied, storage.Kind);
+            Assert.Equal(StorageFailureKind.FolderIsLink, storage.Kind);
             Assert.False(File.Exists(Path.Combine(outside, "sub", "object.bin")));
         }
         finally
         {
+            Directory.Delete(parent, recursive: true);
+        }
+    }
+
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    [LinuxFact]
+    public async Task A_parent_folder_that_can_only_be_traversed_is_opened_for_a_confined_write()
+    {
+        var (parent, root, _) = Directories();
+        try
+        {
+            var transit = Path.Combine(root, "transit");
+            Directory.CreateDirectory(transit);
+            File.SetUnixFileMode(transit, UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
+            var provider = new GuardedProvider(root, () => () => { });
+
+            Assert.Null(await WriteAsync(provider, "transit/sub/object.bin"));
+            Assert.True(File.Exists(Path.Combine(transit, "sub", "object.bin")));
+        }
+        finally
+        {
+            var transit = Path.Combine(root, "transit");
+            if (Directory.Exists(transit))
+            {
+                File.SetUnixFileMode(transit, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
             Directory.Delete(parent, recursive: true);
         }
     }
@@ -104,7 +130,7 @@ public sealed class LocalStorageConfinementTests
             var error = await WriteAsync(provider, "sub/object.bin");
 
             var storage = Assert.IsType<StorageException>(error);
-            Assert.Equal(StorageFailureKind.AccessDenied, storage.Kind);
+            Assert.Equal(StorageFailureKind.FolderIsLink, storage.Kind);
             Assert.False(File.Exists(Path.Combine(outside, "sub", "object.bin")));
         }
         finally
