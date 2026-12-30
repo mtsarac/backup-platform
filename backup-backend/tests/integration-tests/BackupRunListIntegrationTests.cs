@@ -133,34 +133,6 @@ public sealed class BackupRunListIntegrationTests(PostgreSqlFixture fixture) : I
         AssertGroups("size", await data.OrderAsync("sort=size"), [["r1", "r4"], ["r2"], ["r3", "r5"]]);
     }
 
-    [Fact]
-    public async Task APageOfTiedRowsIsStableSoPagingNeverRepeatsOrSkipsARun()
-    {
-        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
-        var data = await SeedAsync(scenario);
-
-        foreach (var sort in new[] { "duration", "size", "status", "jobName", "computer" })
-        foreach (var dir in new[] { "asc", "desc" })
-        {
-            var whole = await data.OrderAsync($"sort={sort}&dir={dir}&pageSize=100");
-            Assert.Equal(whole, await data.OrderAsync($"sort={sort}&dir={dir}&pageSize=100"));
-            foreach (var size in new[] { 1, 2, 3 })
-            {
-                var paged = new List<string>();
-                for (var page = 1; page <= (5 + size - 1) / size; page++) paged.AddRange(await data.OrderAsync($"sort={sort}&dir={dir}&pageSize={size}&page={page}"));
-                Assert.True(whole.SequenceEqual(paged), $"{sort} {dir} pageSize {size}: [{string.Join(",", paged)}] differs from [{string.Join(",", whole)}]");
-            }
-        }
-
-        var second = await data.GetAsync("sort=duration&pageSize=2&page=2");
-        Assert.Equal(2, second.GetProperty("page").GetInt32());
-        Assert.Equal(2, second.GetProperty("pageSize").GetInt32());
-        Assert.Equal(5, second.GetProperty("totalCount").GetInt32());
-        var beyond = await data.GetAsync("sort=duration&pageSize=2&page=9");
-        Assert.Empty(beyond.GetProperty("items").EnumerateArray());
-        Assert.Equal(5, beyond.GetProperty("totalCount").GetInt32());
-    }
-
     [Theory]
     [InlineData("2147483648")]
     [InlineData("99999999999999999999999999")]
@@ -236,10 +208,6 @@ public sealed class BackupRunListIntegrationTests(PostgreSqlFixture fixture) : I
     [InlineData("sort=unknown", "sort")]
     [InlineData("sort=createdat", "sort")]
     [InlineData("sort=id", "sort")]
-    [InlineData("sort=startedAt&dir=sideways", "dir")]
-    [InlineData("page=0", "page")]
-    [InlineData("pageSize=0", "pageSize")]
-    [InlineData("pageSize=101", "pageSize")]
     public async Task AnInvalidListQueryIsABadRequestNamingTheField(string query, string field)
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);

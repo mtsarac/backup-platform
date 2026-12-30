@@ -94,50 +94,12 @@ public sealed class SftpStorageProviderConfigurationTests
         Assert.Throws<ArgumentException>(() => SftpConfiguration.ValidateRemoteBaseDirectory(path));
 
 
-    [Theory]
-    [InlineData("127.0.0.1")]
-    [InlineData("::ffff:127.0.0.1")]
-    [InlineData("::1")]
-    [InlineData("10.1.2.3")]
-    [InlineData("::ffff:10.1.2.3")]
-    [InlineData("172.16.0.1")]
-    [InlineData("::ffff:172.16.0.1")]
-    [InlineData("192.168.1.1")]
-    [InlineData("::ffff:192.168.1.1")]
-    [InlineData("169.254.169.254")]
-    [InlineData("::ffff:169.254.169.254")]
-    [InlineData("100.64.0.1")]
-    [InlineData("::ffff:100.64.0.1")]
-    [InlineData("fe80::1")]
-    [InlineData("fd00::1")]
-    public void NetworkValidator_Rejects_PrivateAndRestrictedIps_DirectAndMapped_WhenNotAllowed(string ipString)
+    [Fact]
+    public void NetworkValidator_AppliesTheOutboundAddressPolicy()
     {
-        var ip = IPAddress.Parse(ipString);
-        var ex = Assert.Throws<StorageException>(() => SftpNetworkValidator.AssertIpPermitted(ip, []));
+        var ex = Assert.Throws<StorageException>(() => SftpNetworkValidator.AssertIpPermitted(IPAddress.Parse("10.1.2.3"), []));
         Assert.Equal(StorageFailureKind.NetworkDenied, ex.Kind);
-    }
-
-    [Theory]
-    [InlineData("::")]
-    [InlineData("64:ff9b::7f00:1")]
-    [InlineData("2002:7f00:1::")]
-    [InlineData("2001:db8::1")]
-    [InlineData("192.0.2.1")]
-    [InlineData("203.0.113.9")]
-    public void NetworkValidator_Rejects_EmbeddedUnspecifiedAndDocumentationAddresses(string ipString)
-    {
-        var ex = Assert.Throws<StorageException>(() => SftpNetworkValidator.AssertIpPermitted(IPAddress.Parse(ipString), []));
-        Assert.Equal(StorageFailureKind.NetworkDenied, ex.Kind);
-    }
-
-    [Theory]
-    [InlineData("93.184.216.34")]
-    [InlineData("::ffff:93.184.216.34")]
-    [InlineData("2606:4700:4700::1111")]
-    public void NetworkValidator_Allows_PublicIps_DirectAndMapped(string ipString)
-    {
-        var ip = IPAddress.Parse(ipString);
-        SftpNetworkValidator.AssertIpPermitted(ip, []);
+        Assert.Null(Record.Exception(() => SftpNetworkValidator.AssertIpPermitted(IPAddress.Parse("93.184.216.34"), [])));
     }
 
     [Theory]

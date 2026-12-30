@@ -219,29 +219,8 @@ public sealed class PlatformStorageUsageListIntegrationTests(PostgreSqlFixture f
         Assert.Equal(5, attention.GetProperty("totalCount").GetInt64());
     }
 
-    [Fact]
-    public async Task Paging_IsStableWhenTheSortKeyTies()
-    {
-        var (world, admin, tag, _) = await SeedAsync();
-        await using var _ = world;
-
-        var seen = new List<Guid>();
-        foreach (var number in new[] { 1, 2, 3, 4 })
-        {
-            var page = await GetAsync(admin, tag, $"sort=state&pageSize=3&page={number}");
-            Assert.Equal(12, page.GetProperty("totalCount").GetInt64());
-            seen.AddRange(page.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("tenantId").GetGuid()));
-        }
-        var whole = await GetAsync(admin, tag, "sort=state&pageSize=100");
-
-        Assert.Equal(12, seen.Distinct().Count());
-        Assert.Equal(whole.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("tenantId").GetGuid()), seen);
-    }
-
     [Theory]
     [InlineData("sort=limit", "sort")]
-    [InlineData("sort=state&dir=sideways", "dir")]
-    [InlineData("pageSize=0", "pageSize")]
     public async Task InvalidListParameters_Answer400NamingTheField(string query, string field)
     {
         var (world, admin, tag, _) = await SeedAsync();

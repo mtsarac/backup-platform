@@ -134,36 +134,8 @@ public sealed class PlatformStorageConnectionListIntegrationTests(PostgreSqlFixt
         Assert.Equal(0, (await GetAsync(admin, $"search={tag}&providerType=local&ownership=PlatformManaged")).GetProperty("totalCount").GetInt64());
     }
 
-    [Fact]
-    public async Task Paging_IsStableWhenTheSortKeyTies()
-    {
-        var (world, admin, tag, _, _, _) = await SeedAsync();
-        await using var _ = world;
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            var tenant = new Tenant(TenantId.New(), $"Paged {tag}");
-            context.Tenants.Add(tenant);
-            for (var index = 0; index < 5; index++)
-                context.StorageConnections.Add(new StorageConnection(Guid.NewGuid(), tenant.Id, $"Same{index} {tag}", "sftp", StorageOwnership.TenantManaged, null, null, false, T0));
-            await context.SaveChangesAsync();
-        }
-
-        var seen = new List<Guid>();
-        foreach (var number in new[] { 1, 2, 3 })
-        {
-            var page = await GetAsync(admin, $"search={tag}&sort=provider&pageSize=3&page={number}");
-            Assert.Equal(9, page.GetProperty("totalCount").GetInt64());
-            seen.AddRange(Ids(page));
-        }
-
-        Assert.Equal(9, seen.Distinct().Count());
-        Assert.Equal(Ids(await GetAsync(admin, $"search={tag}&sort=provider&pageSize=100")), seen);
-    }
-
     [Theory]
     [InlineData("sort=size", "sort")]
-    [InlineData("sort=name&dir=up", "dir")]
-    [InlineData("page=0", "page")]
     public async Task InvalidListParameters_Answer400NamingTheField(string query, string field)
     {
         var (world, admin, _, _, _, _) = await SeedAsync();

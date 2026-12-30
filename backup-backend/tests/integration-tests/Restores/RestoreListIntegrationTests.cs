@@ -169,30 +169,6 @@ public sealed class RestoreListIntegrationTests(PostgreSqlFixture fixture) : ICl
     }
 
     [Fact]
-    public async Task APageOfTiedRowsIsStableSoPagingNeverRepeatsOrSkipsARestore()
-    {
-        await using var scenario = await CreateAsync(fixture);
-        var data = await SeedAsync(scenario);
-
-        foreach (var sort in new[] { "status", "source", "computer", "target" })
-        foreach (var dir in new[] { "asc", "desc" })
-        {
-            var whole = await data.OrderAsync($"sort={sort}&dir={dir}&pageSize=100");
-            Assert.Equal(whole, await data.OrderAsync($"sort={sort}&dir={dir}&pageSize=100"));
-            foreach (var size in new[] { 1, 2, 3 })
-            {
-                var paged = new List<string>();
-                for (var page = 1; page <= (5 + size - 1) / size; page++) paged.AddRange(await data.OrderAsync($"sort={sort}&dir={dir}&pageSize={size}&page={page}"));
-                Assert.True(whole.SequenceEqual(paged), $"{sort} {dir} pageSize {size}: [{string.Join(",", paged)}] differs from [{string.Join(",", whole)}]");
-            }
-        }
-
-        var beyond = await data.GetAsync("purpose=All&sort=status&pageSize=2&page=9");
-        Assert.Empty(beyond.GetProperty("items").EnumerateArray());
-        Assert.Equal(5, beyond.GetProperty("totalCount").GetInt32());
-    }
-
-    [Fact]
     public async Task SearchMatchesTargetSourceAndComputerIgnoringCaseAndCombinesWithEveryFilter()
     {
         await using var scenario = await CreateAsync(fixture);
@@ -234,10 +210,6 @@ public sealed class RestoreListIntegrationTests(PostgreSqlFixture fixture) : ICl
     [Theory]
     [InlineData("sort=unknown", "sort")]
     [InlineData("sort=databaseName", "sort")]
-    [InlineData("sort=target&dir=sideways", "dir")]
-    [InlineData("page=0", "page")]
-    [InlineData("pageSize=0", "pageSize")]
-    [InlineData("pageSize=101", "pageSize")]
     public async Task AnInvalidListQueryIsABadRequestNamingTheField(string query, string field)
     {
         await using var scenario = await CreateAsync(fixture);

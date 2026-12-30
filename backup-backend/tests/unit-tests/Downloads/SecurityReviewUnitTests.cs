@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -355,18 +356,27 @@ public sealed class SecurityReviewUnitTests
     public async Task CacheHitExtendsLastUsedLifetime()
     {
         var calls = 0;
-        var cache = new BackupArchiveIndexCache(ttl: TimeSpan.FromMilliseconds(200));
+        var ttl = TimeSpan.FromHours(1);
+        var cache = new BackupArchiveIndexCache(ttl: ttl);
         Task<BackupArchiveIndex> Loader(CancellationToken _)
         {
             Interlocked.Increment(ref calls);
             return BackupArchive.BuildIndexAsync(new MemoryStream(BuildSmallArchive()), "a", BackupArchiveLimits.MaxEntries, BackupArchiveLimits.CacheBytes);
         }
         await cache.GetOrLoadAsync("k", Loader, CancellationToken.None);
-        await Task.Delay(120);
-        await cache.GetOrLoadAsync("k", Loader, CancellationToken.None);
-        await Task.Delay(120);
+        var entry = ((System.Collections.IEnumerable)typeof(BackupArchiveIndexCache).GetField("_entries", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(cache)!)
+            .Cast<object>().Single();
+        var stored = entry.GetType().GetProperty("Value")!.GetValue(entry)!;
+        var lastUsed = stored.GetType().GetProperty("LastUsed")!;
+        var now = DateTimeOffset.UtcNow;
+        lastUsed.SetValue(stored, now - ttl + TimeSpan.FromMinutes(10));
         await cache.GetOrLoadAsync("k", Loader, CancellationToken.None);
         Assert.Equal(1, calls);
+        var evict = typeof(BackupArchiveIndexCache).GetMethod("EvictExpired", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        evict.Invoke(cache, new object[] { now + ttl - TimeSpan.FromMinutes(5) });
+        Assert.Equal(1, cache.Count);
+        evict.Invoke(cache, new object[] { now + ttl + TimeSpan.FromMinutes(5) });
+        Assert.Equal(0, cache.Count);
     }
 
     [Fact]

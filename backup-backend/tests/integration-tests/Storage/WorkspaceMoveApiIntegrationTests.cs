@@ -307,7 +307,7 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
     [Fact]
     public async Task MoveCompletesWithTheBindingSwitchedAndProgressWithinTheTotal()
     {
-        await using var scenario = await CreateAsync(workerEnabled: true);
+        await using var scenario = await CreateAsync();
         WriteWorkspace(scenario.SourcePath, files: 3000);
         var sourceBytes = Directory.EnumerateFiles(scenario.SourcePath, "*", SearchOption.AllDirectories)
             .ToDictionary(file => Path.GetRelativePath(scenario.SourcePath, file), File.ReadAllBytes);
@@ -315,20 +315,27 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
         var requested = await RequestMoveAsync(scenario.Admin, scenario.WorkspaceId, scenario.Target.Id);
         Assert.Equal(HttpStatusCode.Accepted, requested.Status);
         var moveId = requested.Json.GetProperty("moveId").GetGuid();
-
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var stagingSeen = false;
-        var completed = await WaitForAsync(scenario.Admin, moveId, move => StateOf(move) == "completed", move =>
+        using var scope = scenario.World.Factory.Services.CreateScope();
+        var engine = scope.ServiceProvider.GetRequiredService<WorkspaceMoveEngine>();
+        async Task StepAsync(string expectedState)
         {
-            var state = StateOf(move);
-            seen.Add(state);
-            if (state is "copying" or "verifying")
-                stagingSeen |= Directory.Exists(Path.Combine(scenario.Target.Root, ".workspace-moves", moveId.ToString("N")));
-        });
+            Assert.True(await engine.ProcessAsync(moveId, CancellationToken.None));
+            var move = (await MoveAsync(scenario.Admin, moveId)).Json;
+            Assert.Equal(expectedState, StateOf(move));
+            var total = move.GetProperty("totalBytes").GetInt64();
+            Assert.InRange(move.GetProperty("copiedBytes").GetInt64(), 0, total);
+            Assert.InRange(move.GetProperty("verifiedBytes").GetInt64(), 0, total);
+            Assert.InRange(move.GetProperty("reservedBytes").GetInt64(), 0, total);
+        }
 
-        Assert.Contains("copying", seen);
-        Assert.Contains("verifying", seen);
-        Assert.True(stagingSeen, "The staging directory was never observed while the move was copying or verifying.");
+        await StepAsync("copying");
+        await StepAsync("verifying");
+        Assert.True(Directory.Exists(Path.Combine(scenario.Target.Root, ".workspace-moves", moveId.ToString("N"))));
+        await StepAsync("committing");
+        Assert.True(Directory.Exists(scenario.TargetPath));
+        for (var step = 0; step < 5 && await engine.ProcessAsync(moveId, CancellationToken.None); step++) { }
+        var completed = await MoveAsync(scenario.Admin, moveId);
+        Assert.Equal("completed", StateOf(completed.Json));
         Assert.Equal("done", completed.Json.GetProperty("cleanupState").GetString());
         Assert.Equal(sourceBytes.Values.Sum(content => (long)content.Length), completed.Json.GetProperty("totalBytes").GetInt64());
         Assert.Equal(completed.Json.GetProperty("totalBytes").GetInt64(), completed.Json.GetProperty("verifiedBytes").GetInt64());

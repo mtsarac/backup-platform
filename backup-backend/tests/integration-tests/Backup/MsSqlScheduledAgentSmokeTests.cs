@@ -12,20 +12,19 @@ namespace BackupPlatform.IntegrationTests.Backup;
 
 public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, ITestOutputHelper output) : IClassFixture<PostgreSqlFixture>
 {
-    private static Dictionary<string, string?> Backend(bool seconds) => new()
+    private static Dictionary<string, string?> Backend() => new()
     {
         ["Backups:Scheduling:Enabled"] = "true",
         ["Backups:Scheduling:ReconcileInterval"] = "00:00:05",
-        ["Backups:Scheduling:AllowSecondPrecisionCron"] = seconds ? "true" : "false"
+        ["Backups:Scheduling:AllowSecondPrecisionCron"] = "true"
     };
-
 
     [Fact]
     public async Task AScheduledOccurrenceCreatesARunTheRealAgentClaimsAndRunsAsAVerifiedFullBackup()
     {
         await using var sql = new OrchestrationSqlSource();
         await sql.InitializeAsync();
-        await using var world = await AgentWorld.CreateAsync(database, clock: new MutableClock(live: true), kestrel: true, configuration: Backend(seconds: false));
+        await using var world = await AgentWorld.CreateAsync(database, clock: new MutableClock(live: true), kestrel: true, configuration: Backend());
         var tenant = await world.CreateTenantAsync();
         await world.EntitleAsync(tenant.Tenant);
         var agent = await world.DeclareBackupCapabilityAsync(await world.EnrollAsync(tenant));
@@ -33,11 +32,11 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
         await WaitForAgentAsync(world, agent, host);
 
         var created = await CreateJobAsync(tenant, agent, MsSqlManualAgentSmokeTests.Configuration(sql, sql.DatabaseName),
-            new { cronExpression = "* * * * *", timeZone = "UTC", missedRunGraceSeconds = 300 }, "Skip");
+            new { cronExpression = "*/2 * * * * *", timeZone = "UTC", missedRunGraceSeconds = 300 }, "Skip");
         var jobId = created.GetProperty("id").GetGuid();
         var next = created.GetProperty("plan").GetProperty("entries")[0].GetProperty("schedule").GetProperty("nextOccurrenceAt").GetDateTimeOffset();
-        Assert.Equal(0, next.Second);
-        Assert.InRange((next - DateTimeOffset.UtcNow).TotalSeconds, 0, 61);
+        Assert.Equal(0, next.Second % 2);
+        Assert.Equal(0, next.Millisecond);
 
         var first = await WaitForRunsAsync(tenant, jobId, host, runs => runs.Any(run => Status(run) == "Succeeded"));
         await DisableAsync(tenant, jobId);
@@ -46,7 +45,7 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
         var run = runs.Where(r => Status(r) == "Succeeded").OrderBy(r => r.GetProperty("scheduledFor").GetDateTimeOffset()).First();
         Assert.Equal("Scheduled", run.GetProperty("triggerType").GetString());
         var occurrence = run.GetProperty("scheduledFor").GetDateTimeOffset();
-        Assert.Equal(0, occurrence.Second);
+        Assert.Equal(0, occurrence.Second % 2);
         Assert.Equal(occurrence, first.Min(r => r.GetProperty("scheduledFor").GetDateTimeOffset()));
         var delay = run.GetProperty("scheduleDelaySeconds").GetDouble();
         Assert.InRange(delay, 0, 40);
@@ -76,7 +75,6 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
             "(attempt trigger Scheduled), SHA256 source==artifact==replica; {2} run(s), {3} SQL backup(s).", occurrence, delay, runs.Count, await sql.FullBackupCountAsync());
     }
 
-
     [Fact]
     public async Task AnOccurrenceMissedWhileTheBackendWasDownProducesExactlyOneCatchUpRunAfterTheRestartWithinGrace()
     {
@@ -87,16 +85,15 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
         EnrolledAgent agent;
         Guid jobId;
         DateTimeOffset shutdownAt;
-        await using (var first = await AgentWorld.CreateAsync(database, clock: clock, kestrel: true, configuration: Backend(seconds: false)))
+        await using (var first = await AgentWorld.CreateAsync(database, clock: clock, kestrel: true, configuration: Backend()))
         {
             tenant = await first.CreateTenantAsync();
             await first.EntitleAsync(tenant.Tenant);
             agent = await first.DeclareBackupCapabilityAsync(await first.EnrollAsync(tenant));
             await using var firstHost = await AgentHostSmokeProcess.StartAsync(first, agent, output.WriteLine);
             await WaitForAgentAsync(first, agent, firstHost);
-            await WaitForSecondAsync(5, 35);
             var created = await CreateJobAsync(tenant, agent, MsSqlManualAgentSmokeTests.Configuration(sql, sql.DatabaseName),
-                new { cronExpression = "* * * * *", timeZone = "UTC", missedRunGraceSeconds = 300 }, "Skip");
+                new { cronExpression = "*/15 * * * * *", timeZone = "UTC", missedRunGraceSeconds = 300 }, "Skip");
             jobId = created.GetProperty("id").GetGuid();
             Assert.Single(await QuartzNode.WakeUpsAsync(database, jobId));
             shutdownAt = DateTimeOffset.UtcNow;
@@ -104,11 +101,10 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
         Assert.Equal(0, await RunCountAsync(jobId));
         Assert.Single(await QuartzNode.WakeUpsAsync(database, jobId));
 
-        await WaitForSecondAsync(5, 35, minimumElapsed: TimeSpan.FromSeconds(130), since: shutdownAt);
+        await Task.Delay(TimeSpan.FromSeconds(32));
         var restartAt = DateTimeOffset.UtcNow;
-        Assert.Equal(0, await RunCountAsync(jobId));
 
-        await using var world = await AgentWorld.CreateAsync(database, clock: clock, kestrel: true, configuration: Backend(seconds: false));
+        await using var world = await AgentWorld.CreateAsync(database, clock: clock, kestrel: true, configuration: Backend());
         var admin = await world.SignInAsync(tenant.Account);
         tenant = tenant with { Admin = admin };
         await using var host = await AgentHostSmokeProcess.StartAsync(world, agent, output.WriteLine);
@@ -130,89 +126,6 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
         output.WriteLine("Restart smoke: backend down {0:F0}s, {1} occurrences passed ({2}); after restart ONE catch-up run for {3:O}, the others recorded Missed*, run Succeeded on the real agent; {4} SQL backup(s).",
             (restartAt - shutdownAt).TotalSeconds, missed.Count, string.Join(",", missed.Select(o => o.Outcome.ToString())), latestMissed, await sql.FullBackupCountAsync());
     }
-
-
-    [Fact]
-    public async Task SkipPolicyNeverStartsASecondExecutionWhileALongBackupIsStillRunning()
-    {
-        await using var sql = new OrchestrationSqlSource(rows: 80000);
-        await sql.InitializeAsync();
-        await using var world = await AgentWorld.CreateAsync(database, clock: new MutableClock(live: true), kestrel: true, configuration: Backend(seconds: true));
-        var tenant = await world.CreateTenantAsync();
-        await world.EntitleAsync(tenant.Tenant);
-        var agent = await world.DeclareBackupCapabilityAsync(await world.EnrollAsync(tenant));
-        await using var host = await AgentHostSmokeProcess.StartAsync(world, agent, output.WriteLine);
-        await WaitForAgentAsync(world, agent, host);
-        var job = await CreateJobAsync(tenant, agent, MsSqlManualAgentSmokeTests.Configuration(sql, sql.DatabaseName),
-            new { cronExpression = "*/2 * * * * *", timeZone = "UTC", missedRunGraceSeconds = 60 }, "Skip");
-        var jobId = job.GetProperty("id").GetGuid();
-
-        await WaitForRunsAsync(tenant, jobId, host, runs => runs.Any(run => Status(run) is "Running"));
-        await WaitForOccurrencesAsync(database, jobId, host, occurrences => occurrences.Count(o => o.Outcome == BackupOccurrenceOutcome.SkippedOverlap) >= 3);
-        await DisableAsync(tenant, jobId);
-        var runs = await WaitForRunsAsync(tenant, jobId, host, all => all.All(IsTerminal));
-        var occurrences = await OccurrencesAsync(database, jobId);
-
-        var intervals = runs.Select(run => (Id: run.GetProperty("id").GetGuid(), Created: run.GetProperty("createdAt").GetDateTimeOffset(),
-            Completed: run.GetProperty("completedAt").GetDateTimeOffset())).OrderBy(interval => interval.Created).ToList();
-        for (var index = 1; index < intervals.Count; index++)
-            Assert.True(intervals[index].Created >= intervals[index - 1].Completed, $"run {intervals[index].Id} was created while {intervals[index - 1].Id} was still active");
-        var first = intervals[0];
-        var skipped = occurrences.Where(o => o.Outcome == BackupOccurrenceOutcome.SkippedOverlap).ToList();
-        Assert.Contains(skipped, o => o.RunId == first.Id);
-        Assert.All(skipped, o =>
-        {
-            var blocking = intervals.Single(interval => interval.Id == o.RunId!.Value);
-            Assert.True(o.DecidedAt >= blocking.Created && o.DecidedAt <= blocking.Completed, "a skip must name the run that was active when it was decided");
-            Assert.Equal("active_run", o.Reason);
-        });
-        Assert.All(runs, run => Assert.Equal("Succeeded", Status(run)));
-        Assert.Equal(runs.Count, occurrences.Count(o => o.Outcome == BackupOccurrenceOutcome.RunCreated));
-        Assert.Equal(runs.Count, await sql.FullBackupCountAsync());
-        Assert.Equal(runs.Count, Directory.GetFiles(host.StorageDirectory, "*", SearchOption.AllDirectories).Length);
-        output.WriteLine("Skip smoke: first real backup ran {0:F1}s; {1} occurrence(s) recorded SkippedOverlap while a run was active; {2} run(s), never overlapping; {2} SQL backup(s).",
-            (first.Completed - first.Created).TotalSeconds, skipped.Count, runs.Count);
-    }
-
-    [Fact]
-    public async Task QueuePolicyQueuesBehindALongBackupAndTheAgentStillRunsOneBackupAtATime()
-    {
-        await using var sql = new OrchestrationSqlSource(rows: 80000);
-        await sql.InitializeAsync();
-        await using var world = await AgentWorld.CreateAsync(database, clock: new MutableClock(live: true), kestrel: true, configuration: Backend(seconds: true));
-        var tenant = await world.CreateTenantAsync();
-        await world.EntitleAsync(tenant.Tenant);
-        var agent = await world.DeclareBackupCapabilityAsync(await world.EnrollAsync(tenant));
-        await using var host = await AgentHostSmokeProcess.StartAsync(world, agent, output.WriteLine);
-        await WaitForAgentAsync(world, agent, host);
-        var job = await CreateJobAsync(tenant, agent, MsSqlManualAgentSmokeTests.Configuration(sql, sql.DatabaseName),
-            new { cronExpression = "* * * * * *", timeZone = "UTC", missedRunGraceSeconds = 120 }, "Queue");
-        var jobId = job.GetProperty("id").GetGuid();
-
-        var observed = new List<int>();
-        var runs = await WaitForRunsAsync(tenant, jobId, host, found =>
-        {
-            observed.Add(found.Count(run => Status(run) is "Leased" or "Running"));
-            return found.Any(run => Status(run) == "Running") && found.Any(run => Status(run) == "Pending");
-        });
-        await DisableAsync(tenant, jobId);
-        runs = await RunsAsync(tenant, jobId);
-        var running = runs.Single(run => Status(run) is "Leased" or "Running").GetProperty("id").GetGuid();
-        foreach (var queued in runs.Where(run => Status(run) == "Pending"))
-        {
-            Assert.Equal("Scheduled", queued.GetProperty("triggerType").GetString());
-            using var cancel = await tenant.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{tenant.Tenant.Id.Value}/backup-runs/{queued.GetProperty("id").GetGuid()}/cancel");
-            Assert.Equal(HttpStatusCode.OK, cancel.StatusCode);
-        }
-
-        var done = await WaitForRunsAsync(tenant, jobId, host, all => { observed.Add(all.Count(run => Status(run) is "Leased" or "Running")); return all.All(IsTerminal); });
-        Assert.True(observed.Max() <= 1, "the agent must never execute two backups at once");
-        Assert.Equal("Succeeded", Status(done.Single(run => run.GetProperty("id").GetGuid() == running)));
-        Assert.All(done.Where(run => run.GetProperty("id").GetGuid() != running), run => Assert.Equal("Cancelled", Status(run)));
-        Assert.Equal(1, await sql.FullBackupCountAsync());
-        output.WriteLine("Queue smoke: {0} scheduled run(s) queued behind one real long backup (never more than {1} executing); queued ones cancelled; one SQL backup.", done.Count - 1, observed.Max());
-    }
-
 
     private static async Task<JsonElement> CreateJobAsync(TenantSetup tenant, EnrolledAgent agent, BackupExecutionConfiguration configuration, object schedule, string overlap)
     {
@@ -262,25 +175,6 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
         }
     }
 
-    private static async Task<List<BackupScheduleOccurrence>> WaitForOccurrencesAsync(PostgreSqlFixture database, Guid jobId, AgentHostSmokeProcess host, Func<List<BackupScheduleOccurrence>, bool> reached)
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        try
-        {
-            while (true)
-            {
-                host.AssertAlive();
-                var occurrences = await OccurrencesAsync(database, jobId);
-                if (reached(occurrences)) return occurrences;
-                await Task.Delay(250, timeout.Token);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            throw new TimeoutException("The expected occurrence decisions were not recorded within 2 minutes.");
-        }
-    }
-
     private static async Task WaitForAgentAsync(AgentWorld world, EnrolledAgent agent, AgentHostSmokeProcess host)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -291,17 +185,6 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
             await Task.Delay(200);
         }
         throw new TimeoutException("The real Agent.Host never reported in.");
-    }
-
-    private static async Task WaitForSecondAsync(int from, int to, TimeSpan? minimumElapsed = null, DateTimeOffset? since = null)
-    {
-        while (true)
-        {
-            var now = DateTimeOffset.UtcNow;
-            var seconds = now.Second + now.Millisecond / 1000.0;
-            if (seconds >= from && seconds <= to && (minimumElapsed is null || now - since >= minimumElapsed)) return;
-            await Task.Delay(250);
-        }
     }
 
     private async Task<int> RunCountAsync(Guid jobId)

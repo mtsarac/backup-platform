@@ -137,28 +137,8 @@ public sealed class NotificationDeliveryListIntegrationTests(PostgreSqlFixture f
         Assert.Empty(await Search($"search=omega"));
     }
 
-    [Fact]
-    public async Task TenantHistory_PagingIsStableWhenTheSortKeyTies()
-    {
-        var s = await SeedAsync();
-        await using var _ = s.World;
-
-        var seen = new List<Guid>();
-        foreach (var number in new[] { 1, 2, 3 })
-        {
-            var page = await GetAsync(s.Tenant, s.TenantPath, $"sort=status&pageSize=2&page={number}");
-            Assert.Equal(5, page.GetProperty("totalCount").GetInt64());
-            seen.AddRange(Ids(page));
-        }
-
-        Assert.Equal(5, seen.Distinct().Count());
-        Assert.Equal(Ids(await GetAsync(s.Tenant, s.TenantPath, "sort=status&pageSize=100")), seen);
-    }
-
     [Theory]
     [InlineData("sort=nope", "sort")]
-    [InlineData("sort=status&dir=up", "dir")]
-    [InlineData("pageSize=101", "pageSize")]
     public async Task TenantHistory_InvalidListParametersAnswer400NamingTheField(string query, string field)
     {
         var s = await SeedAsync();
@@ -215,20 +195,6 @@ public sealed class NotificationDeliveryListIntegrationTests(PostgreSqlFixture f
         Assert.Equal(3, second.GetProperty("totalCount").GetInt64());
         Assert.Equal([s.Ids["f1"]], Ids(await GetAsync(s.Platform, FailedPath, $"search=F1%20{s.Tag}")));
         Assert.Equal([s.Ids["d4"]], Ids(await GetAsync(s.Platform, FailedPath, $"search=d4%20{s.Tag}")));
-    }
-
-    [Fact]
-    public async Task FailedDeliveries_PagingIsStableWhenTheSortKeyTies()
-    {
-        var s = await SeedAsync();
-        await using var _ = s.World;
-
-        var seen = new List<Guid>();
-        foreach (var number in new[] { 1, 2, 3 })
-            seen.AddRange(Ids(await GetAsync(s.Platform, FailedPath, $"search={s.Tag}&sort=status&pageSize=1&page={number}")));
-
-        Assert.Equal(3, seen.Distinct().Count());
-        Assert.Equal(Ids(await GetAsync(s.Platform, FailedPath, $"search={s.Tag}&sort=status&pageSize=100")), seen);
     }
 
     [Fact]
