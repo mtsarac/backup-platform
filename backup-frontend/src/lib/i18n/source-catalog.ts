@@ -1,5 +1,5 @@
 export const sourceCatalog: Record<string, { tr: string; en: string }> = {
-  "Yedekleme bilgisayarının veritabanı girişinin bu veritabanını kaldırma izni yok.": { tr: "Yedekleme bilgisayarının veritabanı girişinin bu veritabanını kaldırma izni yok.", en: "The agent's database login is not allowed to remove the database." },
+  "Yedekleme bilgisayarının veritabanı girişinin bu işlem için izni yok.": { tr: "Yedekleme bilgisayarının veritabanı girişinin bu işlem için izni yok.", en: "The agent's database login is not allowed to perform this operation." },
   "Veritabanı sunucusuna ulaşılamadı.": { tr: "Veritabanı sunucusuna ulaşılamadı.", en: "The database server could not be reached." },
   "Veritabanında hâlâ etkin oturumlar var.": { tr: "Veritabanında hâlâ etkin oturumlar var.", en: "The database still has active sessions." },
   "Veritabanı platformun geri alma kopyası olarak işaretli değil, bu yüzden olduğu gibi bırakıldı.": { tr: "Veritabanı platformun geri alma kopyası olarak işaretli değil, bu yüzden olduğu gibi bırakıldı.", en: "The database is not marked as a platform rollback copy, so it was left alone." },
