@@ -13,6 +13,11 @@ public static class ReplicaRepairFailureCodes
     public const string StorageHostKeyMismatch = "StorageHostKeyMismatch";
     public const string StorageUnsupportedSecurity = "StorageUnsupportedSecurity";
     public const string StorageShareNotFound = "StorageShareNotFound";
+    public const string StorageFolderNotFound = "StorageFolderNotFound";
+    public const string StorageTlsNotOffered = "StorageTlsNotOffered";
+    public const string StorageCertificateUntrusted = "StorageCertificateUntrusted";
+    public const string StorageCertificateMismatch = "StorageCertificateMismatch";
+    public const string StorageTlsSessionReuseRequired = "StorageTlsSessionReuseRequired";
     public const string NoVerifiedSourceAvailable = "NoVerifiedSourceAvailable";
     public const string UnsupportedSource = "UnsupportedSource";
     public const string QuotaExceeded = "QuotaExceeded";

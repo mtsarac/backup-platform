@@ -135,47 +135,11 @@ public static partial class SftpConfiguration
         }
     }
 
-    public static string NormalizeHostKeyFingerprint(string? fingerprint)
-    {
-        ValidateHostKeyFingerprint(fingerprint);
-        var value = fingerprint!.Trim();
-        if (value.StartsWith("SHA256:", StringComparison.OrdinalIgnoreCase))
-        {
-            value = value["SHA256:".Length..];
-        }
+    public static string NormalizeHostKeyFingerprint(string? fingerprint) => StorageFingerprint.Normalize(fingerprint);
 
-        return value;
-    }
+    public static void ValidateHostKeyFingerprint(string? fingerprint) => StorageFingerprint.Validate(fingerprint);
 
-    public static void ValidateHostKeyFingerprint(string? fingerprint)
-    {
-        if (string.IsNullOrWhiteSpace(fingerprint))
-        {
-            throw new ArgumentException("Host key fingerprint cannot be empty.", nameof(fingerprint));
-        }
-
-        var trimmed = fingerprint.Trim();
-        var base64Part = trimmed.StartsWith("SHA256:", StringComparison.OrdinalIgnoreCase)
-            ? trimmed["SHA256:".Length..]
-            : trimmed;
-        var padded = base64Part.PadRight((base64Part.Length + 3) / 4 * 4, '=');
-        Span<byte> buffer = stackalloc byte[32];
-        if (!Convert.TryFromBase64String(padded, buffer, out var bytesWritten) || bytesWritten != 32)
-        {
-            throw new ArgumentException("Host key fingerprint must be a valid standard 32-byte Base64 SHA256 digest.", nameof(fingerprint));
-        }
-    }
-
-    public static bool MatchesHostKey(string expectedFingerprint, byte[] actualHostKeyBytes)
-    {
-        ArgumentNullException.ThrowIfNull(actualHostKeyBytes);
-        var normalizedExpected = NormalizeHostKeyFingerprint(expectedFingerprint);
-        var actualDigest = SHA256.HashData(actualHostKeyBytes);
-        var actualBase64 = Convert.ToBase64String(actualDigest);
-
-        var padded = normalizedExpected.PadRight((normalizedExpected.Length + 3) / 4 * 4, '=');
-        var expectedBytes = Convert.FromBase64String(padded);
-        return CryptographicOperations.FixedTimeEquals(expectedBytes, actualDigest);
-    }
+    public static bool MatchesHostKey(string expectedFingerprint, byte[] actualHostKeyBytes) =>
+        StorageFingerprint.Matches(expectedFingerprint, actualHostKeyBytes);
 
 }

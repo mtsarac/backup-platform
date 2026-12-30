@@ -1,6 +1,7 @@
 import { tx, useLanguage } from '@/lib/i18n'
 import { TextInput } from '@/components/ui/text-input'
 import { RequiredText } from '@/components/ui/field'
+import { Notice } from '@/components/ui/notice'
 import { useEffect, useState } from 'react'
 import { FormDialog } from '@/components/ui/form-dialog'
 import { ConfigFieldInputs, SecretFieldInputs } from './descriptor-fields'
@@ -32,7 +33,7 @@ export function EditConnectionDialog({ connection, configFields, ops, onClose }:
   if (canEdit && editableFields.length > 0 && editableFields.some((field) => values[field.name] !== initialValues[field.name])) {
     const editableNames = new Set(editableFields.map((field) => field.name))
     const preserved = Object.fromEntries(configFields.filter((field) => !editableNames.has(field.name) && Boolean(connection.configuration[field.name]?.trim())).map((field) => [field.name, connection.configuration[field.name]!.trim()]))
-    input.configuration = { ...preserved, ...buildConfiguration(editableFields, values) }
+    input.configuration = { ...preserved, ...buildConfiguration(editableFields, values, connection.providerType) }
   }
   const valid = !canEdit || (name.trim() !== '' && configurationComplete(editableFields, values))
 
@@ -44,6 +45,7 @@ export function EditConnectionDialog({ connection, configFields, ops, onClose }:
     {canEdit && editableFields.length > 0 && (connection.providerType === 'local'
       ? <LocalTargetFields config={values} onConfig={(field, value) => setValues((current) => ({ ...current, [field]: value }))} />
       : <ConfigFieldInputs providerType={connection.providerType} fields={editableFields} values={values} invalidName={invalidFieldName(mutation.error, 'configuration')} onChange={(field, value) => setValues((current) => ({ ...current, [field]: value }))} />)}
+    {canEdit && connection.providerType === 'ftp' && values.encryption === 'none' && <Notice tone="warning">{tx("Düz FTP parola ve yedek verisini şifrelemeden gönderir. Sunucu destekliyorsa FTPS seçin.")}</Notice>}
     {canEdit && connection.providerType === 'sftp' && <p className="text-xs text-muted-foreground">{tx("Kimlik doğrulama yöntemini değiştirdikten sonra yeni yöntem için kimlik bilgisi ayarlayın ve bağlantıyı test edin. Kullanımdaki bir bağlantının sunucu, kullanıcı, dizin ve kimlik doğrulama yöntemi değiştirilemez.")}</p>}
   </FormDialog>
 }

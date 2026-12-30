@@ -42,6 +42,7 @@ public static class AgentTransportServiceCollectionExtensions
                 provider.GetRequiredService<IAgentCredentialStore>(),
                 sftpNetwork: provider.GetService<BackupPlatform.StorageProviders.Sftp.SftpNetworkOptions>(),
                 smbNetwork: provider.GetService<BackupPlatform.StorageProviders.Smb.SmbNetworkOptions>(),
+                ftpNetwork: provider.GetService<BackupPlatform.StorageProviders.Ftp.FtpNetworkOptions>(),
                 time: provider.GetRequiredService<TimeProvider>(),
                 storageHttp: provider.GetRequiredKeyedService<HttpClient>("presigned-storage"));
         });

@@ -41,6 +41,12 @@ const providers: ProviderDescriptor[] = [
     configFields: [text('host', 'NAS host'), text('share', 'Share name'), text('folder', 'Folder', false), text('username', 'Username'), site, mediaClass],
     secretFields: [{ name: 'password', label: 'Password', required: true }, { name: 'domain', label: 'Domain', required: false }],
   }),
+  makeProvider({
+    ...creatable, providerType: 'ftp', displayName: 'FTP / FTPS', testMode: 'AgentSide',
+    configFields: [text('host', 'Host'), { name: 'port', label: 'Port', kind: 'Number', required: false, maxLength: 5 }, text('username', 'Username'),
+      text('folder', 'Folder', false), text('encryption', 'Encryption (FTPS or none)'), text('certificateFingerprint', 'Certificate fingerprint (SHA256)', false), site, mediaClass],
+    secretFields: [{ name: 'password', label: 'Password', required: true }],
+  }),
   makeProvider({ providerType: 'central', displayName: 'Managed Storage (Central)', availability: 'Available', tenantCreatable: false, topology: 'BackendRelayed', executionLocation: 'Backend', supportedOwnerships: ['PlatformManaged'], testMode: 'BackendRoundTrip' }),
 ]
 
@@ -89,11 +95,11 @@ beforeEach(() => {
 })
 
 describe('Storage connection wizard: providers and steps', () => {
-  it('lists Google Drive, SFTP and Yerel disk first, S3 and SMB under "Diğer depolama", and central as a passive card', async () => {
+  it('lists Google Drive, SFTP and Yerel disk first, S3, SMB and FTP under "Diğer depolama", and central as a passive card', async () => {
     mount()
     await screen.findByRole('radio', { name: /Google Drive/ })
     const radios = screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent ?? '')
-    expect(radios.map((label) => /Google Drive|SFTP|Yerel disk|S3|SMB|Merkezi/.exec(label)?.[0])).toEqual(['Google Drive', 'SFTP', 'Yerel disk', 'S3', 'SMB', 'Merkezi'])
+    expect(radios.map((label) => /Google Drive|SFTP|Yerel disk|S3|SMB|FTP|Merkezi/.exec(label)?.[0])).toEqual(['Google Drive', 'SFTP', 'Yerel disk', 'S3', 'SMB', 'FTP', 'Merkezi'])
     const other = screen.getByRole('heading', { name: 'Diğer depolama' })
     expect(other.compareDocumentPosition(screen.getByRole('radio', { name: /S3/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(other.compareDocumentPosition(screen.getByRole('radio', { name: /Yerel disk/ })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
@@ -183,6 +189,83 @@ describe('Storage connection wizard: details', () => {
     expect(screen.getByLabelText('SSH özel anahtarı')).toBeInTheDocument()
   })
 
+  async function fillFtp(user: UserEvent, encryption: 'ftps' | 'none' = 'ftps', fingerprint?: string) {
+    await user.click(await screen.findByRole('radio', { name: /FTP \/ FTPS/ }))
+    await next()
+    await user.type(screen.getByLabelText('Sunucu adresi'), 'ftp.example')
+    await user.type(screen.getByLabelText('Kullanıcı adı'), 'backup-user')
+    if (encryption === 'none') {
+      await user.click(screen.getByLabelText('Şifreleme'))
+      await user.click(await screen.findByRole('option', { name: 'Düz FTP (şifresiz)' }))
+    } else if (fingerprint) {
+      await user.type(screen.getByLabelText('Sunucu sertifikası parmak izi (SHA256) (isteğe bağlı)'), fingerprint)
+    }
+    await user.type(screen.getByLabelText('Parola'), 'hunter2-secret')
+    await next()
+  }
+
+  it('asks FTP for address with port 21, user, folder, encryption and an optional fingerprint, warns on plain FTP and passes axe', async () => {
+    const user = userEvent.setup()
+    mount('/storage/connections/new?provider=ftp')
+    expect(await screen.findByLabelText('Sunucu adresi')).toBeInTheDocument()
+    expect(screen.getByLabelText('Bağlantı noktası')).toHaveValue(21)
+    for (const label of ['Kullanıcı adı', 'Yedeklerin saklanacağı klasör', 'Şifreleme', 'Sunucu sertifikası parmak izi (SHA256) (isteğe bağlı)', 'Parola'])
+      expect(screen.getByLabelText(label)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Physical site|Media class|Fiziksel|Ortam/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Düz FTP parola/)).not.toBeInTheDocument()
+    expect(await axeViolations(document.body)).toEqual([])
+
+    await user.click(screen.getByLabelText('Şifreleme'))
+    await user.click(await screen.findByRole('option', { name: 'Düz FTP (şifresiz)' }))
+    expect(screen.getByText(/Düz FTP parola ve yedek verisini şifrelemeden gönderir/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Sunucu sertifikası parmak izi (SHA256) (isteğe bağlı)')).not.toBeInTheDocument()
+    expect(await axeViolations(document.body)).toEqual([])
+
+    await user.click(screen.getByLabelText('Şifreleme'))
+    await user.click(await screen.findByRole('option', { name: 'FTPS (TLS)' }))
+    expect(screen.getByLabelText('Sunucu sertifikası parmak izi (SHA256) (isteğe bağlı)')).toBeInTheDocument()
+    expect(screen.queryByText(/Düz FTP parola/)).not.toBeInTheDocument()
+  })
+
+  it('sends FTP configuration with the pinned fingerprint only for FTPS and drops it for plain FTP', async () => {
+    const user = userEvent.setup()
+    const connection = saved({ providerType: 'ftp', providerDisplayName: 'FTP / FTPS', name: 'FTP (ftp.example)' })
+    vi.mocked(api.createTenantConnection).mockResolvedValue(connection)
+    vi.mocked(api.testTenantConnection).mockResolvedValue(tested(connection, 'Succeeded'))
+    mount()
+    await fillFtp(user, 'none')
+    await create()
+    expect(await screen.findByText('Bağlantı çalışıyor')).toBeInTheDocument()
+    expect(api.createTenantConnection).toHaveBeenCalledExactlyOnceWith('tenant-a', {
+      providerType: 'ftp', name: 'FTP (ftp.example)',
+      configuration: { host: 'ftp.example', port: '21', username: 'backup-user', encryption: 'none' },
+      secret: { password: 'hunter2-secret' },
+    })
+  })
+
+  it('sends the FTP fingerprint when FTPS is selected and shows the folder picker after a green test', async () => {
+    const user = userEvent.setup()
+    const connection = saved({ id: 'ftp-new', providerType: 'ftp', providerDisplayName: 'FTP / FTPS', name: 'FTP (ftp.example)', replicaCount: 0, configuration: { folder: '/backup-platform' } })
+    vi.mocked(api.createTenantConnection).mockResolvedValue(connection)
+    vi.mocked(api.testTenantConnection).mockResolvedValue(tested(connection, 'Succeeded'))
+    vi.mocked(api.getStorageFolders).mockResolvedValue({
+      loginFolder: '/', currentFolder: '/', resolvedBaseDirectory: '/backup-platform', truncated: false,
+      entries: [{ name: 'archive', path: '/archive', canOpen: true }]
+    })
+    vi.mocked(api.updateTenantConnection).mockResolvedValue({ ...connection, configuration: { folder: '/archive' } })
+    mount()
+    await fillFtp(user, 'ftps', 'SHA256:AbCd')
+    await create()
+    expect(await screen.findByText('Yedekler bu klasörün altına yazılır: /backup-platform')).toBeInTheDocument()
+    expect(api.createTenantConnection).toHaveBeenCalledWith('tenant-a', expect.objectContaining({
+      configuration: { host: 'ftp.example', port: '21', username: 'backup-user', encryption: 'ftps', certificateFingerprint: 'SHA256:AbCd' }
+    }))
+    await user.click(screen.getByRole('button', { name: 'Başka klasör seç' }))
+    await user.click(await screen.findByRole('button', { name: /archive/ }))
+    await user.click(screen.getAllByRole('button', { name: 'Seç' })[0]!)
+    expect(api.updateTenantConnection).toHaveBeenCalledWith('tenant-a', 'ftp-new', { configuration: expect.objectContaining({ folder: '/archive' }) })
+  })
+
   it('hides Object Lock, WORM days and session token for S3, and the domain for SMB', async () => {
     const user = userEvent.setup()
     mount()
@@ -262,6 +345,7 @@ describe('Storage connection wizard: generated name', () => {
   it.each([
     ['sftp', /SFTP/, 'Sunucu adresi', 'sunucu', 'SFTP (sunucu)'],
     ['smb', /SMB/, 'Paylaşım adı', 'paylaşım', 'NAS (paylaşım)'],
+    ['ftp', /FTP \/ FTPS/, 'Sunucu adresi', 'ftp.example', 'FTP (ftp.example)'],
     ['s3', /S3/, 'Kova', 'bucket', 'S3 (bucket)'],
   ])('names %s from its identifying field and lets it be changed on the summary', async (type, radio, label, value, expected) => {
     const user = userEvent.setup()
@@ -361,7 +445,7 @@ describe('Storage connection wizard: result', () => {
     expect(api.setTenantConnectionSecret).toHaveBeenCalledWith('tenant-a', 'new', { password: 'new-secret-value' })
   })
 
-  it.each([['smb', /SMB/, 'NAS adı']])('does not present %s as a success but as a neutral note', async (type, radio, label) => {
+  it.each([['smb', /SMB/, 'NAS adı'], ['ftp', /FTP \/ FTPS/, 'FTP adı']])('does not present %s as a success but as a neutral note', async (type, radio, label) => {
     const user = userEvent.setup()
     const connection = saved({ providerType: type, name: 'x' })
     vi.mocked(api.createTenantConnection).mockResolvedValue(connection)

@@ -33,6 +33,11 @@ const testMessages: Record<string, string> = {
   get folder_is_link() { return tx("Klasör bir bağlantı; gerçek klasörü girin.") },
   get invalid_configuration() { return tx("Depolama yapılandırması geçersiz.") },
   get storage_share_not_found() { return tx("Paylaşım sunucuda bulunamadı. Paylaşım adını kontrol edin.") },
+  get storage_folder_not_found() { return tx("FTP klasörü sunucuda bulunamadı. Klasör yolunu kontrol edin.") },
+  get tls_not_offered() { return tx("FTP sunucusu TLS sunmuyor. Düz FTP'ye geçilmez.") },
+  get certificate_untrusted() { return tx("FTP sunucusunun sertifikası güvenilir değil. Onaylamak için SHA256 parmak izini girin.") },
+  get certificate_mismatch() { return tx("FTP sunucusunun sertifikası kayıtlı parmak iziyle uyuşmuyor. Sertifika değişmiş olabilir; yeni parmak izini girmeden önce sunucuyu doğrulayın.") },
+  get tls_session_reuse_required() { return tx("FTPS sunucusu veri bağlantısında TLS oturumu yeniden kullanımı istiyor. Sunucu adresini IP adresi yerine ana bilgisayar adıyla girin.") },
   get insufficient_space() { return tx("Depolamada yeterli boş alan yok.") },
   get integrity_mismatch() { return tx("Yazılan veri doğrulanamadı (checksum uyuşmuyor).") },
   get not_supported() { return tx("Depolama bu işlemi desteklemiyor.") },
@@ -103,7 +108,7 @@ export function executionLocationLabel(location: ExecutionLocation | null) {
   return location ? executionLocationLabels[location] : '-'
 }
 
-const providerLabels: Record<string, string> = { get local() { return tx("Agent yerel") }, get central() { return tx("Merkezi depolama") }, sftp: 'SFTP', 'google-drive': 'Google Drive', s3: 'S3', smb: 'SMB / NAS' }
+const providerLabels: Record<string, string> = { get local() { return tx("Agent yerel") }, get central() { return tx("Merkezi depolama") }, sftp: 'SFTP', 'google-drive': 'Google Drive', s3: 'S3', smb: 'SMB / NAS', ftp: 'FTP / FTPS' }
 
 export function storageProviderLabel(providerType: string) {
   return Object.hasOwn(providerLabels, providerType) ? providerLabels[providerType]! : providerType

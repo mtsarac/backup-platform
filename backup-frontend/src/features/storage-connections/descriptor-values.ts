@@ -11,7 +11,9 @@ export function editableConfigFields(providerType: string | undefined, fields: r
 
 export function initialFieldValues(fields: readonly ConfigField[], configuration: ConnectionConfiguration = {}, providerType?: string): FieldValues {
   return Object.fromEntries(fields.map((field) => {
-    const current = configuration[field.name] ?? (providerType === 'sftp' ? ({ port: '22', authenticationType: 'password' } as ConnectionConfiguration)[field.name] : undefined)
+    const defaults = providerType === 'sftp' ? ({ port: '22', authenticationType: 'password' } as ConnectionConfiguration)
+      : providerType === 'ftp' ? ({ port: '21', encryption: 'ftps' } as ConnectionConfiguration) : undefined
+    const current = configuration[field.name] ?? defaults?.[field.name]
     if (field.kind === 'Boolean') return [field.name, current === 'true']
     return [field.name, current ?? '']
   }))
@@ -22,12 +24,13 @@ function typed(values: FieldValues, name: string) {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-export function buildConfiguration(fields: readonly ConfigField[], values: FieldValues): ConnectionConfiguration {
+export function buildConfiguration(fields: readonly ConfigField[], values: FieldValues, providerType?: string): ConnectionConfiguration {
   const configuration: ConnectionConfiguration = {}
   for (const field of fields) {
     if (field.kind === 'Boolean') configuration[field.name] = String(values[field.name] === true)
     else if (typed(values, field.name) !== '') configuration[field.name] = typed(values, field.name)
   }
+  if (providerType === 'ftp' && values.encryption !== 'ftps') delete configuration.certificateFingerprint
   return configuration
 }
 
@@ -59,7 +62,7 @@ export function hasSecretInput(values: Record<string, string>): boolean {
 }
 export function providerPayload(provider: ProviderDescriptor, name: string, config: FieldValues, secret: Record<string, string>): TenantCreateConnectionInput {
   const input: TenantCreateConnectionInput = { providerType: provider.providerType, name: name.trim() }
-  if (provider.configFields.length > 0) input.configuration = buildConfiguration(provider.configFields, config)
+  if (provider.configFields.length > 0) input.configuration = buildConfiguration(provider.configFields, config, provider.providerType)
   const fields = activeSecretFields(provider.providerType, config, provider.secretFields)
   const credentials = buildSecretValues(fields, secret)
   if (hasSecretInput(credentials)) input.secret = credentials

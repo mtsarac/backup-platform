@@ -131,7 +131,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
     private async Task<bool> ConfirmAsync(BackupReplica replica, bool agentOnline, CancellationToken cancellationToken)
     {
         if (replica.ExecutionLocation == BackupStorageExecutionLocation.Agent
-            || replica.StorageProvider is StorageProviderTypes.Sftp or StorageProviderTypes.Smb) return agentOnline;
+            || replica.StorageProvider is StorageProviderTypes.Sftp or StorageProviderTypes.Smb or StorageProviderTypes.Ftp) return agentOnline;
         if (_confirmed.TryGetValue(replica.Id, out var known)) return known;
         if (_frozen) return false;
         var deadline = Deadline(cancellationToken);

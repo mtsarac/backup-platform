@@ -29,6 +29,11 @@ public static class StorageTestCodes
     public const string NetworkUnavailable = "network_unavailable";
     public const string UnsupportedSecurity = "unsupported_security";
     public const string ShareNotFound = "storage_share_not_found";
+    public const string FolderNotFound = "storage_folder_not_found";
+    public const string TlsNotOffered = "tls_not_offered";
+    public const string CertificateUntrusted = "certificate_untrusted";
+    public const string CertificateMismatch = "certificate_mismatch";
+    public const string TlsSessionReuseRequired = "tls_session_reuse_required";
     public const string Unexpected = "unexpected";
 }
 
@@ -104,6 +109,11 @@ internal static class ConnectionProbe
         StorageFailureKind.NetworkUnavailable => StorageTestCodes.NetworkUnavailable,
         StorageFailureKind.UnsupportedSecurity => StorageTestCodes.UnsupportedSecurity,
         StorageFailureKind.ShareNotFound => StorageTestCodes.ShareNotFound,
+        StorageFailureKind.FolderNotFound => StorageTestCodes.FolderNotFound,
+        StorageFailureKind.TlsNotOffered => StorageTestCodes.TlsNotOffered,
+        StorageFailureKind.CertificateUntrusted => StorageTestCodes.CertificateUntrusted,
+        StorageFailureKind.CertificateMismatch => StorageTestCodes.CertificateMismatch,
+        StorageFailureKind.TlsSessionReuseRequired => StorageTestCodes.TlsSessionReuseRequired,
         _ => StorageTestCodes.Unexpected
     };
 }

@@ -20,7 +20,7 @@ export function StorageFolderPicker({ connection, onConnectionChange }: { connec
   const [createError, setCreateError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
-  const field = connection.providerType === 'smb' ? 'folder' : 'remoteBaseDirectory'
+  const field = ['smb', 'ftp'].includes(connection.providerType) ? 'folder' : 'remoteBaseDirectory'
   const configuredFolder = connection.configuration[field]
   const createFolder = useMutation({ mutationFn: ({ parent, name }: { parent: string; name: string }) => createStorageFolder(tenantId, connection.id, parent, name) })
   const updateFolder = useMutation({ mutationFn: (folder: string) => updateTenantConnection(tenantId, connection.id, {

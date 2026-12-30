@@ -1,4 +1,8 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Configurations;
 using DotNet.Testcontainers.Containers;
@@ -15,6 +19,7 @@ internal static class TestContainers
     private const string MsSqlImage = "mcr.microsoft.com/mssql/server:2025-latest";
     private const string SftpImage = "atmoz/sftp:alpine";
     private const string SmbImage = "dockurr/samba:latest";
+    private const string FtpImage = "fauria/vsftpd:latest";
     private const string S3Image = "chrislusf/seaweedfs:latest";
     private const string S3AccessKey = "minioadmin";
     private const string S3SecretKey = "minioadmin";
@@ -22,6 +27,8 @@ internal static class TestContainers
     private const string SftpPassword = "testpass";
     private const string SmbUser = "smbtest";
     private const string SmbPassword = "smbtestpass";
+    private const string FtpUser = "ftptest";
+    private const string FtpPassword = "ftptestpass";
 
     private static readonly DotNet.Testcontainers.Networks.INetwork Network = new NetworkBuilder().WithName($"bp-integration-{Guid.NewGuid():N}").Build();
 
@@ -216,6 +223,99 @@ internal static class TestContainers
         return fingerprint ?? throw new InvalidOperationException("The SFTP server presented no host key.");
     }
 
+    internal static FtpTlsCertificate CreateFtpCertificate()
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=localhost", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var names = new SubjectAlternativeNameBuilder();
+        names.AddDnsName("localhost");
+        names.AddIpAddress(IPAddress.Loopback);
+        request.CertificateExtensions.Add(names.Build());
+        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        var fingerprint = "SHA256:" + Convert.ToBase64String(SHA256.HashData(certificate.RawData)).TrimEnd('=');
+        var pem = rsa.ExportPkcs8PrivateKeyPem() + "\n" + certificate.ExportCertificatePem();
+        return new FtpTlsCertificate(fingerprint, pem);
+    }
+
+    internal static FtpServer StartFtp(bool tls, FtpTlsCertificate? certificate = null, bool small = false, bool requireSessionReuse = false,
+        bool publish = false, string? deniedCommands = null)
+    {
+        var dataPort = publish ? FreeTcpPort() : 21100;
+        var maxDataPort = publish ? dataPort : 21110;
+        var config = $$"""
+            listen=YES
+            listen_ipv6=NO
+            background=NO
+            anonymous_enable=NO
+            local_enable=YES
+            guest_enable=YES
+            virtual_use_local_privs=YES
+            write_enable=YES
+            pam_service_name=vsftpd_virtual
+            user_sub_token=$USER
+            local_root=/home/vsftpd/$USER
+            chroot_local_user=YES
+            allow_writeable_chroot=YES
+            hide_ids=YES
+            seccomp_sandbox=NO
+            pasv_enable=YES
+            pasv_min_port={{ dataPort }}
+            pasv_max_port={{ maxDataPort }}
+            xferlog_enable=YES
+            xferlog_file=/var/log/vsftpd/vsftpd.log
+            ssl_enable={{ (tls ? "YES" : "NO") }}
+            rsa_cert_file=/etc/ssl/private/vsftpd.pem
+            rsa_private_key_file=/etc/ssl/private/vsftpd.pem
+            allow_anon_ssl=NO
+            force_local_logins_ssl={{ (tls ? "YES" : "NO") }}
+            force_local_data_ssl={{ (tls ? "YES" : "NO") }}
+            require_ssl_reuse={{ (requireSessionReuse ? "YES" : "NO") }}
+            ssl_ciphers=ECDHE-RSA-AES256-GCM-SHA384:ECDHE-RSA-AES128-GCM-SHA256
+            ssl_sslv2=NO
+            ssl_sslv3=NO
+            """;
+        if (!string.IsNullOrWhiteSpace(deniedCommands)) config += $"\ncmds_denied={deniedCommands}";
+        var setup = "printf '%s\\n' \"$BP_VSFTPD_CONF\" > /etc/vsftpd/vsftpd.conf && chown root:root /etc/vsftpd/vsftpd.conf && chmod 644 /etc/vsftpd/vsftpd.conf; " +
+            "if [ -n \"$BP_VSFTPD_PEM\" ]; then mkdir -p /etc/ssl/private && printf '%s\\n' \"$BP_VSFTPD_PEM\" > /etc/ssl/private/vsftpd.pem && chown root:root /etc/ssl/private/vsftpd.pem && chmod 600 /etc/ssl/private/vsftpd.pem; fi; " +
+            "exec /usr/sbin/run-vsftpd.sh";
+        var builder = new ContainerBuilder(FtpImage)
+            .WithName($"bp1334-ftp-{Guid.NewGuid():N}")
+            .WithEntrypoint("/bin/sh", "-c", setup)
+            .WithEnvironment("BP_VSFTPD_CONF", config)
+            .WithEnvironment("BP_VSFTPD_PEM", certificate?.Pem ?? string.Empty)
+            .WithEnvironment("FTP_USER", FtpUser)
+            .WithEnvironment("FTP_PASS", FtpPassword)
+            .WithEnvironment("LOG_STDOUT", "Yes.")
+            .WithEnvironment("PASV_MIN_PORT", dataPort.ToString())
+            .WithEnvironment("PASV_MAX_PORT", maxDataPort.ToString())
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/21"));
+        if (small)
+        {
+            builder = builder.WithCreateParameterModifier(parameters =>
+            {
+                parameters.HostConfig ??= new();
+                parameters.HostConfig.Tmpfs = new Dictionary<string, string> { ["/home/vsftpd"] = "size=1m" };
+            });
+        }
+        if (publish)
+        {
+            builder = builder.WithPortBinding(21, assignRandomHostPort: true).WithPortBinding(dataPort, dataPort);
+        }
+        var network = new NetworkBuilder().WithName($"bp1334-ftp-{Guid.NewGuid():N}").Build();
+        builder = builder.WithNetwork(network);
+        var container = Start(builder.Build);
+        var host = publish ? "localhost" : container.IpAddress;
+        var port = publish ? container.GetMappedPublicPort(21) : 21;
+        return new FtpServer(container, network, host, FtpUser, FtpPassword, certificate?.Fingerprint, port);
+    }
+
+    private static int FreeTcpPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
     private static S3TargetServer StartS3()
     {
         var config = $$"""{"identities":[{"name":"admin","credentials":[{"accessKey":"{{S3AccessKey}}","secretKey":"{{S3SecretKey}}"}],"actions":["Admin","Read","Write","List"]}]}""";
@@ -248,6 +348,17 @@ internal sealed record MsSqlServer(string Host, int Port, string User, string Pa
 }
 
 internal sealed record SmbServer(IContainer Container, string Host, string Share, string SmallShare, string User, string Password);
+
+internal sealed record FtpTlsCertificate(string Fingerprint, string Pem);
+
+internal sealed record FtpServer(IContainer Container, DotNet.Testcontainers.Networks.INetwork Network, string Host, string User, string Password, string? Fingerprint, int Port = 21) : IAsyncDisposable
+{
+    public async ValueTask DisposeAsync()
+    {
+        await Container.DisposeAsync();
+        await Network.DisposeAsync();
+    }
+}
 
 internal sealed record SftpServer(string Host, int Port, string User, string Password, string Fingerprint, string BaseDirectory)
 {

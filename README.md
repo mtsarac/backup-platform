@@ -52,8 +52,9 @@ A tenant can send backups to one or more destinations:
 | S3-compatible | The API needs network access; private endpoints require an explicit CIDR allowlist. The connection test reports `agent_side_storage` because the agent, not the platform, reaches this storage. Capacity is not measurable. |
 | SFTP | The server host key is pinned. Private networks need an allowlist. |
 | SMB | NAS shares on Windows and Linux with the same managed client. Kerberos-only shares, AES-GCM-only shares and DFS are not supported. Capacity is measured. |
+| FTP / FTPS | Explicit FTPS is the default; plain FTP warns because credentials and data are unencrypted. An optional SHA-256 certificate fingerprint pins a self-signed certificate. Passive mode only; private networks need an allowlist. Capacity is not measurable. |
 
-S3 capacity is reported as not measurable. Configure private S3 access with `Backups__S3__AllowedPrivateNetworks__0` on the API, using the narrowest appropriate CIDR. The default is empty. Notification destinations use the separate `Notifications__AllowedPrivateNetworks__0` allowlist. These settings do not replace routing, TLS trust or credentials.
+S3 and FTP capacity are reported as not measurable. Configure private S3 access with `Backups__S3__AllowedPrivateNetworks__0` on the API, using the narrowest appropriate CIDR. Configure private FTP access the same way with `Backups__Ftp__AllowedPrivateNetworks__0`; the default is empty on the API, and agents allow private networks by default unless `Agent__Backup__Ftp__AllowedPrivateNetworks` narrows them. Notification destinations use the separate `Notifications__AllowedPrivateNetworks__0` allowlist. These settings do not replace routing, TLS trust or credentials.
 
 ## Install and deploy
 
@@ -130,6 +131,7 @@ The interface supports Turkish and English.
 * Each SMB request waits 60 seconds for its response and data moves in 1 MiB blocks, so an upload or a read-back slower than about 140 kbit/s per transfer cannot finish.
 * First-backup timing and some accessibility measurements are not covered.
 * S3 exposes no capacity or quota to the platform.
+* FTP uses explicit FTPS by default; plain FTP sends credentials and data unencrypted. FTPS servers that require TLS session reuse on the data connection accept the upload when the server is entered by host name; a host entered as an IP address can still be refused with a clear message.
 
 ## Development and tests
 

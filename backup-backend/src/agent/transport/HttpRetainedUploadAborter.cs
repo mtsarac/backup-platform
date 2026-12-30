@@ -14,7 +14,7 @@ public sealed class HttpRetainedUploadAborter(HttpClient http, AgentBackendEndpo
     public async Task AbortAsync(Guid attemptId, RetainedUpload upload, CancellationToken cancellationToken)
     {
         if (upload.StorageProvider == AgentStorageProviders.GoogleDrive) return;
-        if (upload.StorageProvider is not (AgentStorageProviders.S3 or AgentStorageProviders.Sftp or AgentStorageProviders.Smb))
+        if (upload.StorageProvider is not (AgentStorageProviders.S3 or AgentStorageProviders.Sftp or AgentStorageProviders.Smb or AgentStorageProviders.Ftp))
             throw new StorageException(StorageFailureKind.NotSupported, "The journaled upload cannot be removed for this storage.");
         if (!ManagedBackupLayout.TryParseStorageKey(upload.Key, out var layout) || layout is null || layout.AttemptId != attemptId)
             throw new StorageException(StorageFailureKind.InvalidConfiguration, "The journaled upload key does not belong to the attempt.");

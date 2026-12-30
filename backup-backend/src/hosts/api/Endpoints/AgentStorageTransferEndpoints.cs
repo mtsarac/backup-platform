@@ -109,7 +109,7 @@ public static class AgentStorageTransferEndpoints
 
     private const int SmbScopeIdCount = 4;
 
-    private static string? SmbRunPath(ScopedAccessGrant grant)
+    private static string? RunScopedPath(ScopedAccessGrant grant)
     {
         var segments = grant.ObjectKey.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var start = -1;
@@ -148,7 +148,7 @@ public static class AgentStorageTransferEndpoints
                 null, null, claim.Run.Id, claim.Run.JobId, attemptId, lease, claim.Attempt.LeaseExpiresAt);
 
         var destination = claim.Run.Configuration.Destinations.SingleOrDefault(candidate => candidate.StorageConnectionId == named);
-        if (destination is not { StorageProvider: StorageProviderTypes.Sftp or StorageProviderTypes.GoogleDrive or StorageProviderTypes.S3 or StorageProviderTypes.Smb, Direct: true, StorageConnectionId: { } connectionId }
+        if (destination is not { StorageProvider: StorageProviderTypes.Sftp or StorageProviderTypes.GoogleDrive or StorageProviderTypes.S3 or StorageProviderTypes.Smb or StorageProviderTypes.Ftp, Direct: true, StorageConnectionId: { } connectionId }
             || (requiredProvider is not null && destination.StorageProvider != requiredProvider))
             return new(Results.Conflict(new AgentApiError { Error = "destination_not_authorized", Message = "The destination is not part of this run or not direct mode." }),
                 DestinationRefusal(AccessGrantOperation.Backup, agent.Identity, named, claim.Run.Id, attemptId),
@@ -245,7 +245,7 @@ public static class AgentStorageTransferEndpoints
                 Results.Conflict(new AgentApiError { Error = "attempt_not_terminal", Message = "Abort access is only available for a finished attempt." }), cancellationToken);
 
         var destination = claim.Run.Configuration.Destinations.SingleOrDefault(candidate => candidate.StorageConnectionId == named);
-        if (destination is not { StorageProvider: StorageProviderTypes.S3 or StorageProviderTypes.Sftp or StorageProviderTypes.Smb, Direct: true, StorageConnectionId: { } connectionId })
+        if (destination is not { StorageProvider: StorageProviderTypes.S3 or StorageProviderTypes.Sftp or StorageProviderTypes.Smb or StorageProviderTypes.Ftp, Direct: true, StorageConnectionId: { } connectionId })
             return await RefuseAsync(auditor, DestinationRefusal(AccessGrantOperation.AbortCleanup, agent.Identity, named, claim.Run.Id, attemptId),
                 Results.Conflict(new AgentApiError { Error = "destination_not_authorized", Message = "The destination is not a direct destination of this run with removable uploads." }), cancellationToken);
 
@@ -269,7 +269,7 @@ public static class AgentStorageTransferEndpoints
         IStorageProvider? provider;
         try
         {
-            provider = destination.StorageProvider == StorageProviderTypes.Smb
+            provider = destination.StorageProvider is StorageProviderTypes.Smb or StorageProviderTypes.Ftp
                 ? network.Create(connection, secrets)
                 : storages.Resolve(agent.Identity.TenantId, destination.StorageProvider, connectionId.ToString("D"));
         }
@@ -419,13 +419,13 @@ public static class AgentStorageTransferEndpoints
             await auditor.IssuedAsync(grant, cancellationToken);
             return Results.Ok(new { providerType = connection.ProviderType, expiresAt = grant.ExpiresAt });
         }
-        if (connection.ProviderType == StorageProviderTypes.Smb)
+        if (connection.ProviderType is StorageProviderTypes.Smb or StorageProviderTypes.Ftp)
         {
-            var path = SmbRunPath(grant);
+            var path = RunScopedPath(grant);
             if (path is null)
                 return await RefuseAsync(auditor, new AccessGrantRefusal(AccessGrantRefusalReason.DestinationMismatch,
                     grant.Operation, grant.TenantId, grant.AgentId, connection.Id, grant.RunId, grant.OperationId),
-                    Results.Conflict(new AgentApiError { Error = "invalid_key", Message = "The storage key has no run-scoped SMB path." }), cancellationToken);
+                    Results.Conflict(new AgentApiError { Error = "invalid_key", Message = "The storage key has no run-scoped path." }), cancellationToken);
             try
             {
                 var fields = await NetworkStorageConnectionProviderFactory.ReadFieldsAsync(connection, secrets, cancellationToken);

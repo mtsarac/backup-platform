@@ -26,6 +26,7 @@ COPY src/providers/storage/sftp/BackupPlatform.StorageProviders.Sftp.csproj src/
 COPY src/providers/storage/google-drive/BackupPlatform.StorageProviders.GoogleDrive.csproj src/providers/storage/google-drive/packages.lock.json src/providers/storage/google-drive/
 COPY src/providers/storage/s3/BackupPlatform.StorageProviders.S3.csproj src/providers/storage/s3/packages.lock.json src/providers/storage/s3/
 COPY src/providers/storage/smb/BackupPlatform.StorageProviders.Smb.csproj src/providers/storage/smb/packages.lock.json src/providers/storage/smb/
+COPY src/providers/storage/ftp/BackupPlatform.StorageProviders.Ftp.csproj src/providers/storage/ftp/packages.lock.json src/providers/storage/ftp/
 COPY src/hosts/api/BackupPlatform.Api.csproj src/hosts/api/packages.lock.json src/hosts/api/
 
 RUN dotnet restore --locked-mode src/hosts/api/BackupPlatform.Api.csproj

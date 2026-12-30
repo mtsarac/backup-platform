@@ -3,7 +3,7 @@ import type { FieldValues } from './descriptor-values'
 import type { ProviderDescriptor } from './types'
 
 export const mainProviders: readonly string[] = ['google-drive', 'sftp', 'local']
-export const otherProviders: readonly string[] = ['s3', 'smb']
+export const otherProviders: readonly string[] = ['s3', 'smb', 'ftp']
 
 const names: Record<string, { title: () => string; prefix: () => string; key?: string }> = {
   'google-drive': { title: () => 'Google Drive', prefix: () => 'Google Drive' },
@@ -11,6 +11,7 @@ const names: Record<string, { title: () => string; prefix: () => string; key?: s
   local: { title: () => tx('Yerel disk'), prefix: () => tx('Yerel disk'), key: 'volume' },
   s3: { title: () => 'S3', prefix: () => 'S3', key: 'bucket' },
   smb: { title: () => 'SMB / NAS', prefix: () => 'NAS', key: 'share' },
+  ftp: { title: () => 'FTP / FTPS', prefix: () => 'FTP', key: 'host' },
 }
 
 export const providerTitle = (provider: ProviderDescriptor) => names[provider.providerType]?.title() ?? tx(provider.displayName)

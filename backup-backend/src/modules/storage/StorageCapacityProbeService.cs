@@ -108,7 +108,8 @@ public sealed class StorageCapacityProbeService(
     }
 
     private static bool IsNotMeasurable(string providerType) =>
-        string.Equals(providerType, StorageProviderTypes.S3, StringComparison.OrdinalIgnoreCase);
+        string.Equals(providerType, StorageProviderTypes.S3, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(providerType, StorageProviderTypes.Ftp, StringComparison.OrdinalIgnoreCase);
 
     private StorageCapacityResponse NotMeasurable(Guid connectionId) => new()
     {

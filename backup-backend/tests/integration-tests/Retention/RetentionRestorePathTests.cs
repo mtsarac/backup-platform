@@ -11,6 +11,7 @@ using BackupPlatform.Domain.Storage;
 using BackupPlatform.Infrastructure.Backups;
 using BackupPlatform.Infrastructure.Restores;
 using BackupPlatform.StorageProviders.Abstractions;
+using BackupPlatform.StorageProviders.Ftp;
 using BackupPlatform.StorageProviders.Sftp;
 using BackupPlatform.StorageProviders.Smb;
 using Completion = BackupPlatform.Application.Backups.BackupCompletion;
@@ -523,6 +524,29 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
         Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(newest.ReplicaId)).Status);
 
         await SeenAsync(harness, agent, now);
+        await store.ApplyExpiredRetentionAsync(now, 100, default);
+
+        Assert.Equal(BackupReplicaStatus.DeletePending, (await world.ReplicaAsync(oldest.ReplicaId)).Status);
+        Assert.Equal(BackupReplicaStatus.DeletePending, (await world.ReplicaAsync(middle.ReplicaId)).Status);
+        Assert.Equal(BackupReplicaStatus.Available, (await world.ReplicaAsync(newest.ReplicaId)).Status);
+    });
+
+    [Fact]
+    public Task Ftp_backups_expire_with_the_agent_online_even_when_the_server_cannot_reach_the_ftp_server() => RetentionServiceWorld.RunAsync(async world =>
+    {
+        var harness = world.Harness;
+        var agent = await harness.AddAgentAsync();
+        var job = await RetentionKit.AddJobAsync(harness, agent, RetentionKit.Policy(enabled: true, keepFor: TimeSpan.FromDays(30), grace: TimeSpan.FromHours(1)));
+        var now = T0.AddDays(61);
+        var oldest = await RetentionKit.SeedAsync(harness, agent, job, now.AddDays(-60), storageProvider: "ftp", storageTarget: "ftp-nas");
+        var middle = await RetentionKit.SeedAsync(harness, agent, job, now.AddDays(-40), storageProvider: "ftp", storageTarget: "ftp-nas");
+        var newest = await RetentionKit.SeedAsync(harness, agent, job, now.AddDays(-1), storageProvider: "ftp", storageTarget: "ftp-nas");
+        world.Resolver.Add(new StorageProviderId("ftp"), "ftp-nas", null,
+            new FtpStorageProvider(new FtpStorageOptions("192.168.50.1", 21, "backup", null, FtpEncryptionModes.Ftps, null, agent.TenantId.Value, Guid.NewGuid()),
+                _ => ValueTask.FromResult(new FtpCredential("secret")), new FtpNetworkOptions()));
+        await SeenAsync(harness, agent, now);
+        var store = new RetentionStoreFacade(world.DbOptions(), null, new StorageObjectProbe(world.Resolver, NullLogger<StorageObjectProbe>.Instance));
+
         await store.ApplyExpiredRetentionAsync(now, 100, default);
 
         Assert.Equal(BackupReplicaStatus.DeletePending, (await world.ReplicaAsync(oldest.ReplicaId)).Status);

@@ -1,13 +1,15 @@
+using System.Globalization;
 using System.Text.Json;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.SecretProviders.Abstractions;
 using BackupPlatform.StorageProviders.Abstractions;
+using BackupPlatform.StorageProviders.Ftp;
 using BackupPlatform.StorageProviders.S3;
 using BackupPlatform.StorageProviders.Smb;
 
 namespace BackupPlatform.Api.Backups;
 
-public sealed class NetworkStorageConnectionProviderFactory(IHttpClientFactory clients, SmbNetworkOptions? smbNetwork = null)
+public sealed class NetworkStorageConnectionProviderFactory(IHttpClientFactory clients, SmbNetworkOptions? smbNetwork = null, FtpNetworkOptions? ftpNetwork = null)
 {
     public IStorageProvider Create(StorageConnection connection, ISecretProvider secrets)
     {
@@ -30,6 +32,17 @@ public sealed class NetworkStorageConnectionProviderFactory(IHttpClientFactory c
                 var fields = await ReadFieldsAsync(connection, secrets, token);
                 return new SmbCredential(config.GetValueOrDefault("username") ?? string.Empty, fields["password"], fields.GetValueOrDefault("domain"));
             }, smbNetwork);
+        if (connection.ProviderType == StorageProviderTypes.Ftp)
+        {
+            var port = int.TryParse(config.GetValueOrDefault("port"), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) ? parsed : 21;
+            var options = new FtpStorageOptions(config["host"], port, config.GetValueOrDefault("username") ?? string.Empty, config.GetValueOrDefault("folder"),
+                config.GetValueOrDefault("encryption") ?? FtpEncryptionModes.Ftps, config.GetValueOrDefault("certificateFingerprint"), tenant, id);
+            return new FtpStorageProvider(options, async token =>
+            {
+                var fields = await ReadFieldsAsync(connection, secrets, token);
+                return new FtpCredential(fields["password"]);
+            }, ftpNetwork);
+        }
         throw new StorageException(StorageFailureKind.InvalidConfiguration, "The network storage provider is not supported.");
     }
 

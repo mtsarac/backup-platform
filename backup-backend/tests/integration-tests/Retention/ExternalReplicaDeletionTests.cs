@@ -118,6 +118,39 @@ public sealed class ExternalReplicaDeletionTests
     }
 
     [Fact]
+    public async Task FtpReplicaDeletionRunsOnTheAgentWhenTheServerCannotReachTheFtpServer()
+    {
+        await RetentionServiceWorld.RunAsync(async world =>
+        {
+            var agent = await world.Harness.AddAgentAsync();
+            var job = await RetentionKit.AddJobAsync(world.Harness, agent, RetentionKit.Policy(enabled: false, grace: TimeSpan.FromSeconds(1)),
+                BackupStorageExecutionLocation.Backend, "managed/base");
+            var backup = await RetentionKit.SeedAsync(world.Harness, agent, job, RetentionServiceWorld.Accepted, storageProvider: "ftp", storageTarget: "ftp");
+            var connectionId = Guid.NewGuid();
+            await using (var context = world.Harness.Database.CreatePlatformContext())
+            {
+                context.StorageConnections.Add(new StorageConnection(connectionId, agent.TenantId, "FTPS NAS", StorageProviderTypes.Ftp,
+                    StorageOwnership.TenantManaged, new Dictionary<string, string> { ["host"] = "192.0.2.1", ["port"] = "21", ["username"] = "backup", ["encryption"] = "ftps" }, false, Due));
+                await context.SaveChangesAsync();
+                await context.Database.ExecuteSqlInterpolatedAsync(
+                    $"UPDATE backup_replicas SET \"StorageTarget\" = {connectionId.ToString("D")}, \"StorageConnectionId\" = {connectionId} WHERE \"Id\" = {backup.ReplicaId}");
+            }
+            var clock = new MutableClock(Due);
+            await RequestAsync(world, new SeededWorld(agent, job, backup));
+            await world.Service("retention", clock, options: Options).RunCycleAsync(default);
+            Assert.Equal(0, world.Storage.TotalDeleteCalls);
+            var dispatched = await world.ReplicaAsync(backup.ReplicaId);
+            Assert.Equal((BackupReplicaStatus.Deleting, true, "Agent"), (dispatched.Status, dispatched.WaitingForAgent, BackupOrchestrator.ToView(dispatched).DeletionExecutor));
+            var identity = AgentReplicaDeletionTestKit.Identity(agent);
+            var task = await Service(world, clock).ClaimAsync(identity, default);
+            Assert.NotNull(task);
+            Assert.Equal(("ftp", connectionId.ToString("D"), backup.Key), (task.StorageProvider, task.StorageTarget, task.StorageKey));
+            Assert.Equal(new DeletionStorageTarget("ftp", connectionId, backup.Key, task.LeaseExpiresAt),
+                await Service(world, clock).AuthorizeStorageAsync(identity, task.ReplicaId, task.LeaseToken, default));
+        });
+    }
+
+    [Fact]
     public async Task StorageAccessIsReleasedOnlyToTheLiveLeaseHolderOfThatVeryRemoval()
     {
         await RetentionServiceWorld.RunAsync(async world =>

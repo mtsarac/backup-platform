@@ -417,6 +417,7 @@ public static class StorageConnectionEndpoints
         {
             StorageProviderTypes.Sftp => sftpFactory.Create(record.Connection, secrets),
             StorageProviderTypes.Smb => networkFactory.Create(record.Connection, secrets),
+            StorageProviderTypes.Ftp => networkFactory.Create(record.Connection, secrets),
             _ => null
         };
         return provider as IFolderBrowser;

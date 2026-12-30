@@ -281,6 +281,14 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<IStorageConnectionTester>(provider =>
             new ProviderRoundTripConnectionTester(StorageProviderTypes.Smb,
                 (connection, secrets) => provider.GetRequiredService<BackupPlatform.Api.Backups.NetworkStorageConnectionProviderFactory>().Create(connection, secrets)));
+        services.AddSingleton(provider =>
+        {
+            var config = provider.GetRequiredService<IConfiguration>().GetSection("Backups:Ftp");
+            return new BackupPlatform.StorageProviders.Ftp.FtpNetworkOptions(config.GetSection("AllowedPrivateNetworks").Get<string[]>() ?? []);
+        });
+        services.AddScoped<IStorageConnectionTester>(provider =>
+            new ProviderRoundTripConnectionTester(StorageProviderTypes.Ftp,
+                (connection, secrets) => provider.GetRequiredService<BackupPlatform.Api.Backups.NetworkStorageConnectionProviderFactory>().Create(connection, secrets)));
         services.AddScoped<IStorageConnectionTester>(provider =>
             new S3ConnectionTester((connection, secrets) =>
                 provider.GetRequiredService<BackupPlatform.Api.Backups.NetworkStorageConnectionProviderFactory>().Create(connection, secrets)));

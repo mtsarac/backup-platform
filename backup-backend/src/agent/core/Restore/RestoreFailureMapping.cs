@@ -107,6 +107,11 @@ internal static class RestoreFailureMapping
         BackupFailureCause.StorageHostKeyMismatch => RestoreAgentFailureCodes.StorageHostKeyMismatch,
         BackupFailureCause.StorageUnsupportedSecurity => RestoreAgentFailureCodes.StorageUnsupportedSecurity,
         BackupFailureCause.StorageShareNotFound => RestoreAgentFailureCodes.StorageShareNotFound,
+        BackupFailureCause.StorageFolderNotFound => RestoreAgentFailureCodes.StorageFolderNotFound,
+        BackupFailureCause.StorageTlsNotOffered => RestoreAgentFailureCodes.StorageTlsNotOffered,
+        BackupFailureCause.StorageCertificateUntrusted => RestoreAgentFailureCodes.StorageCertificateUntrusted,
+        BackupFailureCause.StorageCertificateMismatch => RestoreAgentFailureCodes.StorageCertificateMismatch,
+        BackupFailureCause.StorageTlsSessionReuseRequired => RestoreAgentFailureCodes.StorageTlsSessionReuseRequired,
         BackupFailureCause.ServerTlsUnavailable => RestoreAgentFailureCodes.ServerTlsUnavailable,
         BackupFailureCause.NetworkDenied => RestoreAgentFailureCodes.NetworkDenied,
         _ => null
@@ -124,6 +129,11 @@ internal static class RestoreFailureMapping
         StorageFailureKind.HostKeyMismatch => RestoreAgentFailureCodes.StorageHostKeyMismatch,
         StorageFailureKind.UnsupportedSecurity => RestoreAgentFailureCodes.StorageUnsupportedSecurity,
         StorageFailureKind.ShareNotFound => RestoreAgentFailureCodes.StorageShareNotFound,
+        StorageFailureKind.FolderNotFound => RestoreAgentFailureCodes.StorageFolderNotFound,
+        StorageFailureKind.TlsNotOffered => RestoreAgentFailureCodes.StorageTlsNotOffered,
+        StorageFailureKind.CertificateUntrusted => RestoreAgentFailureCodes.StorageCertificateUntrusted,
+        StorageFailureKind.CertificateMismatch => RestoreAgentFailureCodes.StorageCertificateMismatch,
+        StorageFailureKind.TlsSessionReuseRequired => RestoreAgentFailureCodes.StorageTlsSessionReuseRequired,
         StorageFailureKind.NetworkDenied => RestoreAgentFailureCodes.NetworkDenied,
         _ => RestoreAgentFailureCodes.StorageUnavailable
     };

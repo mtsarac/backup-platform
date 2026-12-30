@@ -12,6 +12,7 @@ public sealed class StorageProviderTypesTests
     [InlineData("google-drive", true, true, true)]
     [InlineData("s3", false, true, true)]
     [InlineData("smb", true, true, true)]
+    [InlineData("ftp", true, true, true)]
     [InlineData("unknown", false, false, false)]
     public void CapabilityTableMatchesWhoExecutesAndWhoHoldsCredentialsOnBothSidesOfTheWire(string provider, bool agentExecuted, bool agentTransfer, bool external)
     {
