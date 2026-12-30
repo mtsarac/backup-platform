@@ -206,19 +206,58 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task The_retired_check_never_reports_a_subject_that_is_still_in_service_and_reports_unknown_ones()
     {
-        var (agent, job) = await AgentWithJobAsync();
+        var (agent, job) = await AgentWithJobAsync([WeeklySchedule()]);
+        await SucceedAsync(agent, job, Now);
+        var manualJob = await Kit.AddJobAsync(agent);
         var source = _world.Source();
         var ghost = Guid.NewGuid();
 
         var agents = await source.RetiredSubjectsAsync(agent.TenantId, NotificationEventTypes.AgentOffline, [agent.AgentId.Value, ghost], default);
-        var jobs = await source.RetiredSubjectsAsync(agent.TenantId, NotificationEventTypes.BackupStale, [job.Id, ghost], default);
+        var jobs = await source.RetiredSubjectsAsync(agent.TenantId, NotificationEventTypes.BackupStale, [job.Id, manualJob.Id, ghost], default);
         var otherTenant = await source.RetiredSubjectsAsync(await Kit.AddTenantAsync(), NotificationEventTypes.AgentOffline, [agent.AgentId.Value], default);
         var quota = await source.RetiredSubjectsAsync(agent.TenantId, NotificationEventTypes.QuotaCritical, [agent.TenantId.Value], default);
 
         Assert.Equal([ghost], agents);
-        Assert.Equal([ghost], jobs);
+        Assert.Equal([manualJob.Id, ghost], jobs);
         Assert.Equal([agent.AgentId.Value], otherTenant);
         Assert.Empty(quota);
+    }
+
+    [Fact]
+    public async Task A_stale_job_whose_backup_time_changed_ends_its_warning_without_a_recovered_mail()
+    {
+        var (agent, job) = await AgentWithJobAsync([DailySchedule(Now.AddDays(-30))]);
+        await SucceedAsync(agent, job, Now);
+        _world.Clock.Advance(TimeSpan.FromDays(3));
+        Assert.Equal(1, await SweepAsync());
+
+        await _world.Quota.ScheduleStore().ModifyJobAsync(agent.TenantId, job.Id,
+            target => target.ChangeEntry(BackupTypes.Full, target.FullEntry.Schedule.Change(true, "0 3 * * *", "UTC", null, Now)),
+            default, null, Now);
+        _world.Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(0, await SweepAsync());
+        Assert.Equal(0, await SweepAsync());
+
+        Assert.Equal([NotificationPhase.Raised], (await StaleEventsAsync(agent)).Select(item => item.Phase));
+    }
+
+    [Fact]
+    public async Task A_stale_job_with_its_schedule_switched_off_ends_its_warning_without_a_recovered_mail()
+    {
+        var (agent, job) = await AgentWithJobAsync([DailySchedule(Now.AddDays(-30))]);
+        await SucceedAsync(agent, job, Now);
+        _world.Clock.Advance(TimeSpan.FromDays(3));
+        Assert.Equal(1, await SweepAsync());
+
+        await _world.Quota.ScheduleStore().ModifyJobAsync(agent.TenantId, job.Id,
+            target => target.ChangeEntry(BackupTypes.Full, target.FullEntry.Schedule.Change(false, target.FullEntry.Schedule.CronExpression,
+                target.FullEntry.Schedule.TimeZoneId, target.FullEntry.Schedule.MissedRunGracePeriod, Now)),
+            default, null, Now);
+        _world.Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(0, await SweepAsync());
+        Assert.Equal(0, await SweepAsync());
+
+        Assert.Equal([NotificationPhase.Raised], (await StaleEventsAsync(agent)).Select(item => item.Phase));
     }
 
     [Fact]

@@ -64,7 +64,18 @@ public sealed class PostgreSqlNotificationObservationSource(
                 inService = (await context.Agents.AsNoTracking().Where(agent => agent.TenantId == tenantId && agentIds.Contains(agent.Id) && agent.Status == AgentStatus.Active)
                     .Select(agent => agent.Id).ToListAsync(cancellationToken)).Select(id => id.Value).ToHashSet();
                 break;
-            case NotificationEventTypes.BackupStale or NotificationEventTypes.ReplicaDegraded:
+            case NotificationEventTypes.BackupStale:
+                var jobs = await context.BackupJobs.AsNoTracking().Include(job => job.Plan)
+                    .Where(job => job.TenantId == tenantId && subjectIds.Contains(job.Id) && job.Enabled).ToListAsync(cancellationToken);
+                var scheduled = jobs.Where(job => job.FullEntry.Schedule.Enabled).ToList();
+                var jobIds = scheduled.Select(job => job.Id).ToList();
+                var lastSuccess = await context.BackupRuns.AsNoTracking().Where(run => run.TenantId == tenantId && run.Status == BackupStatus.Succeeded && jobIds.Contains(run.JobId))
+                    .GroupBy(run => run.JobId).Select(group => new { JobId = group.Key, At = group.Max(run => run.CompletedAt) })
+                    .ToDictionaryAsync(row => row.JobId, row => row.At, cancellationToken);
+                inService = scheduled.Where(job => lastSuccess.TryGetValue(job.Id, out var last) && last >= job.FullEntry.Schedule.EffectiveFrom)
+                    .Select(job => job.Id).ToHashSet();
+                break;
+            case NotificationEventTypes.ReplicaDegraded:
                 inService = (await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == tenantId && subjectIds.Contains(job.Id) && job.Enabled)
                     .Select(job => job.Id).ToListAsync(cancellationToken)).ToHashSet();
                 break;
