@@ -181,8 +181,8 @@ public abstract partial class FileSystemProviderContractTests
         Directory.CreateDirectory(ObjectsDirectory);
         Directory.CreateSymbolicLink(Path.Combine(ObjectsDirectory, "linked"), outside);
 
-        await ExpectFailure(StorageFailureKind.AccessDenied, () => EnumerateAllAsync(new StorageObjectKey("linked")), outside);
-        await ExpectFailure(StorageFailureKind.AccessDenied, () => EnumerateAllAsync(new StorageObjectKey("linked/deeper")), outside);
+        await ExpectFailure(StorageFailureKind.FolderIsLink, () => EnumerateAllAsync(new StorageObjectKey("linked")), outside);
+        await ExpectFailure(StorageFailureKind.FolderIsLink, () => EnumerateAllAsync(new StorageObjectKey("linked/deeper")), outside);
     }
 
     [Fact]
