@@ -24,7 +24,5 @@ internal static class BackupAttemptExpiry
                 .Where(x => x.TenantId == tenantId && x.AttemptId == attempt.Id).ToListAsync(cancellationToken));
         return retained;
     }
-
-    internal static bool Apply(BackupRun run, DateTimeOffset now, Func<double> jitter, bool retainTransfer) =>
-        run.Expire(now, jitter(), retainTransfer);
 }
+

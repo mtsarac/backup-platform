@@ -253,7 +253,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             var changed = false;
             bool? retainTransfer = null;
             var result = await MutateAsync(new BackupLeaseCommand(attempt.TenantId, attempt.AgentId, attempt.Id, Guid.Empty, now),
-                run => changed = retainTransfer is { } retain && BackupAttemptExpiry.Apply(run, now, Jitter, retain), cancellationToken,
+                run => changed = retainTransfer is { } retain && run.Expire(now, Jitter(), retain), cancellationToken,
                 async (context, run) =>
                 {
                     retainTransfer = await BackupAttemptExpiry.PlanRetainTransferAsync(context, attempt.TenantId, run, now, cancellationToken)

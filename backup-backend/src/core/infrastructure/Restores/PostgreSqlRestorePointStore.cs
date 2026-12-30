@@ -98,23 +98,14 @@ internal static class RestorePointMemberQuery
                               replica.StorageConnectionId
                           }).ToListAsync(cancellationToken);
 
-        var verdicts = new Dictionary<RestoreSource, bool>();
-        bool Restorable(in RestoreSource source)
-        {
-            var alike = source;
-            if (!verdicts.TryGetValue(alike, out var verdict))
-                verdicts[alike] = verdict = BackupRetrievability.CanBeRestored(source, job.AgentId, job.Revoked, job.Direct, now);
-            return verdict;
-        }
-
         return [.. rows.GroupBy(row => row.ArtifactId).Select(copies =>
         {
             var row = copies.First();
             var sources = copies.Select(copy => new RestoreSource(copy.BackupType, copy.SourceMetadataJson,
                 copy.Status, copy.DeleteAfter, copy.VerificationState, copy.VerifiedAt, copy.ChecksumAlgorithm,
                 copy.ChecksumLength, copy.ExecutionLocation, copy.OwningAgentId, copy.StorageProvider, copy.StorageTarget, copy.StorageConnectionId,
-                copy.Checksum, copy.SizeBytes, copy.ArtifactChecksum, copy.ArtifactSizeBytes, copy.ArtifactChecksumAlgorithm));
-            var restorable = sources.Any(source => Restorable(source));
+                copy.Checksum, copy.SizeBytes, copy.ArtifactChecksum, copy.ArtifactSizeBytes, copy.ChecksumAlgorithm));
+            var restorable = sources.Any(source => BackupRetrievability.CanBeRestored(source, job.AgentId, job.Revoked, job.Direct, now));
             return new RestoreChainMember
             {
                 ArtifactId = row.ArtifactId,
