@@ -96,7 +96,8 @@ public sealed class StorageCapacityProbeService(
         }
 
         if (string.Equals(connection.ProviderType, StorageProviderTypes.Local, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(connection.ProviderType, StorageProviderTypes.Sftp, StringComparison.OrdinalIgnoreCase))
+            || string.Equals(connection.ProviderType, StorageProviderTypes.Sftp, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(connection.ProviderType, StorageProviderTypes.Smb, StringComparison.OrdinalIgnoreCase))
         {
             return await ProbeAgentSideAsync(tenantId, connection, now, cancellationToken).ConfigureAwait(false);
         }
@@ -108,7 +109,7 @@ public sealed class StorageCapacityProbeService(
 
     private static bool IsNotMeasurable(string providerType) =>
         string.Equals(providerType, StorageProviderTypes.S3, StringComparison.OrdinalIgnoreCase)
-        || string.Equals(providerType, StorageProviderTypes.Smb, StringComparison.OrdinalIgnoreCase);
+        || string.Equals(providerType, StorageProviderTypes.Ftp, StringComparison.OrdinalIgnoreCase);
 
     private StorageCapacityResponse NotMeasurable(Guid connectionId) => new()
     {

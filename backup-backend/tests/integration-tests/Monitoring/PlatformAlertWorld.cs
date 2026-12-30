@@ -47,7 +47,7 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
     };
     public NotificationOptions Notifications { get; } = new() { AllowedPrivateNetworks = ["127.0.0.0/8"], PublicBaseUrl = "https://backup.example.com" };
 
-    public PostgreSqlPlatformAlertStore Store() => new(Database.Options, Clock);
+    public PostgreSqlPlatformAlertStore Store() => new(Database.Options);
 
     public PlatformAlertService Service(IPlatformStatusSnapshotSource source) =>
         new(Store(), source, Monitoring, Notifications, Clock, NullLogger<PlatformAlertService>.Instance);
@@ -199,12 +199,6 @@ internal sealed class PlatformAlertWorld(PostgreSqlFixture database)
 
     public NotificationTransportService TransportService() => new(
         new PostgreSqlNotificationStore(Database.Options, Clock), Secrets, Notifications, Clock, NullLogger<NotificationTransportService>.Instance);
-
-    public async Task<IReadOnlyList<AuditEvent>> AlertAuditAsync()
-    {
-        await using var context = Database.CreatePlatformContext();
-        return await context.AuditEvents.AsNoTracking().Where(audit => audit.Action.StartsWith("platform_alert_settings")).OrderBy(audit => audit.At).ToListAsync();
-    }
 
     public async Task<(Guid TenantId, string TenantName, Guid JobId, Guid RunId)> SeedFailedRunAsync(
         DateTimeOffset completedAt, string tenantName = "Acme", string? reason = BackupFailureCodes.InternalError,

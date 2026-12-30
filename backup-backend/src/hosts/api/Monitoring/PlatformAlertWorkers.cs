@@ -9,22 +9,10 @@ public sealed class PlatformAlertSweepWorker(
     private DateTimeOffset _nextPrune = DateTimeOffset.MinValue;
     private int _missedSweeps;
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (!options.AlertsEnabled) return;
-        using var timer = new PeriodicTimer(options.SweepInterval, time);
-        try
-        {
-            do
-            {
-                try { await RunOnceAsync(stoppingToken); }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-                catch (Exception exception) { logger.LogError("The platform alert sweep failed ({ExceptionType}); it runs again on its next tick.", exception.GetType().Name); }
-            }
-            while (await timer.WaitForNextTickAsync(stoppingToken));
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        options.AlertsEnabled
+            ? PeriodicLoop.RunAsync(options.SweepInterval, time, logger, "The platform alert sweep failed; it runs again on its next tick.", token => RunOnceAsync(token), stoppingToken)
+            : Task.CompletedTask;
 
     public async Task<int> RunOnceAsync(CancellationToken cancellationToken)
     {
@@ -56,22 +44,10 @@ public sealed class PlatformAlertDeliveryWorker(
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (!options.AlertsEnabled) return;
-        using var timer = new PeriodicTimer(PollInterval);
-        try
-        {
-            do
-            {
-                try { await RunOnceAsync(stoppingToken); }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-                catch (Exception exception) { logger.LogError("The platform alert delivery pass for {Transport} failed ({ExceptionType}); it runs again on its next tick.", transport, exception.GetType().Name); }
-            }
-            while (await timer.WaitForNextTickAsync(stoppingToken));
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        options.AlertsEnabled
+            ? PeriodicLoop.RunAsync(PollInterval, TimeProvider.System, logger, $"The platform alert delivery pass for {transport} failed; it runs again on its next tick.", token => RunOnceAsync(token), stoppingToken)
+            : Task.CompletedTask;
 
     public async Task<int> RunOnceAsync(CancellationToken cancellationToken)
     {

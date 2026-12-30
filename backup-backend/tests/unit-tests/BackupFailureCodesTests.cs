@@ -34,6 +34,13 @@ public sealed class BackupFailureCodesTests
         BackupFailureCodes.StagingInvalid,
         BackupFailureCodes.StorageAuthenticationFailed,
         BackupFailureCodes.StorageHostKeyMismatch,
+        BackupFailureCodes.StorageUnsupportedSecurity,
+        BackupFailureCodes.StorageShareNotFound,
+        BackupFailureCodes.StorageFolderNotFound,
+        BackupFailureCodes.StorageTlsNotOffered,
+        BackupFailureCodes.StorageCertificateUntrusted,
+        BackupFailureCodes.StorageCertificateMismatch,
+        BackupFailureCodes.StorageTlsSessionReuseRequired,
         BackupFailureCodes.ServerCertificateUntrusted,
         BackupFailureCodes.ServerTlsUnavailable,
         BackupFailureCodes.NetworkDenied,
@@ -54,7 +61,7 @@ public sealed class BackupFailureCodesTests
     [
         "PreCheckFailed", "SqlBackupFailed", "VerificationFailed", "HashFailed", "StorageWriteFailed", "ReplicaVerificationFailed", "InternalError",
         "DatabaseUnavailable", "OperationTimedOut", "StorageUnavailable", "DatabaseNotFound", "InvalidConfiguration", "UnsupportedCapability",
-        "AuthenticationFailed", "PermissionDenied", "FolderIsLink", "StagingInvalid", "QuotaExceeded", "StorageInsufficientSpace", "EncryptionRequired", "SnapshotFailed", "StorageAuthenticationFailed", "StorageHostKeyMismatch",
+        "AuthenticationFailed", "PermissionDenied", "FolderIsLink", "StagingInvalid", "QuotaExceeded", "StorageInsufficientSpace", "EncryptionRequired", "SnapshotFailed", "StorageAuthenticationFailed", "StorageHostKeyMismatch", "StorageUnsupportedSecurity", "StorageShareNotFound", "StorageFolderNotFound", "StorageTlsNotOffered", "StorageCertificateUntrusted", "StorageCertificateMismatch", "StorageTlsSessionReuseRequired",
         "ServerCertificateUntrusted", "ServerTlsUnavailable", "NetworkDenied", "AgentNotConfigured", "ResultRefused", "ResultNotAccepted", "StorageScopeNotConfigured",
         "FileAccessDenied", "FileLocked", "FileBackupFailed", "StagingDiskFull"
     ];

@@ -6,20 +6,8 @@ public sealed record RestoreSweepResult(int LeasesExpired, int UnclaimedWithdraw
 
 public sealed class StaleRestoreDetector(IServiceScopeFactory scopes, RestoreExecutionOptions options, TimeProvider time, ILogger<StaleRestoreDetector> logger) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        using var timer = new PeriodicTimer(options.SweepInterval, time);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(stoppingToken))
-            {
-                try { await SweepAsync(stoppingToken); }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-                catch (Exception exception) { logger.LogError(exception, "Unable to expire stale restores."); }
-            }
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        PeriodicLoop.WaitFirstAsync(options.SweepInterval, time, logger, "Unable to expire stale restores.", token => SweepAsync(token), stoppingToken);
 
     public async Task<RestoreSweepResult> SweepAsync(CancellationToken cancellationToken)
     {

@@ -29,13 +29,13 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
 
     private static string Subject(string raw) => MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(raw))).Subject ?? "";
 
-    private async Task<StoreAgent> OfflineAgentTenantAsync(TestSmtpServer smtp, TestHttpsServer hook, string[]? types = null, int perHour = 30)
+    private async Task<StoreAgent> OfflineAgentTenantAsync(TestSmtpServer smtp, TestHttpsServer hook)
     {
         var agent = await Kit.AddAgentAsync();
         await _world.AddEmailAsync(agent.TenantId, "ops@example.com");
         await _world.ConfigureSmtpAsync(smtp.Port);
         await _world.AddWebhookAsync(agent.TenantId, hook.Url(), authentication: "bearer", secret: "hook-token");
-        await _world.EnableAsync(agent.TenantId, types ?? [NotificationEventTypes.AgentOffline], perHour: perHour);
+        await _world.EnableAsync(agent.TenantId);
         await _world.HeartbeatAsync(agent, Now);
         return agent;
     }
@@ -52,10 +52,10 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         var quota = _world.Quota;
         var policy = await quota.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes);
         var agent = await quota.AgentAsync(100, policy.Key);
-        var job = await quota.JobAsync(agent);
+        var job = await quota.JobAsync(agent, createdAt: Now);
         await _world.AddEmailAsync(agent.TenantId);
         await _world.ConfigureSmtpAsync(smtp.Port);
-        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.BackupFailed]);
+        await _world.EnableAsync(agent.TenantId);
         var at = Now.AddMinutes(1);
         var store = quota.RunStore();
         await AdmissionTestKit.StartAsync(store, job, "quota-notification", at);
@@ -75,6 +75,63 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         Assert.Contains("depolama kotası aşıldı", MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(smtp.Messages[0]))).TextBody);
     }
 
+
+    [Fact]
+    public async Task Each_tenant_gets_its_alerts_in_its_chosen_language_without_affecting_another()
+    {
+        await using var smtp = new TestSmtpServer();
+        var english = await Kit.AddAgentAsync();
+        var turkish = await Kit.AddAgentAsync();
+        await _world.AddEmailAsync(english.TenantId, "english@example.com", "English");
+        await _world.AddEmailAsync(turkish.TenantId, "turkish@example.com", "Turkish");
+        await _world.ConfigureSmtpAsync(smtp.Port);
+        await _world.EnableAsync(english.TenantId);
+        await _world.EnableAsync(turkish.TenantId);
+        Assert.True((await _world.Admin().UpdatePolicyAsync(english.TenantId, new PolicyCommand(true, true, "english"), _world.Actor, default)).Succeeded);
+
+        foreach (var (tenant, name) in new[] { (english.TenantId, "english-job"), (turkish.TenantId, "turkish-job") })
+        {
+            await _world.Store().InTenantSessionAsync(tenant, async session =>
+            {
+                var at = Now.AddSeconds(1);
+                await NotificationEngine.ApplyOccurrenceAsync(session, new NotificationObservation($"failed:{name}", NotificationEventTypes.BackupFailed, NotificationSeverity.Critical,
+                    new NotificationSubject("backup_job", Guid.NewGuid(), name), at, new Dictionary<string, string> { ["code"] = "disk_full" }), _world.Options, at);
+                await NotificationEngine.ApplyOccurrenceAsync(session, new NotificationObservation($"stale:{name}", NotificationEventTypes.BackupStale, NotificationSeverity.Warning,
+                    new NotificationSubject("backup_job", Guid.NewGuid(), name), at, new Dictionary<string, string> { ["hours"] = "30" }), _world.Options, at);
+                await NotificationEngine.ApplyOccurrenceAsync(session, new NotificationObservation($"quota:{name}", NotificationEventTypes.QuotaCritical, NotificationSeverity.Warning,
+                    new NotificationSubject("tenant", tenant.Value, name), at, new Dictionary<string, string> { ["percent"] = "80", ["state"] = "warning" }), _world.Options, at);
+            }, default);
+            var channel = (await _world.Admin().ListChannelsAsync(tenant, default))!.Single();
+            Assert.True((await _world.Admin().RequestTestAsync(tenant, channel.Id, _world.Actor, default)).Succeeded);
+        }
+
+        _world.Clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.Equal(8, await _world.DeliverAsync());
+        var messages = smtp.Messages.Select(raw => MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(raw)))).ToList();
+        var englishMessages = messages.Where(message => message.To.Mailboxes.Single().Address == "english@example.com").ToList();
+        var turkishMessages = messages.Where(message => message.To.Mailboxes.Single().Address == "turkish@example.com").ToList();
+        Assert.Equal(4, englishMessages.Count);
+        Assert.Equal(4, turkishMessages.Count);
+        Assert.All(englishMessages, message =>
+        {
+            Assert.DoesNotMatch("[ğüşıöçĞÜŞİÖÇ]", message.Subject + message.TextBody);
+            Assert.Contains("Time (UTC):", message.TextBody);
+            Assert.Contains("To stop receiving these emails, open:", message.TextBody);
+        });
+        Assert.All(turkishMessages, message =>
+        {
+            Assert.Contains("Önem derecesi:", message.TextBody);
+            Assert.Contains("Bu e-postaları almayı bırakmak için şu bağlantıyı açın:", message.TextBody);
+        });
+        Assert.Contains(englishMessages, message => message.Subject!.Contains("Backup failed: english-job"));
+        Assert.Contains(englishMessages, message => message.Subject!.Contains("No recent successful backup: english-job"));
+        Assert.Contains(englishMessages, message => message.Subject!.Contains("Storage quota warning: 80% used"));
+        Assert.Contains(englishMessages, message => message.Subject!.Contains("Test notification"));
+        Assert.Contains(turkishMessages, message => message.Subject!.Contains("Yedekleme başarısız: turkish-job"));
+        Assert.Contains(turkishMessages, message => message.Subject!.Contains("Yakın zamanda başarılı yedekleme yok: turkish-job"));
+        Assert.Contains(turkishMessages, message => message.Subject!.Contains("Depolama kotası uyarı: %80 kullanıldı"));
+        Assert.Contains(turkishMessages, message => message.Subject!.Contains("Test bildirimi"));
+    }
 
     [Fact]
     public async Task An_offline_agent_reaches_the_inbox_and_the_endpoint_through_an_outage_a_restart_and_repeated_sweeps_and_its_return_is_announced()
@@ -133,14 +190,13 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         await _world.AddEmailAsync(agent.TenantId, "ops@example.com");
         await _world.ConfigureSmtpAsync(smtp.Port);
         await _world.AddWebhookAsync(agent.TenantId, hook.Url());
-        await _world.EnableAsync(agent.TenantId, [NotificationEventTypes.QuotaCritical]);
+        await _world.EnableAsync(agent.TenantId);
         var store = quota.RunStore();
-        var job = await quota.JobAsync(agent);
         var central = new[] { new ReplicaSpec("central", "default") };
 
         foreach (var bytes in new long[] { 7_900_000_000, 100_000_000, 1_000_000_000, 1_000_000_000 })
         {
-            await quota.PublishAsync(store, agent, job, bytes, central, Now);
+            await quota.PublishAsync(store, agent, await quota.JobAsync(agent, createdAt: Now), bytes, central, Now);
             await _world.Engine().SweepAsync(default);
             await _world.Engine().SweepAsync(default);
             await _world.DeliverAsync();
@@ -155,11 +211,34 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Changed_quota_thresholds_decide_the_mail_and_reserved_space_counts()
+    {
+        await using var smtp = new TestSmtpServer();
+        var quota = _world.Quota;
+        var policyKey = await AdmissionTestKit.CreatePolicyAsync(quota, QuotaAccountingMode.LogicalArtifactBytes, warning: 50, critical: 70);
+        var agent = await quota.AgentAsync(limitBytes: 10 * QuotaWorld.Gb, policyKey: policyKey);
+        await _world.AddEmailAsync(agent.TenantId, "ops@example.com");
+        await _world.ConfigureSmtpAsync(smtp.Port);
+        await _world.EnableAsync(agent.TenantId);
+        await quota.Usage().GetQuotaStatusAsync(agent.TenantId, Now, default);
+
+        foreach (var (used, reserved) in new[] { (4 * QuotaWorld.Gb, QuotaWorld.Gb / 2), (4 * QuotaWorld.Gb, 1 * QuotaWorld.Gb), (6 * QuotaWorld.Gb, 1 * QuotaWorld.Gb) })
+        {
+            await quota.CorruptUsageAsync(agent.TenantId, used, reserved);
+            await _world.Engine().SweepAsync(default);
+            await _world.DeliverAsync();
+        }
+
+        Assert.Equal(["Depolama kotası uyarı: %50 kullanıldı", "Depolama kotası kritik: %70 kullanıldı"],
+            smtp.Messages.Select(raw => Subject(raw).Replace("[Backup Platform] ", "")).ToArray());
+    }
+
+    [Fact]
     public async Task Providers_that_are_down_end_as_failed_history_after_a_bounded_number_of_attempts_and_never_disturb_a_backup()
     {
         var smtp = new TestSmtpServer();
         await using var hook = new TestHttpsServer(_ => new TestResponse(500));
-        var agent = await OfflineAgentTenantAsync(smtp, hook, [NotificationEventTypes.AgentOffline, NotificationEventTypes.BackupFailed]);
+        var agent = await OfflineAgentTenantAsync(smtp, hook);
         await smtp.DisposeAsync();
         await SweepAfterAsync(TimeSpan.FromMinutes(20));
 
@@ -209,8 +288,10 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
     {
         await using var smtp = new TestSmtpServer();
         await using var hook = new TestHttpsServer();
-        var first = await OfflineAgentTenantAsync(smtp, hook, perHour: 2);
-        for (var i = 0; i < 4; i++)
+        const int overflow = 3;
+        var agents = NotificationPolicy.DefaultMaxNotificationsPerHour + overflow;
+        var first = await OfflineAgentTenantAsync(smtp, hook);
+        for (var i = 1; i < agents; i++)
         {
             var extra = new StoreAgent(first.TenantId, await Kit.AddAgentToAsync(first.TenantId));
             await _world.HeartbeatAsync(extra, Now);
@@ -219,11 +300,11 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
 
         await _world.DeliverAsync();
 
-        Assert.Equal(2, smtp.Messages.Count);
-        Assert.Equal(2, hook.Requests.Count);
+        Assert.Equal(NotificationPolicy.DefaultMaxNotificationsPerHour, smtp.Messages.Count);
+        Assert.Equal(NotificationPolicy.DefaultMaxNotificationsPerHour, hook.Requests.Count);
         var deliveries = await _world.DeliveriesAsync(first.TenantId);
-        Assert.Equal(10, deliveries.Count);
-        Assert.Equal(6, deliveries.Count(delivery => delivery is { Status: NotificationDeliveryStatus.Suppressed, ErrorCode: NotificationDeliveryCodes.BurstLimited }));
+        Assert.Equal(agents * 2, deliveries.Count);
+        Assert.Equal(overflow * 2, deliveries.Count(delivery => delivery is { Status: NotificationDeliveryStatus.Suppressed, ErrorCode: NotificationDeliveryCodes.BurstLimited }));
     }
 
     [Fact]
@@ -234,7 +315,7 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         var agent = await OfflineAgentTenantAsync(smtp, hook);
         await SweepAfterAsync(TimeSpan.FromMinutes(20));
 
-        await _world.Admin().UpdatePolicyAsync(agent.TenantId, new PolicyCommand(false, ["agent_offline"], "warning", ["email", "webhook"], true, 48, 15, 24, 30), _world.Actor, default);
+        await _world.Admin().UpdatePolicyAsync(agent.TenantId, new PolicyCommand(false, true), _world.Actor, default);
         await _world.DeliverAsync();
 
         Assert.Empty(smtp.Messages);
@@ -251,7 +332,7 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         var a = await OfflineAgentTenantAsync(smtp, hookA);
         var b = await Kit.AddAgentAsync();
         await _world.AddWebhookAsync(b.TenantId, hookB.Url());
-        await _world.EnableAsync(b.TenantId, [NotificationEventTypes.AgentOffline]);
+        await _world.EnableAsync(b.TenantId);
         await _world.HeartbeatAsync(b, Now);
         _world.Clock.Advance(TimeSpan.FromMinutes(10));
         await _world.HeartbeatAsync(b, Now);

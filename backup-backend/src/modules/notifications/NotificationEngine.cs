@@ -43,9 +43,9 @@ public sealed class NotificationEngine(
     {
         var policy = await session.GetPolicyAsync();
         if (policy is not { Enabled: true }) return 0;
-        var channels = (await session.ListChannelsAsync()).Where(channel => channel.IsDeliverable && policy.ChannelKinds.Contains(channel.Kind)).ToList();
+        var channels = (await session.ListChannelsAsync()).Where(channel => channel.IsDeliverable).ToList();
         var emitter = new Emitter(session, policy, channels, options, now);
-        var reminder = TimeSpan.FromHours(policy.ReminderIntervalHours);
+        var reminder = TimeSpan.FromHours(NotificationPolicy.DefaultReminderIntervalHours);
 
         foreach (var set in sets)
         {
@@ -88,7 +88,7 @@ public sealed class NotificationEngine(
     {
         var policy = await session.GetPolicyAsync();
         if (policy is not { Enabled: true }) return 0;
-        var channels = (await session.ListChannelsAsync()).Where(channel => channel.IsDeliverable && policy.ChannelKinds.Contains(channel.Kind)).ToList();
+        var channels = (await session.ListChannelsAsync()).Where(channel => channel.IsDeliverable).ToList();
         var emitter = new Emitter(session, policy, channels, options, now);
         await ApplyOccurrenceAsync(session, policy, emitter, observation);
         return emitter.Written;
@@ -112,7 +112,7 @@ public sealed class NotificationEngine(
             NotificationPhase phase, string type, NotificationSeverity severity, NotificationSubject subject, IReadOnlyDictionary<string, string>? facts, string dedupKey, DateTimeOffset occurredAt)
         {
             _recent ??= await session.CountEventsSinceAsync(now - BurstWindow);
-            var limited = _recent >= Math.Min(policy.MaxNotificationsPerHour, options.MaxNotificationsPerHourCeiling);
+            var limited = _recent >= Math.Min(NotificationPolicy.DefaultMaxNotificationsPerHour, options.MaxNotificationsPerHourCeiling);
             var notificationEvent = new NotificationEvent(Guid.NewGuid(), policy.TenantId, type, phase, severity, subject, facts, dedupKey, occurredAt, now);
             session.AddEvent(notificationEvent);
             foreach (var channel in channels)

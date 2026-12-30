@@ -38,7 +38,6 @@ public static class AgentStorageTransferEndpoints
         backup.MapPost("/intent", RecordDirectIntentAsync);
         backup.MapGet("/catalog", GetBackupStorageCatalogAsync);
         backup.MapPost("/catalog", SaveBackupStorageCatalogAsync);
-        backup.MapDelete("/catalog", DeleteBackupStorageCatalogAsync);
         backup.MapS3MultipartGrantEndpoints();
 
         var restore = endpoints.MapGroup("/api/agent/restore-tasks/{attemptId:guid}/storage")
@@ -110,7 +109,7 @@ public static class AgentStorageTransferEndpoints
 
     private const int SmbScopeIdCount = 4;
 
-    private static string? SmbRunPath(ScopedAccessGrant grant)
+    private static string? RunScopedPath(ScopedAccessGrant grant)
     {
         var segments = grant.ObjectKey.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var start = -1;
@@ -149,7 +148,7 @@ public static class AgentStorageTransferEndpoints
                 null, null, claim.Run.Id, claim.Run.JobId, attemptId, lease, claim.Attempt.LeaseExpiresAt);
 
         var destination = claim.Run.Configuration.Destinations.SingleOrDefault(candidate => candidate.StorageConnectionId == named);
-        if (destination is not { StorageProvider: StorageProviderTypes.Sftp or StorageProviderTypes.GoogleDrive or StorageProviderTypes.S3 or StorageProviderTypes.Smb, Direct: true, StorageConnectionId: { } connectionId }
+        if (destination is not { StorageProvider: StorageProviderTypes.Sftp or StorageProviderTypes.GoogleDrive or StorageProviderTypes.S3 or StorageProviderTypes.Smb or StorageProviderTypes.Ftp, Direct: true, StorageConnectionId: { } connectionId }
             || (requiredProvider is not null && destination.StorageProvider != requiredProvider))
             return new(Results.Conflict(new AgentApiError { Error = "destination_not_authorized", Message = "The destination is not part of this run or not direct mode." }),
                 DestinationRefusal(AccessGrantOperation.Backup, agent.Identity, named, claim.Run.Id, attemptId),
@@ -232,7 +231,8 @@ public static class AgentStorageTransferEndpoints
 
     private static async Task<IResult> GetAbortAccessAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore store,
-        IStorageConnectionPlatformStore connections, TerminalTransferCleanup cleanup, IBackupStorageResolver storages, IAccessGrantAuditor auditor,
+        IStorageConnectionPlatformStore connections, TerminalTransferCleanup cleanup, IBackupStorageResolver storages,
+        NetworkStorageConnectionProviderFactory network, ISecretProvider secrets, IAccessGrantAuditor auditor,
         CancellationToken cancellationToken)
     {
         if (agent.Identity is null) return Results.Unauthorized();
@@ -245,7 +245,7 @@ public static class AgentStorageTransferEndpoints
                 Results.Conflict(new AgentApiError { Error = "attempt_not_terminal", Message = "Abort access is only available for a finished attempt." }), cancellationToken);
 
         var destination = claim.Run.Configuration.Destinations.SingleOrDefault(candidate => candidate.StorageConnectionId == named);
-        if (destination is not { StorageProvider: StorageProviderTypes.S3 or StorageProviderTypes.Sftp or StorageProviderTypes.Smb, Direct: true, StorageConnectionId: { } connectionId })
+        if (destination is not { StorageProvider: StorageProviderTypes.S3 or StorageProviderTypes.Sftp or StorageProviderTypes.Smb or StorageProviderTypes.Ftp, Direct: true, StorageConnectionId: { } connectionId })
             return await RefuseAsync(auditor, DestinationRefusal(AccessGrantOperation.AbortCleanup, agent.Identity, named, claim.Run.Id, attemptId),
                 Results.Conflict(new AgentApiError { Error = "destination_not_authorized", Message = "The destination is not a direct destination of this run with removable uploads." }), cancellationToken);
 
@@ -266,11 +266,29 @@ public static class AgentStorageTransferEndpoints
         if (!ManagedBackupLayout.TryParseStorageKey(key, out var layout) || layout is null || layout.IsPartial
             || layout.TenantId != agent.Identity.TenantId.Value || layout.AttemptId != attemptId || layout.RunId != claim.Run.Id || layout.JobId != claim.Run.JobId)
             return Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "The upload does not belong to the attempt." });
-        var provider = storages.Resolve(agent.Identity.TenantId, destination.StorageProvider, connectionId.ToString("D"));
+        IStorageProvider? provider;
+        try
+        {
+            provider = destination.StorageProvider is StorageProviderTypes.Smb or StorageProviderTypes.Ftp
+                ? network.Create(connection, secrets)
+                : storages.Resolve(agent.Identity.TenantId, destination.StorageProvider, connectionId.ToString("D"));
+        }
+        catch (StorageException)
+        {
+            await auditor.CleanupAsync(agent.Identity.TenantId, attemptId, connectionId, claim.Run.Id, "failed", "storage_unavailable", cancellationToken);
+            return failure;
+        }
         if (provider is null) return failure;
         try
         {
             await provider.AbortTransferAsync(new StorageObjectKey(key), request.Headers[TaskStorageProtocol.ProviderStateHeader].ToString(), cancellationToken);
+        }
+        catch (SecretUndecryptableException)
+        {
+            await StorageSecretReauthorizationMarker.MarkAsync(
+                request.HttpContext.RequestServices.GetRequiredService<DbContextOptions<PlatformDbContext>>(), connection);
+            await auditor.CleanupAsync(agent.Identity.TenantId, attemptId, connectionId, claim.Run.Id, "failed", "authentication_failed", cancellationToken);
+            return failure;
         }
         catch (StorageException)
         {
@@ -338,21 +356,6 @@ public static class AgentStorageTransferEndpoints
         return Results.Ok();
     }
 
-    private static async Task<IResult> DeleteBackupStorageCatalogAsync(
-        Guid attemptId, HttpRequest request, ICurrentAgent agent, IBackupRunPlatformStore store,
-        IStorageConnectionPlatformStore connections, IGoogleDriveFileCatalog catalog, CancellationToken cancellationToken)
-    {
-        var fence = await FenceDirectBackupAccessAsync(attemptId, request, agent, store, connections, "google-drive", cancellationToken);
-        if (fence.Result is not null) return fence.Result;
-        var key = request.Query["key"].ToString();
-        var expectedFileId = request.Query["expectedFileId"].ToString();
-        if (string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(expectedFileId))
-            return Results.BadRequest(new AgentApiError { Error = "invalid_request", Message = "Missing key or expectedFileId query parameter." });
-        if (CatalogKeyConflict(key, attemptId, fence.Connection!.TenantId.Value, fence.RunId!.Value, fence.JobId!.Value) is { } conflict) return conflict;
-        await catalog.DeleteAsync(fence.Connection!.TenantId.Value, fence.Connection!.Id, key, expectedFileId, cancellationToken);
-        return Results.Ok();
-    }
-
     private static async Task<IResult> GetRestoreStorageCatalogAsync(
         Guid attemptId, HttpRequest request, ICurrentAgent agent, IRestorePlatformStore store,
         IDownloadPlatformStore downloadStore, IStorageConnectionPlatformStore connections, IGoogleDriveFileCatalog catalog, IAccessGrantAuditor auditor, CancellationToken cancellationToken)
@@ -374,13 +377,6 @@ public static class AgentStorageTransferEndpoints
         GoogleDriveConnectionProviderFactory driveFactory, IAccessGrantAuditor auditor, CancellationToken cancellationToken)
     {
         var connection = grant.Destination;
-        if (connection.ProviderType == StorageProviderTypes.Smb &&
-            !request.HttpContext.RequestServices.GetRequiredService<FeatureFlags>().IsEnabled(Features.Smb))
-        {
-            await auditor.RefusedAsync(new AccessGrantRefusal(AccessGrantRefusalReason.FeatureDisabled, grant.Operation,
-                grant.TenantId, grant.AgentId, connection.Id, grant.RunId, grant.OperationId), cancellationToken);
-            return Results.NotFound(new { error = "feature_disabled" });
-        }
         request.HttpContext.Response.Headers.CacheControl = "no-store";
 
         async Task<IResult> IssuedAsync(TaskStorageAccessResponse response)
@@ -423,20 +419,20 @@ public static class AgentStorageTransferEndpoints
             await auditor.IssuedAsync(grant, cancellationToken);
             return Results.Ok(new { providerType = connection.ProviderType, expiresAt = grant.ExpiresAt });
         }
-        if (connection.ProviderType == StorageProviderTypes.Smb)
+        if (connection.ProviderType is StorageProviderTypes.Smb or StorageProviderTypes.Ftp)
         {
-            var path = SmbRunPath(grant);
+            var path = RunScopedPath(grant);
             if (path is null)
                 return await RefuseAsync(auditor, new AccessGrantRefusal(AccessGrantRefusalReason.DestinationMismatch,
                     grant.Operation, grant.TenantId, grant.AgentId, connection.Id, grant.RunId, grant.OperationId),
-                    Results.Conflict(new AgentApiError { Error = "invalid_key", Message = "The storage key has no run-scoped SMB path." }), cancellationToken);
+                    Results.Conflict(new AgentApiError { Error = "invalid_key", Message = "The storage key has no run-scoped path." }), cancellationToken);
             try
             {
                 var fields = await NetworkStorageConnectionProviderFactory.ReadFieldsAsync(connection, secrets, cancellationToken);
                 return await IssuedAsync(new TaskStorageAccessResponse
                 {
                     ProviderType = connection.ProviderType, Configuration = connection.Configuration,
-                    Username = fields.GetValueOrDefault("username"),
+                    Username = connection.Configuration.GetValueOrDefault("username"),
                     Password = fields.GetValueOrDefault("password"), Domain = fields.GetValueOrDefault("domain"),
                     ExpiresAt = grant.ExpiresAt, Path = path
                 });

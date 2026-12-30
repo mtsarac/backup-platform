@@ -1,5 +1,6 @@
 using System.Globalization;
 using BackupPlatform.Agents.Connectivity;
+using BackupPlatform.Application.Backups;
 using BackupPlatform.Domain.Agents;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
@@ -23,7 +24,7 @@ public sealed class PostgreSqlNotificationObservationSource(
     public async Task<IReadOnlyList<ObservationSet>> CollectAsync(NotificationPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var sets = new List<ObservationSet>();
-        foreach (var type in policy.EventTypes)
+        foreach (var type in NotificationEventTypes.Selectable)
         {
             try
             {
@@ -35,7 +36,7 @@ public sealed class PostgreSqlNotificationObservationSource(
                     NotificationEventTypes.QuotaCritical => new(type, true, await QuotaAsync(policy, now, cancellationToken)),
                     NotificationEventTypes.ReplicaDegraded => new(type, true, await DegradedReplicasAsync(policy, cancellationToken)),
                     NotificationEventTypes.StorageCapacityCritical => new(type, true, await StorageCapacityAsync(policy, now, cancellationToken)),
-                    NotificationEventTypes.BackupSizeAnomaly => new(type, false, await SizeAnomaliesAsync(policy, now, cancellationToken)),
+                    NotificationEventTypes.BackupSizeSmall => new(type, false, await SmallBackupsAsync(policy, now, cancellationToken)),
                     _ => throw new InvalidOperationException("Unknown notification event type.")
                 });
             }
@@ -63,7 +64,18 @@ public sealed class PostgreSqlNotificationObservationSource(
                 inService = (await context.Agents.AsNoTracking().Where(agent => agent.TenantId == tenantId && agentIds.Contains(agent.Id) && agent.Status == AgentStatus.Active)
                     .Select(agent => agent.Id).ToListAsync(cancellationToken)).Select(id => id.Value).ToHashSet();
                 break;
-            case NotificationEventTypes.BackupStale or NotificationEventTypes.ReplicaDegraded:
+            case NotificationEventTypes.BackupStale:
+                var jobs = await context.BackupJobs.AsNoTracking().Include(job => job.Plan)
+                    .Where(job => job.TenantId == tenantId && subjectIds.Contains(job.Id) && job.Enabled).ToListAsync(cancellationToken);
+                var scheduled = jobs.Where(job => job.FullEntry.Schedule.Enabled).ToList();
+                var jobIds = scheduled.Select(job => job.Id).ToList();
+                var lastSuccess = await context.BackupRuns.AsNoTracking().Where(run => run.TenantId == tenantId && run.Status == BackupStatus.Succeeded && jobIds.Contains(run.JobId))
+                    .GroupBy(run => run.JobId).Select(group => new { JobId = group.Key, At = group.Max(run => run.CompletedAt) })
+                    .ToDictionaryAsync(row => row.JobId, row => row.At, cancellationToken);
+                inService = scheduled.Where(job => lastSuccess.TryGetValue(job.Id, out var last) && last >= job.FullEntry.Schedule.EffectiveFrom)
+                    .Select(job => job.Id).ToHashSet();
+                break;
+            case NotificationEventTypes.ReplicaDegraded:
                 inService = (await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == tenantId && subjectIds.Contains(job.Id) && job.Enabled)
                     .Select(job => job.Id).ToListAsync(cancellationToken)).ToHashSet();
                 break;
@@ -93,49 +105,71 @@ public sealed class PostgreSqlNotificationObservationSource(
             WithAgent(new Dictionary<string, string> { ["code"] = Code(run.TerminalReason, run.Status == BackupStatus.AgentLost ? "agent_lost" : "failed"), ["runId"] = run.Id.ToString("D") }, run.JobId, jobAgents))).ToList();
     }
 
-    private async Task<IReadOnlyList<NotificationObservation>> SizeAnomaliesAsync(NotificationPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<NotificationObservation>> SmallBackupsAsync(NotificationPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         var since = new[] { policy.ActiveSince ?? policy.UpdatedAt, now - FailureLookback }.Max();
-        var runs = await context.BackupRuns.AsNoTracking()
-            .Where(run => run.TenantId == policy.TenantId && run.Status == BackupStatus.Succeeded &&
-                run.SizeAnomalyStatus == BackupSizeAnomalyStatuses.SizeAnomalyWarning && run.CompletedAt >= since &&
-                !context.NotificationEvents.Any(e => e.TenantId == policy.TenantId && e.DedupKey == NotificationEventTypes.BackupSizeAnomaly + ":" + run.Id.ToString().Replace("-", "")))
-            .OrderBy(run => run.CompletedAt).ThenBy(run => run.Id).Take(MaximumFailuresPerSweep)
-            .Include(run => run.Attempts).ThenInclude(attempt => attempt.Artifacts).ToListAsync(cancellationToken);
-        var names = await JobNamesAsync(context, policy, runs.Select(run => run.JobId).Distinct().ToList(), cancellationToken);
-        var agents = await JobAgentsAsync(context, policy.TenantId, runs.Select(run => run.JobId).Distinct().ToList(), cancellationToken);
-        return runs.Select(run => SizeAnomaly(run, names.GetValueOrDefault(run.JobId, "Backup job"), agents.GetValueOrDefault(run.JobId))).ToList();
+        var rows = await context.Database.SqlQuery<SmallBackupRow>($"""
+            WITH full_runs AS (
+                SELECT run."Id" AS "RunId", run."JobId", run."CompletedAt",
+                    COALESCE((SELECT SUM(artifact."SizeBytes")
+                        FROM backup_artifacts artifact
+                        JOIN backup_run_attempts attempt ON attempt."Id" = artifact."AttemptId" AND attempt."TenantId" = run."TenantId"
+                        WHERE attempt."RunId" = run."Id" AND attempt."TenantId" = run."TenantId"
+                          AND attempt."Status" = 4 AND attempt."Number" = run."CurrentAttemptNumber"), 0) AS "SizeBytes"
+                FROM backup_runs run
+                WHERE run."TenantId" = {policy.TenantId.Value} AND run."BackupType" = 'Full' AND run."Status" = 4 AND run."CompletedAt" IS NOT NULL
+            ), ordered AS (
+                SELECT "RunId", "JobId", "CompletedAt", "SizeBytes",
+                    LAG("SizeBytes") OVER (PARTITION BY "JobId" ORDER BY "CompletedAt", "RunId") AS "PreviousSizeBytes"
+                FROM full_runs
+            )
+            SELECT ordered."RunId", ordered."JobId", ordered."CompletedAt", ordered."SizeBytes", ordered."PreviousSizeBytes"
+            FROM ordered
+            WHERE ordered."CompletedAt" >= {since} AND ordered."PreviousSizeBytes" IS NOT NULL AND ordered."SizeBytes" < ordered."PreviousSizeBytes" / 2
+              AND NOT EXISTS (SELECT 1 FROM notification_events event
+                  WHERE event."TenantId" = {policy.TenantId.Value}
+                    AND event."DedupKey" = {NotificationEventTypes.BackupSizeSmall + ":"} || replace(ordered."RunId"::text, '-', ''))
+            ORDER BY ordered."CompletedAt", ordered."RunId"
+            LIMIT {MaximumFailuresPerSweep}
+            """).ToListAsync(cancellationToken);
+        var names = await JobNamesAsync(context, policy, rows.Select(row => row.JobId).Distinct().ToList(), cancellationToken);
+        var agents = await JobAgentsAsync(context, policy.TenantId, rows.Select(row => row.JobId).Distinct().ToList(), cancellationToken);
+        return rows.Select(row => new NotificationObservation(
+            $"{NotificationEventTypes.BackupSizeSmall}:{row.RunId:N}", NotificationEventTypes.BackupSizeSmall, NotificationSeverity.Warning,
+            new("backup_job", row.JobId, names.GetValueOrDefault(row.JobId, "Backup job")), row.CompletedAt,
+            WithAgent(new Dictionary<string, string>
+            {
+                ["runId"] = row.RunId.ToString("D"),
+                ["sizeBytes"] = row.SizeBytes.ToString(CultureInfo.InvariantCulture),
+                ["previousSizeBytes"] = row.PreviousSizeBytes.ToString(CultureInfo.InvariantCulture)
+            }, row.JobId, agents))).ToList();
     }
 
-    internal static NotificationObservation SizeAnomaly(BackupRun run, string jobName, (Guid AgentId, string? AgentName) agent = default) => new(
-        $"{NotificationEventTypes.BackupSizeAnomaly}:{run.Id:N}", NotificationEventTypes.BackupSizeAnomaly, NotificationSeverity.Warning,
-        new("backup_job", run.JobId, jobName), run.CompletedAt!.Value,
-        WithAgent(new Dictionary<string, string>
-        {
-            ["runId"] = run.Id.ToString("D"),
-            ["sizeBytes"] = run.CurrentAttempt.Artifacts.Sum(artifact => artifact.SizeBytes).ToString(CultureInfo.InvariantCulture),
-            ["baselineBytes"] = run.SizeAnomalyBaselineBytes!.Value.ToString(CultureInfo.InvariantCulture),
-            ["deviationPercent"] = (run.SizeAnomalyDeviationRatio!.Value * 100).ToString("0.##", CultureInfo.InvariantCulture)
-        }, run.JobId, agent.AgentId == Guid.Empty ? [] : new Dictionary<Guid, (Guid, string?)> { [run.JobId] = agent }));
-
+    private sealed class SmallBackupRow
+    {
+        public Guid RunId { get; set; }
+        public Guid JobId { get; set; }
+        public DateTimeOffset CompletedAt { get; set; }
+        public long SizeBytes { get; set; }
+        public long PreviousSizeBytes { get; set; }
+    }
 
     private async Task<IReadOnlyList<NotificationObservation>> StaleJobsAsync(NotificationPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        var threshold = TimeSpan.FromHours(policy.StaleAfterHours);
-        var jobs = await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == policy.TenantId && job.Enabled)
-            .Select(job => new { job.Id, job.Name, job.CreatedAt }).ToListAsync(cancellationToken);
-        var lastSuccess = await context.BackupRuns.AsNoTracking().Where(run => run.TenantId == policy.TenantId && run.Status == BackupStatus.Succeeded)
+        var jobs = await context.BackupJobs.AsNoTracking().Where(job => job.TenantId == policy.TenantId && job.Enabled).ToListAsync(cancellationToken);
+        var lastSuccess = await context.BackupRuns.AsNoTracking().Where(run => run.TenantId == policy.TenantId && run.Status == BackupStatus.Succeeded && run.CompletedAt <= now)
             .GroupBy(run => run.JobId).Select(group => new { JobId = group.Key, At = group.Max(run => run.CompletedAt) }).ToDictionaryAsync(row => row.JobId, row => row.At, cancellationToken);
         var jobAgents = await JobAgentsAsync(context, policy.TenantId, jobs.Select(job => job.Id).ToList(), cancellationToken);
         var stale = new List<NotificationObservation>();
         foreach (var job in jobs)
         {
-            var reference = lastSuccess.TryGetValue(job.Id, out var last) && last is { } completed ? completed : job.CreatedAt;
-            if (now - reference < threshold) continue;
+            var last = lastSuccess.GetValueOrDefault(job.Id);
+            if (BackupHealthEvaluator.StaleSince(job, last, now) is not { } since) continue;
+            var reference = last ?? job.CreatedAt;
             stale.Add(new($"{NotificationEventTypes.BackupStale}:{job.Id:N}", NotificationEventTypes.BackupStale, NotificationSeverity.Warning,
-                new("backup_job", job.Id, job.Name), reference + threshold, WithAgent(new Dictionary<string, string> { ["hours"] = ((long)(now - reference).TotalHours).ToString() }, job.Id, jobAgents)));
+                new("backup_job", job.Id, job.Name), since, WithAgent(new Dictionary<string, string> { ["hours"] = ((long)(now - reference).TotalHours).ToString() }, job.Id, jobAgents)));
         }
         return stale;
     }
@@ -143,7 +177,7 @@ public sealed class PostgreSqlNotificationObservationSource(
     private async Task<IReadOnlyList<NotificationObservation>> OfflineAgentsAsync(NotificationPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
-        var threshold = TimeSpan.FromMinutes(policy.AgentOfflineAfterMinutes) is var configured && configured > connectivity.OfflineTimeout ? configured : connectivity.OfflineTimeout;
+        var threshold = TimeSpan.FromMinutes(NotificationPolicy.DefaultAgentOfflineAfterMinutes) is var configured && configured > connectivity.OfflineTimeout ? configured : connectivity.OfflineTimeout;
         var cutoff = now - threshold;
         var seen = await context.AgentConnectivity.AsNoTracking().Where(record => record.TenantId == policy.TenantId && record.LastSeenAt < cutoff)
             .Select(record => new { record.AgentId, record.LastSeenAt }).ToListAsync(cancellationToken);
@@ -161,15 +195,16 @@ public sealed class PostgreSqlNotificationObservationSource(
     {
         if (await usage.GetQuotaStatusAsync(policy.TenantId, now, cancellationToken) is not { LimitBytes: > 0 } status) return [];
         var committed = QuotaStateResolver.Committed(status.UsedBytes, status.ReservedBytes);
-        var ratio = (decimal)committed * 100 / status.LimitBytes.Value;
-        var percent = ((long)Math.Min(999, ratio)).ToString(CultureInfo.InvariantCulture);
-        NotificationObservation At(string level, NotificationSeverity severity, string state) => new($"{NotificationEventTypes.QuotaCritical}:{policy.TenantId.Value:N}:{level}",
-            NotificationEventTypes.QuotaCritical, severity, new("quota", policy.TenantId.Value, "Storage quota"), now, new Dictionary<string, string> { ["percent"] = percent, ["state"] = state });
-        var observations = new List<NotificationObservation>();
-        if (ratio >= 80) observations.Add(At("warning", NotificationSeverity.Warning, "warning"));
-        if (ratio >= 90) observations.Add(At("critical", NotificationSeverity.Critical, "critical"));
-        if (ratio >= 100) observations.Add(At("exceeded", NotificationSeverity.Critical, "exceeded"));
-        return observations;
+        var percent = ((long)Math.Min(999, (decimal)committed * 100 / status.LimitBytes.Value)).ToString(CultureInfo.InvariantCulture);
+        NotificationObservation At(string level, NotificationSeverity severity) => new($"{NotificationEventTypes.QuotaCritical}:{policy.TenantId.Value:N}:{level}",
+            NotificationEventTypes.QuotaCritical, severity, new("quota", policy.TenantId.Value, "Storage quota"), now, new Dictionary<string, string> { ["percent"] = percent, ["state"] = level });
+        return status.State switch
+        {
+            QuotaState.Warning => [At("warning", NotificationSeverity.Warning)],
+            QuotaState.Critical => [At("warning", NotificationSeverity.Warning), At("critical", NotificationSeverity.Critical)],
+            QuotaState.OverQuota => [At("warning", NotificationSeverity.Warning), At("critical", NotificationSeverity.Critical), At("exceeded", NotificationSeverity.Critical)],
+            _ => []
+        };
     }
 
     private async Task<IReadOnlyList<NotificationObservation>> DegradedReplicasAsync(NotificationPolicy policy, CancellationToken cancellationToken)

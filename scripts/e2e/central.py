@@ -1,6 +1,6 @@
 """Central (platform-managed) storage: Fedora PostgreSQL -> Central backup, the stored file checked on the backend's own copy of the share, a backend download hash-checked
-against the artifact checksum, then a restore into a new database compared row for row with the source. Needs the compose override (Backups__Storage__Central__*), the
-CIFS mount and CentralStorage agent settings from configure-agents.py. One pass, no retries."""
+against the artifact checksum, then a restore into a new database compared row for row with the source. Needs the compose override (Backups__Storage__Central__*) and the
+central share mounted in the API container. One pass, no retries."""
 import hashlib, subprocess, lib, flows, matrix, api
 from lib import ST, scenario
 

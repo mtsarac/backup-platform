@@ -41,7 +41,7 @@ describe('presentation helpers', () => {
     expect(capabilityLabel('storage.teleport')).toBe('storage.teleport')
   })
 
-  it.each(['ok', 'agent_side_storage', 'storage_not_configured', 'provider_not_implemented', 'secret_unavailable', 'secret_undecryptable', 'access_denied', 'folder_is_link', 'invalid_configuration', 'insufficient_space', 'integrity_mismatch', 'not_supported', 'io_error', 'unexpected'])('maps test code %s to Turkish, not the English backend text', (code) => {
+  it.each(['ok', 'agent_side_storage', 'storage_not_configured', 'provider_not_implemented', 'secret_unavailable', 'secret_undecryptable', 'access_denied', 'folder_is_link', 'invalid_configuration', 'insufficient_space', 'integrity_mismatch', 'not_supported', 'io_error', 'storage_folder_not_found', 'tls_not_offered', 'certificate_untrusted', 'certificate_mismatch', 'tls_session_reuse_required', 'unexpected'])('maps test code %s to Turkish, not the English backend text', (code) => {
     const text = testMessage({ code, message: 'English backend sentence.' })
     expect(text).not.toBe('English backend sentence.')
     expect(text).toMatch(/[ıİşŞğĞüÜöÖçÇ]|\./)

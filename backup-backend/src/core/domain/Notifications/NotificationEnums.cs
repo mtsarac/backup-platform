@@ -46,7 +46,7 @@ public static class NotificationEventTypes
     public const string QuotaCritical = "quota_critical";
     public const string ReplicaDegraded = "replica_degraded";
     public const string StorageCapacityCritical = "storage_capacity_critical";
-    public const string BackupSizeAnomaly = "backup_size_anomaly";
+    public const string BackupSizeSmall = "backup_size_small";
     public const string Test = "test";
     public const string RecipientVerification = "recipient_verification";
     public const string BackupShareCreated = "backup_share_created";
@@ -69,7 +69,7 @@ public static class NotificationEventTypes
 
     public static bool IsSecurity(string? value) => value is not null && value.StartsWith("security_", StringComparison.Ordinal);
 
-    public static IReadOnlyList<string> Selectable { get; } = [BackupFailed, BackupStale, AgentOffline, QuotaCritical, ReplicaDegraded, StorageCapacityCritical, BackupSizeAnomaly];
+    public static IReadOnlyList<string> Selectable { get; } = [BackupFailed, BackupStale, AgentOffline, QuotaCritical, ReplicaDegraded, StorageCapacityCritical, BackupSizeSmall];
 
     public static bool IsSelectable(string? value) => value is not null && Selectable.Contains(value);
 

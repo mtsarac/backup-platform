@@ -89,7 +89,7 @@ public sealed class StorageCapacityThresholdsAndAlertsIntegrationTests(PostgreSq
         }
 
         var notifWorld = new NotificationWorld(fixture);
-        await notifWorld.EnableAsync(tenantId, eventTypes: [NotificationEventTypes.StorageCapacityCritical], severity: "warning");
+        await notifWorld.EnableAsync(tenantId);
         await notifWorld.AddWebhookAsync(tenantId, "https://webhook.example.com/alerts", "Webhook Channel");
 
         driveClient.UsedBytes = 50_000_000_000;
@@ -202,7 +202,7 @@ public sealed class StorageCapacityThresholdsAndAlertsIntegrationTests(PostgreSq
         var setup = await world.CreateTenantAsync();
         var central = await StorageCapacityProbeIntegrationTests.AddConnectionAsync(world, setup, "central", new());
         var notifications = new NotificationWorld(fixture);
-        await notifications.EnableAsync(setup.Tenant.Id, eventTypes: [NotificationEventTypes.StorageCapacityCritical], severity: "warning");
+        await notifications.EnableAsync(setup.Tenant.Id);
         await notifications.AddWebhookAsync(setup.Tenant.Id, "https://webhook.example.com/alerts", "Webhook Channel");
 
         await using var scope = world.Factory.Services.CreateAsyncScope();

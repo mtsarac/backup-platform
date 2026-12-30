@@ -162,11 +162,22 @@ public sealed class StorageConnectionService(
             if (!CanProceed(updateTest))
                 return new(StorageConnectionOutcome.Rejected, Code: updateTest.Code ?? "rotation_test_failed");
         }
+        if (record.Connection.ProviderType == StorageProviderTypes.Ftp && newConfiguration is not null
+            && newConfiguration.GetValueOrDefault("encryption") == FtpConnectionRules.Ftps
+            && newConfiguration.GetValueOrDefault("certificateFingerprint") != expectedConfiguration.GetValueOrDefault("certificateFingerprint"))
+        {
+            updateTest = await RunTesterAsync(FtpConnectionRules.Candidate(record.Connection, newConfiguration), descriptor, cancellationToken);
+            if (!CanProceed(updateTest))
+                return new(StorageConnectionOutcome.Rejected, Code: updateTest.Code ?? "rotation_test_failed");
+        }
 
         var result = await Store(scope).MutateAsync(id, scope.TenantId, (connection, now) =>
         {
             if (connection.ProviderType == StorageProviderTypes.Sftp && newConfiguration is not null
                 && (connection.SecretReference != expectedSecret || !SftpConnectionRules.SameConfiguration(connection.Configuration, expectedConfiguration)))
+                return StorageMutationResult.Rejected("concurrent_update");
+            if (connection.ProviderType == StorageProviderTypes.Ftp && newConfiguration is not null && updateTest is not null
+                && (connection.SecretReference != expectedSecret || !FtpConnectionRules.SameConfiguration(connection.Configuration, expectedConfiguration)))
                 return StorageMutationResult.Rejected("concurrent_update");
             var audit = new List<StorageAuditEntry>();
             var changed = new List<string>();
@@ -406,19 +417,22 @@ public sealed class StorageConnectionService(
                     && connection.Configuration.GetValueOrDefault("reauthorizationRequired") == "true"
                     ? ("reauthorizationRequired", "false")
                     : ((string, string)?)null;
+            var folderField = connection.ProviderType is StorageProviderTypes.Smb or StorageProviderTypes.Ftp ? "folder" : "remoteBaseDirectory";
             var resolvedBase = test.Status == StorageTestStatus.Succeeded && test.ResolvedFolder is { } folder
-                && string.IsNullOrWhiteSpace(connection.Configuration.GetValueOrDefault("remoteBaseDirectory"))
+                && connection.ProviderType is StorageProviderTypes.Sftp or StorageProviderTypes.Smb or StorageProviderTypes.Ftp
+                && string.IsNullOrWhiteSpace(connection.Configuration.GetValueOrDefault(folderField))
                 ? folder : null;
             if (reconfigure is not null || resolvedBase is not null)
             {
                 var updated = new Dictionary<string, string>(connection.Configuration, StringComparer.Ordinal);
                 if (reconfigure is { } flag) updated[flag.Item1] = flag.Item2;
-                if (resolvedBase is not null) updated["remoteBaseDirectory"] = resolvedBase;
+                if (resolvedBase is not null) updated[folderField] = resolvedBase;
                 connection.Reconfigure(updated, now);
             }
             connection.RecordTest(test.Status, test.Code, now);
             var details = Details(connection);
             details.Remove("remoteBaseDirectory");
+            details.Remove("folder");
             details["status"] = test.Status.ToString();
             details["code"] = test.Code;
             return new StorageMutationResult(true, [new StorageAuditEntry(StorageConnectionAuditActions.Tested, details)]);
@@ -592,6 +606,7 @@ public sealed class StorageConnectionService(
             result[field.Name] = value;
         }
         if (descriptor.ProviderType == StorageProviderTypes.Sftp) SftpConnectionRules.ValidateConfiguration(result);
+        if (descriptor.ProviderType == StorageProviderTypes.Ftp) FtpConnectionRules.ValidateConfiguration(result);
         NetworkStorageConnectionRules.Validate(result, descriptor.ProviderType);
         if (descriptor.ProviderType == StorageProviderTypes.Local && !IsLocalTarget(result.GetValueOrDefault("volume")))
             throw new InvalidStorageConnectionException("configuration.volume", "invalid_value");
@@ -626,6 +641,7 @@ public sealed class StorageConnectionService(
             stored[field.Name] = value;
         }
         if (descriptor.ProviderType == StorageProviderTypes.Sftp) SftpConnectionRules.ValidateSecret(configuration, stored);
+        if (descriptor.ProviderType == StorageProviderTypes.Ftp) FtpConnectionRules.ValidateSecret(configuration, stored);
         if (stored.Count == 0) throw new InvalidStorageConnectionException("secret", "required");
         return new ValidatedSecret(new SecretValue(JsonSerializer.Serialize(stored)), [.. stored.Keys]);
     }
@@ -679,6 +695,13 @@ public static class StorageTestMessages
         StorageTestCodes.Timeout => "The connection to the storage provider timed out.",
         StorageTestCodes.NetworkDenied => "The platform cannot reach this address under its network security policy. Ask the platform operator to allow the private network.",
         StorageTestCodes.NetworkUnavailable => "The storage provider could not be reached over the network.",
+        StorageTestCodes.UnsupportedSecurity => "The share needs a sign-in or encryption method this platform does not support.",
+        StorageTestCodes.ShareNotFound => "The share was not found on the server. Check the share name.",
+        StorageTestCodes.FolderNotFound => "The FTP folder was not found on the server. Check the folder path.",
+        StorageTestCodes.TlsNotOffered => "The FTP server does not offer TLS. Plain FTP is never used as a fallback.",
+        StorageTestCodes.CertificateUntrusted => "The FTP server certificate is not trusted. Enter its SHA256 fingerprint to confirm it.",
+        StorageTestCodes.CertificateMismatch => "The FTP server certificate does not match the saved fingerprint. It may have changed; verify the server before entering a new fingerprint.",
+        StorageTestCodes.TlsSessionReuseRequired => "The FTPS server requires TLS session reuse on the data connection. Enter the server's host name instead of its IP address.",
         _ => "The connection test failed unexpectedly."
     };
 }

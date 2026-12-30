@@ -2,32 +2,26 @@ using BackupPlatform.Domain.Storage;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
-using BackupPlatform.Contracts.Flags;
 using BackupPlatform.Domain.Agents;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Restores;
 using BackupPlatform.Infrastructure.ManagedService;
 using BackupPlatform.Infrastructure.Notifications;
-using BackupPlatform.Notifications;
 using BackupPlatform.Application.Observability;
 using BackupPlatform.Infrastructure.Persistence;
 using BackupPlatform.Infrastructure.Storage;
 using BackupPlatform.ManagedService.Quota;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using Microsoft.EntityFrameworkCore.Storage;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using ApplicationCompletion = BackupPlatform.Application.Backups.BackupCompletion;
 using DomainCompletion = BackupPlatform.Domain.Backups.BackupCompletion;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDbContext> options, TimeSpan reservationTimeToLive, BackupExecutionOptions? limits = null, Func<double>? jitter = null, NotificationOptions? notifications = null, ILogger<PostgreSqlBackupRunPlatformStore>? log = null, FeatureFlags? flags = null, PlatformMetrics? metrics = null) : IBackupRunPlatformStore
+public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDbContext> options, TimeSpan reservationTimeToLive, BackupExecutionOptions? limits = null, Func<double>? jitter = null, PlatformMetrics? metrics = null) : IBackupRunPlatformStore
 {
     private readonly BackupExecutionOptions _limits = limits ?? new BackupExecutionOptions();
-    private readonly ILogger logger = log ?? NullLogger<PostgreSqlBackupRunPlatformStore>.Instance;
 
     private double Jitter() => jitter is null ? Random.Shared.NextDouble() : Math.Clamp(jitter(), 0, 0.999999);
 
@@ -132,7 +126,7 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         MutateAsync(command, run =>
         {
             var destination = run.Configuration.Destinations.SingleOrDefault(d => d.StorageConnectionId == transfer.StorageConnectionId);
-            if (destination is not { StorageProvider: StorageProviderTypes.Sftp or StorageProviderTypes.GoogleDrive or StorageProviderTypes.S3 or StorageProviderTypes.Smb, StorageExecutionLocation: BackupStorageExecutionLocation.Backend } ||
+            if (destination is not { StorageProvider: StorageProviderTypes.Sftp or StorageProviderTypes.GoogleDrive or StorageProviderTypes.S3 or StorageProviderTypes.Smb or StorageProviderTypes.Ftp, StorageExecutionLocation: BackupStorageExecutionLocation.Backend } ||
                 !ManagedBackupLayout.TryParseStorageKey(transfer.Key, out var layout) || layout is null || layout.IsPartial ||
                 layout.TenantId != command.TenantId.Value || layout.JobId != run.JobId || layout.RunId != run.Id || layout.AttemptId != command.AttemptId)
                 throw new ArgumentException("The upload intent does not belong to this attempt.");
@@ -182,30 +176,15 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
                             : chain.BackupType == BackupTypes.Differential && !await DifferentialAnchorMatchesAsync(context, active, chain, cancellationToken)
                                 ? BackupFailureCodes.ChainAnchorMissing : null;
                 }
-                var centralProtocol = await context.AgentCapabilities.AsNoTracking().AnyAsync(capability =>
-                    capability.TenantId == command.TenantId && capability.AgentId == command.AgentId
-                    && capability.Identifier == BackupTaskProtocol.CentralUploadCapability
-                    && capability.Support == BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, cancellationToken);
-                var hasCentralSession = await context.Database.SqlQuery<int>($"""
-                    SELECT 1 AS "Value" FROM central_upload_sessions
-                    WHERE "TenantId" = {command.TenantId.Value} AND "AttemptId" = {command.AttemptId}
-                    LIMIT 1
-                    """).AnyAsync(cancellationToken);
                 var sessions = await context.Database.SqlQuery<CentralUploadEvidence>($"""
                     SELECT "FinalKey", "SizeBytes", "Checksum", "UpdatedAt"
                     FROM central_upload_sessions
                     WHERE "TenantId" = {command.TenantId.Value} AND "AttemptId" = {command.AttemptId}
                       AND "State" = 'Published'
                     """).ToListAsync(cancellationToken);
-                if ((centralProtocol || hasCentralSession || !(flags?.IsEnabled(Features.MountedCentral) ?? true))
-                    && run.Configuration.Destinations.Any(destination => destination.StorageProvider == StorageProviderTypes.Central)
-                    && (completion.Outcome == "Succeeded" || completion.Artifact?.Replicas.Any(replica =>
-                        replica.StorageProvider == StorageProviderTypes.Central && replica.VerificationState == "Verified") == true))
-                {
+                if (run.Configuration.Destinations.Any(destination => destination.StorageProvider == StorageProviderTypes.Central)
+                    && completion.Artifact?.Replicas.Any(replica => replica.StorageProvider == StorageProviderTypes.Central) == true)
                     centralEvidence = sessions.SingleOrDefault() ?? throw new InvalidOperationException("Central upload has not been published.");
-                    if (completion.Artifact is null || !completion.Artifact.Replicas.Any(replica => replica.StorageProvider == StorageProviderTypes.Central))
-                        throw new InvalidOperationException("Central upload completion requires a central replica.");
-                }
                 var pending = run.CurrentAttempt.Artifacts.ToArray();
                 retained = pending.Select(artifact => new BackupArtifactResult(artifact.SizeBytes, artifact.SourceChecksum, artifact.ArtifactChecksum,
                     artifact.ChecksumAlgorithm, artifact.CreatedAt, artifact.SourceMetadataJson, artifact.AppliedOptionsJson,
@@ -339,50 +318,11 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
             else if (job?.Enabled == false && run.Status == BackupStatus.RetryPending) BackupAudit.CancelRunOfInactiveJob(context, run, null, command.Now, "job_disabled");
         }
         BackupAudit.RecordCompletion(context, run, wasTerminal, attemptWasTerminal, command.Now);
-        if (!wasTerminal && run.Status == BackupStatus.Succeeded && (flags?.IsEnabled(Features.SizeAnomaly) ?? true)) await EvaluateSizeAnomalyAsync(context, transaction, run, command.Now, cancellationToken);
         try { await context.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { return BackupMutationResult.Conflict; }
         await transaction.CommitAsync(cancellationToken);
         if (!wasTerminal && run.IsTerminal) metrics?.RecordBackupRun(run.Status);
         return BackupMutationResult.Accepted;
-    }
-    private async Task EvaluateSizeAnomalyAsync(PlatformDbContext context, IDbContextTransaction transaction, BackupRun run, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        const string savepoint = "size_anomaly";
-        await transaction.CreateSavepointAsync(savepoint, cancellationToken);
-        var tracked = context.ChangeTracker.Entries().Select(entry => entry.Entity).ToHashSet(ReferenceEqualityComparer.Instance);
-        try
-        {
-            var baseline = await context.BackupRuns.AsNoTracking()
-                .Where(previous => previous.TenantId == run.TenantId && previous.JobId == run.JobId && previous.BackupType == run.BackupType && previous.Status == BackupStatus.Succeeded && previous.Id != run.Id)
-                .OrderByDescending(previous => previous.CompletedAt ?? previous.CreatedAt).ThenByDescending(previous => previous.Id).Take(10)
-                .Select(previous => previous.Attempts.Where(attempt => attempt.Status == BackupStatus.Succeeded)
-                    .SelectMany(attempt => attempt.Artifacts).Sum(artifact => artifact.SizeBytes)).ToListAsync(cancellationToken);
-            run.RecordSizeAnomaly(BackupSizeAnomalyDetector.Evaluate(run.CurrentAttempt.Artifacts.Sum(artifact => artifact.SizeBytes), baseline));
-            if (run.IsSizeAnomaly)
-            {
-                var jobName = await context.BackupJobs.Where(job => job.TenantId == run.TenantId && job.Id == run.JobId).Select(job => job.Name).SingleAsync(cancellationToken);
-                await PostgreSqlNotificationStore.RecordOccurrenceAsync(context, run.TenantId,
-                    PostgreSqlNotificationObservationSource.SizeAnomaly(run, jobName), notifications ?? new NotificationOptions(), now, cancellationToken);
-                context.RecordAudit(AuditEvent.Record(now, UserId.System, AuditActorKind.System, AuditActions.BackupRunSizeAnomaly, run.TenantId,
-                    "backup_run", run.Id.ToString("D"), new Dictionary<string, object?>
-                    {
-                        ["jobId"] = run.JobId, ["status"] = run.SizeAnomalyStatus,
-                        ["deviationRatio"] = run.SizeAnomalyDeviationRatio, ["baselineBytes"] = run.SizeAnomalyBaselineBytes
-                    }));
-            }
-            await transaction.ReleaseSavepointAsync(savepoint, cancellationToken);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            await transaction.RollbackToSavepointAsync(savepoint, cancellationToken);
-            foreach (var entry in context.ChangeTracker.Entries().Where(entry => !tracked.Contains(entry.Entity)).ToList()) entry.State = EntityState.Detached;
-            var runEntry = context.Entry(run);
-            runEntry.Property(nameof(BackupRun.SizeAnomalyStatus)).CurrentValue = null;
-            runEntry.Property(nameof(BackupRun.SizeAnomalyDeviationRatio)).CurrentValue = null;
-            runEntry.Property(nameof(BackupRun.SizeAnomalyBaselineBytes)).CurrentValue = null;
-            logger.LogError(exception, "Size anomaly evaluation failed for backup run {RunId}; the run completes without an anomaly verdict.", run.Id);
-        }
     }
     private static ApplicationCompletion ChainFailed(ApplicationCompletion completion, string code) =>
         completion with { Outcome = "Failed", ReasonCode = code, Artifact = null, Destinations = null };

@@ -12,6 +12,10 @@ internal static class NotificationMapping
 {
     internal const string Statuses = "'Pending','InProgress','Sent','Failed','Suppressed','Cancelled'";
     internal const string Severities = "'Info','Warning','Critical'";
+    internal const string DeliveryStateConstraint =
+        "(\"Status\" = 'Pending' AND \"NextAttemptAt\" IS NOT NULL AND \"LeaseOwner\" IS NULL AND \"CompletedAt\" IS NULL) OR " +
+        "(\"Status\" = 'InProgress' AND \"LeaseOwner\" IS NOT NULL AND \"LeaseExpiresAt\" IS NOT NULL AND \"CompletedAt\" IS NULL) OR " +
+        "(\"Status\" IN ('Sent','Failed','Suppressed','Cancelled') AND \"NextAttemptAt\" IS NULL AND \"LeaseOwner\" IS NULL AND \"CompletedAt\" IS NOT NULL)";
 
     internal static PropertyBuilder<IReadOnlyList<T>> JsonList<T>(PropertyBuilder<IReadOnlyList<T>> property, string column) =>
         property.HasConversion(
@@ -73,8 +77,8 @@ internal sealed class NotificationPolicyConfiguration : IEntityTypeConfiguration
         builder.ToTable("notification_policies", table =>
         {
             table.HasCheckConstraint("ck_notification_policies_severity", $"\"MinimumSeverity\" IN ({NotificationMapping.Severities})");
+            table.HasCheckConstraint("ck_notification_policies_language", "\"Language\" IN ('Turkish','English')");
             table.HasCheckConstraint("ck_notification_policies_thresholds",
-                $"\"StaleAfterHours\" BETWEEN {NotificationPolicy.MinimumStaleAfterHours} AND {NotificationPolicy.MaximumStaleAfterHours} AND " +
                 $"\"AgentOfflineAfterMinutes\" BETWEEN {NotificationPolicy.MinimumAgentOfflineMinutes} AND {NotificationPolicy.MaximumAgentOfflineMinutes} AND " +
                 $"\"ReminderIntervalHours\" BETWEEN 0 AND {NotificationPolicy.MaximumReminderIntervalHours} AND " +
                 $"\"MaxNotificationsPerHour\" BETWEEN {NotificationPolicy.MinimumPerHour} AND {NotificationPolicy.MaximumPerHour}");
@@ -85,6 +89,7 @@ internal sealed class NotificationPolicyConfiguration : IEntityTypeConfiguration
         NotificationMapping.JsonList(builder.Property(policy => policy.ChannelKinds), "ChannelKindsJson");
         builder.Property(policy => policy.MinimumSeverity).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.Property(policy => policy.RecoveryNotifications).IsRequired();
+        builder.Property(policy => policy.Language).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.Property(policy => policy.CreatedAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(policy => policy.UpdatedAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.HasIndex(policy => policy.TenantId).IsUnique().HasDatabaseName("ux_notification_policies_tenant");
@@ -159,10 +164,7 @@ internal sealed class NotificationDeliveryConfiguration : IEntityTypeConfigurati
             table.HasCheckConstraint("ck_notification_deliveries_kind", "\"ChannelKind\" IN ('Email','Webhook','Sms')");
             table.HasCheckConstraint("ck_notification_deliveries_status", $"\"Status\" IN ({NotificationMapping.Statuses})");
             table.HasCheckConstraint("ck_notification_deliveries_attempts", "\"AttemptCount\" >= 0");
-            table.HasCheckConstraint("ck_notification_deliveries_state",
-                "(\"Status\" = 'Pending' AND \"NextAttemptAt\" IS NOT NULL AND \"LeaseOwner\" IS NULL AND \"CompletedAt\" IS NULL) OR " +
-                "(\"Status\" = 'InProgress' AND \"LeaseOwner\" IS NOT NULL AND \"LeaseExpiresAt\" IS NOT NULL AND \"CompletedAt\" IS NULL) OR " +
-                "(\"Status\" IN ('Sent','Failed','Suppressed','Cancelled') AND \"NextAttemptAt\" IS NULL AND \"LeaseOwner\" IS NULL AND \"CompletedAt\" IS NOT NULL)");
+            table.HasCheckConstraint("ck_notification_deliveries_state", NotificationMapping.DeliveryStateConstraint);
         });
         builder.Property(delivery => delivery.EventId).IsRequired();
         builder.Property(delivery => delivery.ChannelId).IsRequired();

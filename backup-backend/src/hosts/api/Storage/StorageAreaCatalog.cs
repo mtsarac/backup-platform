@@ -137,29 +137,6 @@ public sealed record StorageAreaSnapshot(
 public sealed class StorageAreaCatalogRefreshService(
     StorageAreaCatalog catalog, ILogger<StorageAreaCatalogRefreshService> logger) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        await RefreshAsync(stoppingToken);
-        using var timer = new PeriodicTimer(catalog.RefreshInterval);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(stoppingToken))
-                await RefreshAsync(stoppingToken);
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-        }
-    }
-
-    private async Task RefreshAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            await catalog.RefreshAsync(cancellationToken);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning("Storage area catalog refresh failed ({ExceptionType}).", exception.GetType().Name);
-        }
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        PeriodicLoop.RunAsync(catalog.RefreshInterval, TimeProvider.System, logger, "Storage area catalog refresh failed.", catalog.RefreshAsync, stoppingToken);
 }

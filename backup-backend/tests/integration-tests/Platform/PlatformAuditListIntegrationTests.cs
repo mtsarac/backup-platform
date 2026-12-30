@@ -156,6 +156,7 @@ public sealed class PlatformAuditListIntegrationTests(PostgreSqlFixture fixture)
     [Theory]
     [InlineData("sort=details", "sort")]
     [InlineData("sort=at&dir=sideways", "dir")]
+    [InlineData("page=0", "page")]
     [InlineData("pageSize=101", "pageSize")]
     public async Task InvalidListParameters_Answer400NamingTheField(string query, string field)
     {

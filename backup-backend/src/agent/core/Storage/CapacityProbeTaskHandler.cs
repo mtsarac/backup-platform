@@ -5,10 +5,13 @@ using Microsoft.Extensions.Logging;
 namespace BackupPlatform.Agent.Core.Storage;
 
 public sealed class CapacityProbeTaskHandler(
-    ISftpCapacityProbeExecutor? sftpExecutor = null,
+    IEnumerable<IStorageCapacityProbeExecutor>? executors = null,
     ILogger<CapacityProbeTaskHandler>? logger = null,
     IReadOnlyDictionary<string, string>? localVolumeDirectories = null, Func<string, bool>? localTargetAllowed = null)
 {
+    private readonly Dictionary<string, IStorageCapacityProbeExecutor> _executors =
+        (executors ?? []).ToDictionary(executor => executor.ProviderType, StringComparer.OrdinalIgnoreCase);
+
     public async Task<CapacityProbeTaskResult> ExecuteAsync(CapacityProbeTaskRequest request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -18,14 +21,9 @@ public sealed class CapacityProbeTaskHandler(
             return ProbeLocal(request);
         }
 
-        if (string.Equals(request.ProviderType, "sftp", StringComparison.OrdinalIgnoreCase))
+        if (_executors.TryGetValue(request.ProviderType, out var executor))
         {
-            if (sftpExecutor is null)
-            {
-                logger?.LogWarning("Capacity probe: SFTP executor is not configured on this agent.");
-                return CapacityProbeTaskResult.Failure(request.TaskId, request.ConnectionId, CapacityProbeFailureCodes.CapacityUnavailable, "SFTP probe executor is not available.");
-            }
-            return await sftpExecutor.ProbeAsync(request, cancellationToken).ConfigureAwait(false);
+            return await executor.ProbeAsync(request, cancellationToken).ConfigureAwait(false);
         }
 
         logger?.LogWarning("Capacity probe: unsupported provider type {ProviderType}", request.ProviderType);

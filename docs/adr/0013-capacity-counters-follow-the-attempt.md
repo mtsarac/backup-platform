@@ -1,5 +1,7 @@
 # 0013: Capacity counters follow the attempt
 
+Status: Superseded by ADR 0014 for admission locking and capacity enforcement. The admission and lock-order notes below describe this ticket's intermediate state, not the current code.
+
 ## Context
 
 Backup admission is serialized by one global advisory lock, and the claim path counts live attempts with a query each time. Spec D (#844) replaces that lock with a per-tenant lock and row-locked capacity counters. The counters are introduced before admission switches to them, so they must mirror the attempts exactly while the existing admission decision stays unchanged.

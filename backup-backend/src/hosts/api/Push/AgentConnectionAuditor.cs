@@ -10,20 +10,8 @@ public sealed class AgentConnectionAuditor(
     TimeProvider timeProvider,
     ILogger<AgentConnectionAuditor> logger) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        using var timer = new PeriodicTimer(options.ConnectionAuditInterval, timeProvider);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(stoppingToken))
-            {
-                await AuditAsync(stoppingToken);
-            }
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-        }
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        PeriodicLoop.WaitFirstAsync(options.ConnectionAuditInterval, timeProvider, logger, "The push connection audit failed; it will run again.", AuditAsync, stoppingToken);
 
     internal async Task AuditAsync(CancellationToken cancellationToken)
     {

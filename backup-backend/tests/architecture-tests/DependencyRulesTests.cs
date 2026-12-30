@@ -459,7 +459,7 @@ public sealed class DependencyRulesTests(DependencyGraphFixture fixture) : IClas
                 AssertForbiddenDependencies(configuration, graph, node.Name, dep =>
                     IsProviderImplementation(dep)
                     && !(node.Name == "BackupPlatform.Agent.Transport"
-                        && dep.Name is "BackupPlatform.StorageProviders.Sftp" or "BackupPlatform.StorageProviders.GoogleDrive" or "BackupPlatform.StorageProviders.S3" or "BackupPlatform.StorageProviders.Smb"));
+                        && dep.Name is "BackupPlatform.StorageProviders.Sftp" or "BackupPlatform.StorageProviders.GoogleDrive" or "BackupPlatform.StorageProviders.S3" or "BackupPlatform.StorageProviders.Smb" or "BackupPlatform.StorageProviders.Ftp"));
             }
         }
     }

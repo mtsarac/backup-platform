@@ -5,14 +5,14 @@ import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { TextInput } from '@/components/ui/text-input'
 import { tx, useLanguage } from '@/lib/i18n'
-import { createSftpFolder, getSftpFolders, updateTenantConnection } from './api'
+import { createStorageFolder, getStorageFolders, updateTenantConnection } from './api'
 import { useTenant } from '@/features/tenancy/use-tenant'
-import type { ConnectionView, SftpFolderListing } from './types'
+import type { ConnectionView, StorageFolderListing } from './types'
 
-export function SftpFolderPicker({ connection, onConnectionChange }: { connection: ConnectionView; onConnectionChange: (connection: ConnectionView) => void }) {
+export function StorageFolderPicker({ connection, onConnectionChange }: { connection: ConnectionView; onConnectionChange: (connection: ConnectionView) => void }) {
   useLanguage()
   const { tenantId } = useTenant()
-  const [listing, setListing] = useState<SftpFolderListing | null>(null)
+  const [listing, setListing] = useState<StorageFolderListing | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -20,9 +20,11 @@ export function SftpFolderPicker({ connection, onConnectionChange }: { connectio
   const [createError, setCreateError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
-  const createFolder = useMutation({ mutationFn: ({ parent, name }: { parent: string; name: string }) => createSftpFolder(tenantId, connection.id, parent, name) })
+  const field = ['smb', 'ftp'].includes(connection.providerType) ? 'folder' : 'remoteBaseDirectory'
+  const configuredFolder = connection.configuration[field]
+  const createFolder = useMutation({ mutationFn: ({ parent, name }: { parent: string; name: string }) => createStorageFolder(tenantId, connection.id, parent, name) })
   const updateFolder = useMutation({ mutationFn: (folder: string) => updateTenantConnection(tenantId, connection.id, {
-    configuration: { ...connection.configuration, remoteBaseDirectory: folder }
+    configuration: { ...connection.configuration, [field]: folder }
   }) })
 
   const inUse = connection.replicaCount > 0
@@ -31,16 +33,16 @@ export function SftpFolderPicker({ connection, onConnectionChange }: { connectio
   useEffect(() => {
     let active = true
     setError(null)
-    getSftpFolders(tenantId, connection.id, '/')
+    getStorageFolders(tenantId, connection.id, '/')
       .then(next => { if (active) setListing(next) })
       .catch(cause => { if (active) setError(cause) })
     return () => { active = false }
-  }, [tenantId, connection.id, connection.configuration.remoteBaseDirectory])
+  }, [tenantId, connection.id, configuredFolder])
 
   async function load(folder: string) {
     try {
       setError(null)
-      setListing(await getSftpFolders(tenantId, connection.id, folder))
+      setListing(await getStorageFolders(tenantId, connection.id, folder))
     } catch (cause) { setError(cause) }
   }
 
@@ -72,7 +74,7 @@ export function SftpFolderPicker({ connection, onConnectionChange }: { connectio
     } finally { setSaving(false) }
   }
 
-  const resolved = connection.configuration.remoteBaseDirectory || listing?.resolvedBaseDirectory
+  const resolved = connection.configuration[field] || listing?.resolvedBaseDirectory
 
   return <div className="space-y-3 text-sm">
     <p className="text-foreground">{tx('Yedekler bu klasörün altına yazılır: {0}', { '0': resolved ?? tx('backup-platform') })}</p>

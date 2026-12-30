@@ -149,7 +149,6 @@ EOF
 export SSL_CERT_FILE=$certificate
 export Agent__Backend__BaseUri=$server
 export Agent__Connectivity__HeartbeatInterval=00:00:05 Agent__Connectivity__PollInterval=00:00:05 Agent__Connectivity__MinimumPollSpacing=00:00:01
-export Agent__Backup__CentralStorage__RootDirectory=$central_root Agent__Backup__CentralStorage__TenantScope=$scope
 mkdir -p "$work/pg-tools"
 for tool in pg_dump pg_restore; do
     printf '#!/usr/bin/env bash\nLD_LIBRARY_PATH=%q exec %q "$@"\n' "$pg_libs" "$pg_tools/$tool" > "$work/pg-tools/$tool"

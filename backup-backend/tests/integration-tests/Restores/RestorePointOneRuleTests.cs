@@ -228,7 +228,7 @@ public sealed class RestorePointOneRuleTests(PostgreSqlFixture fixture) : IClass
         await BackupStoreHarness.StartAttemptAsync(world.Store, claim, at);
         var done = at.AddMinutes(1);
         var provider = world.Job.Configuration.Destinations[0].StorageProvider;
-        await BackupStoreHarness.CompleteAsync(world.Store, claim, new BackupPlatform.Application.Backups.BackupCompletion("Succeeded", null,
+        await BackupStoreHarness.CompleteWithCentralAsync(world.Store, claim, new BackupPlatform.Application.Backups.BackupCompletion("Succeeded", null,
             new BackupArtifactResult(100, BackupStoreHarness.SourceHash, BackupStoreHarness.ArtifactHash, "sha256", done,
                 "{\"Engine\":\"mssql\",\"DatabaseName\":\"Database\"}", "{\"CopyOnly\":false}",
                 [new BackupReplicaResult(provider, "default", $"{world.Job.Id:N}/{key}.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", done, done)],

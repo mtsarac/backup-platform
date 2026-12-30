@@ -8,7 +8,7 @@ Contents
   config/agent.settings.example.json  configuration keys with placeholders (no secrets)
 
 Enroll and run (same Unix account)
-  1. In the frontend, open Agents -> Add Agent as tenant Owner/Admin, select Linux and create a one-time token.
+  1. In the frontend, open Agents -> Add Agent as tenant UserAdmin, select Linux and create a one-time token.
   2. From this archive's root:
        ./bin/BackupPlatform.Agent.Host enroll --server 'https://backup.example.com' --token '<one-time-token>' --store-directory "$HOME/.local/share/backup-agent" --non-interactive
        ./bin/BackupPlatform.Agent.Host --store-directory "$HOME/.local/share/backup-agent"
@@ -17,11 +17,11 @@ Enroll and run (same Unix account)
 
 The permanent identity and server are stored owner-only (directory 0700, files 0600), not in appsettings or output.
 Existing enrollment is refused without overwriting identity. Restart using the same account and store retains AgentId.
-The default service-style store is /var/lib/backup-agent; the commands above use an unprivileged per-user store.
+The default service-style store is /var/lib/backup-platform-agent/identity; the commands above use an unprivileged per-user store.
 Use a trusted HTTPS certificate; validation is never disabled.
 
 Backup-specific configuration uses Agent__... environment variables or bin/appsettings.json. SQL Server credentials
-are supplied as BACKUP_AGENT_SECRET_<reference> environment variables (JSON {"userName":"...","password":"..."}).
+are stored in the platform and fetched by the agent for each task; never put them in appsettings.json.
 
 Install as a service (recommended)
   The archive carries install/install-agent.sh, the one Linux installer. As root, from this archive's root:

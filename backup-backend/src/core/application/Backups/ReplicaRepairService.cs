@@ -409,7 +409,15 @@ public sealed partial class ReplicaRepairService(
                     var code = sex.Kind switch
                     {
                         StorageFailureKind.InsufficientSpace => ReplicaRepairFailureCodes.StorageInsufficientSpace,
+                        StorageFailureKind.AuthenticationFailed => ReplicaRepairFailureCodes.StorageAuthenticationFailed,
                         StorageFailureKind.HostKeyMismatch => ReplicaRepairFailureCodes.StorageHostKeyMismatch,
+                        StorageFailureKind.UnsupportedSecurity => ReplicaRepairFailureCodes.StorageUnsupportedSecurity,
+                        StorageFailureKind.ShareNotFound => ReplicaRepairFailureCodes.StorageShareNotFound,
+                        StorageFailureKind.FolderNotFound => ReplicaRepairFailureCodes.StorageFolderNotFound,
+                        StorageFailureKind.TlsNotOffered => ReplicaRepairFailureCodes.StorageTlsNotOffered,
+                        StorageFailureKind.CertificateUntrusted => ReplicaRepairFailureCodes.StorageCertificateUntrusted,
+                        StorageFailureKind.CertificateMismatch => ReplicaRepairFailureCodes.StorageCertificateMismatch,
+                        StorageFailureKind.TlsSessionReuseRequired => ReplicaRepairFailureCodes.StorageTlsSessionReuseRequired,
                         StorageFailureKind.Timeout => ReplicaRepairFailureCodes.OperationTimedOut,
                         StorageFailureKind.NotFound or StorageFailureKind.AccessDenied or StorageFailureKind.FolderIsLink or StorageFailureKind.Io => ReplicaRepairFailureCodes.StorageWriteFailed,
                         _ => ReplicaRepairFailureCodes.StorageUnavailable

@@ -150,7 +150,14 @@ public enum StorageFailureKind
 
     QuotaExceeded,
     ScopeNotConfigured,
-    FolderIsLink
+    FolderIsLink,
+    UnsupportedSecurity,
+    ShareNotFound,
+    FolderNotFound,
+    TlsNotOffered,
+    CertificateUntrusted,
+    CertificateMismatch,
+    TlsSessionReuseRequired
 }
 
 public sealed class StorageException : Exception
@@ -167,6 +174,19 @@ public sealed class StorageException : Exception
     public StorageFailureKind Kind { get; }
     public bool ObjectMayRemain { get; }
     public StorageObjectKey? RemainingObjectKey { get; }
+}
+
+public sealed record StorageFolderEntry(string Name, string Path, bool CanOpen);
+
+public sealed record StorageFolderListing(string LoginFolder, string CurrentFolder, string ResolvedBaseDirectory, IReadOnlyList<StorageFolderEntry> Entries, bool Truncated);
+
+public interface IFolderBrowser
+{
+    const int MaximumFolderEntries = 500;
+
+    Task<StorageFolderListing> ListFoldersAsync(string folder, CancellationToken cancellationToken);
+
+    Task<StorageFolderEntry> CreateFolderAsync(string parent, string name, CancellationToken cancellationToken);
 }
 
 public interface IDefaultFolderProvider

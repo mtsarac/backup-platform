@@ -79,7 +79,7 @@ Legend: **UI** = doable fully in UI; **API** = needs API/CLI for part; **VM** = 
 | Notification transports | `/platform/notification-transports` (SMTP/SMS) | UI + mail sink |
 | Audit | `/platform/audit` filter/integrity | UI |
 | Platform shares | `/platform/shares` | needs artifact |
-| Feature flags | `/api/features` (sms, smb, sizeAnomaly, replicaRepair) change visible UI | API/env restart |
+| Feature flags | `/api/features` (sms, replicaRepair) change visible UI | API/env restart |
 
 ### C. Agent enrollment (VM)
 | Flow | Steps | Expected |
@@ -94,7 +94,7 @@ Legend: **UI** = doable fully in UI; **API** = needs API/CLI for part; **VM** = 
 ### D. Storage connections (tenant; mostly no VM)
 | Flow | Steps | Expected |
 |---|---|---|
-| List/create wizard | `/storage`, `/storage/connections/new` per provider: local (agent disk), central, SFTP, S3, SMB (flag), Google Drive (OAuth, human) | create, test, capacity, enable/disable, secret rotation, delete |
+| List/create wizard | `/storage`, `/storage/connections/new` per provider: local (agent disk), central, SFTP, S3, SMB, Google Drive (OAuth, human) | create, test, capacity, enable/disable, secret rotation, delete |
 | Connection detail | `/storage/connections/:id` | |
 | SFTP/S3 targets | need a target container (lab: `e2e/compose/docker-compose.e2e-targets.yml` MinIO/Samba; `atmoz/sftp`) | UI + target |
 | Quota view | `/storage` usage, hard quota refusal `quota_size_unknown` | UI |
@@ -158,7 +158,7 @@ Each slice has its own `e2e/tests/<slice>/` directory and unique object names (`
 - **Acceptance:** specs for every listed flow pass; checklist items covered for `/login`, `/forgot-password`, `/reset-password`, `/verify-email`, `/account/*`, `/platform/{tenants,users,plans,quota-policies,audit}`; no console errors; defects filed and linked.
 
 ### S2. Tenant settings, storage connections, notifications
-- **Scope:** flows D and H: storage wizard and detail per provider (local, central, SFTP, S3, SMB behind flag, Google Drive up to the consent URL), test/capacity/enable/disable/secret rotation/delete, quota view; platform storage and notification transports; notification channels (email, webhook, sms behind flag), policy, test send, deliveries and retry; in-app notifications; recovery key; upload bandwidth; audit/history retention.
+- **Scope:** flows D and H: storage wizard and detail per provider (local, central, SFTP, S3, SMB, Google Drive up to the consent URL), test/capacity/enable/disable/secret rotation/delete, quota view; platform storage and notification transports; notification channels (email, webhook, sms behind flag), policy, test send, deliveries and retry; in-app notifications; recovery key; upload bandwidth; audit/history retention.
 - **Environment:** docker + target containers (`atmoz/sftp`, MinIO and Samba from `e2e/compose/docker-compose.e2e-targets.yml`, mailpit, a webhook sink).
 - **Depends on:** harness; S1 only for shared seed.
 - **Acceptance:** each provider creates, tests, edits and deletes through the UI against a real target; notification test sends arrive at the sinks; validation and error states per form; checklist covered for `/storage*`, `/settings*`, `/platform/storage*`, `/platform/notification-transports`.

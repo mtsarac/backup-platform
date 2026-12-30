@@ -4,16 +4,14 @@ using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Infrastructure.Backups;
 using BackupPlatform.Infrastructure.Persistence;
-using BackupPlatform.Notifications;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.IntegrationTests;
 
-internal sealed class RunStoreFacade(DbContextOptions<PlatformDbContext> options, IBackupAdmissionPolicy admission, TimeSpan reservationTimeToLive, BackupExecutionOptions? limits = null, Func<double>? jitter = null,
-    NotificationOptions? notifications = null, ILogger<PostgreSqlBackupRunPlatformStore>? log = null, FeatureFlags? flags = null) : IBackupRunStore, IBackupRunPlatformStore
+internal sealed class RunStoreFacade(DbContextOptions<PlatformDbContext> options, IBackupAdmissionPolicy admission, TimeSpan reservationTimeToLive, BackupExecutionOptions? limits = null, Func<double>? jitter = null, FeatureFlags? flags = null) : IBackupRunStore, IBackupRunPlatformStore
 {
-    private readonly PostgreSqlBackupRunPlatformStore _platform = new(options, reservationTimeToLive, limits, jitter, notifications, log, flags);
+    internal DbContextOptions<PlatformDbContext> Options => options;
+    private readonly PostgreSqlBackupRunPlatformStore _platform = new(options, reservationTimeToLive, limits, jitter);
     private IBackupRunStore For(TenantId tenantId) => new PostgreSqlBackupRunStore(options, new MutableTenantContext(tenantId), admission, flags);
 
     public Task<BackupJob?> CreateJobAsync(BackupJob job, CancellationToken cancellationToken, UserId? actor = null) => For(job.TenantId).CreateJobAsync(job, cancellationToken, actor);

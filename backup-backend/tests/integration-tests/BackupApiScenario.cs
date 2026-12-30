@@ -5,6 +5,7 @@ using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Tenancy;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BackupPlatform.IntegrationTests;
@@ -135,6 +136,9 @@ internal sealed class BackupApiScenario : IAsyncDisposable
         AgentCallAsync(claim, "progress", new BackupTaskProgressRequest { LeaseToken = token ?? claim.LeaseToken, Stage = "BackingUp", Percent = 10 });
 
     public Task<HttpResponseMessage> CompleteRawAsync(TaskClaim claim, BackupTaskCompletionRequest request, EnrolledAgent? agent = null) => AgentCallAsync(claim, "complete", WithDestinationReports(request), agent);
+
+    public Task PublishCentralUploadAsync(TaskClaim claim, string key, long sizeBytes, string checksum) =>
+        BackupStoreHarness.PublishCentralUploadAsync(World.Database, Setup.Tenant.Id, claim.RunId, claim.AttemptId, key, sizeBytes, checksum, Clock.GetUtcNow());
 
     private static BackupTaskCompletionRequest WithDestinationReports(BackupTaskCompletionRequest request) =>
         request.Destinations.Count != 0 || request.Artifact is not { } artifact ? request : request with

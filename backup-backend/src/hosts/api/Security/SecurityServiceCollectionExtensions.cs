@@ -153,9 +153,6 @@ public static class SecurityServiceCollectionExtensions
             provider.GetRequiredService<DbContextOptions<PlatformDbContext>>(),
             provider.GetRequiredService<QuotaOptions>().ReservationTimeToLive,
             provider.GetService<BackupExecutionOptions>(),
-            notifications: provider.GetService<NotificationOptions>(),
-            log: provider.GetService<ILogger<PostgreSqlBackupRunPlatformStore>>(),
-            flags: provider.GetService<BackupPlatform.Contracts.Flags.FeatureFlags>(),
             metrics: provider.GetService<BackupPlatform.Application.Observability.PlatformMetrics>()));
         services.AddScoped<CentralUploadSessionStore>();
         services.AddSingleton<BackupPlatform.Api.Endpoints.CentralUploadFaults>();
@@ -265,7 +262,12 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<IStorageConnectionTester>(provider =>
         {
             var factory = provider.GetRequiredService<BackupPlatform.Api.Backups.SftpConnectionProviderFactory>();
-            return new SftpConnectionTester((connection, secrets) => factory.Create(connection, secrets));
+            return new ProviderRoundTripConnectionTester(StorageProviderTypes.Sftp, (connection, secrets) => factory.Create(connection, secrets));
+        });
+        services.AddSingleton(provider =>
+        {
+            var config = provider.GetRequiredService<IConfiguration>().GetSection("Backups:Smb");
+            return new BackupPlatform.StorageProviders.Smb.SmbNetworkOptions(config.GetSection("AllowedPrivateNetworks").Get<string[]>() ?? []);
         });
         services.AddSingleton<BackupPlatform.Api.Backups.NetworkStorageConnectionProviderFactory>();
         services.AddSingleton(provider =>
@@ -277,7 +279,17 @@ public static class SecurityServiceCollectionExtensions
         services.AddHttpClient("network-storage", client => client.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(provider => provider.GetRequiredService<BackupPlatform.StorageProviders.S3.S3NetworkPolicy>().CreateHandler())
             .RemoveAllLoggers();
-        services.AddScoped<IStorageConnectionTester>(_ => new AgentSideConnectionTester(StorageProviderTypes.Smb));
+        services.AddScoped<IStorageConnectionTester>(provider =>
+            new ProviderRoundTripConnectionTester(StorageProviderTypes.Smb,
+                (connection, secrets) => provider.GetRequiredService<BackupPlatform.Api.Backups.NetworkStorageConnectionProviderFactory>().Create(connection, secrets)));
+        services.AddSingleton(provider =>
+        {
+            var config = provider.GetRequiredService<IConfiguration>().GetSection("Backups:Ftp");
+            return new BackupPlatform.StorageProviders.Ftp.FtpNetworkOptions(config.GetSection("AllowedPrivateNetworks").Get<string[]>() ?? []);
+        });
+        services.AddScoped<IStorageConnectionTester>(provider =>
+            new ProviderRoundTripConnectionTester(StorageProviderTypes.Ftp,
+                (connection, secrets) => provider.GetRequiredService<BackupPlatform.Api.Backups.NetworkStorageConnectionProviderFactory>().Create(connection, secrets)));
         services.AddScoped<IStorageConnectionTester>(provider =>
             new S3ConnectionTester((connection, secrets) =>
                 provider.GetRequiredService<BackupPlatform.Api.Backups.NetworkStorageConnectionProviderFactory>().Create(connection, secrets)));
@@ -317,7 +329,8 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<IStorageConnectionTester>(provider =>
         {
             var factory = provider.GetRequiredService<BackupPlatform.Api.Backups.GoogleDriveConnectionProviderFactory>();
-            return new GoogleDriveConnectionTester((connection, secrets) => factory.Create(connection, secrets));
+            return new GoogleDriveConnectionTester((connection, secrets) =>
+                factory.Create(connection, secrets, new BackupPlatform.StorageProviders.GoogleDrive.InMemoryGoogleDriveFileCatalog()));
         });
         services.AddScoped<StorageConnectionService>();
         services.AddScoped<BackupPlatform.Storage.IStorageCapacitySnapshotStore, BackupPlatform.Infrastructure.Storage.PostgreSqlStorageCapacitySnapshotStore>();
@@ -348,7 +361,6 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformStatusSnapshotSource>(provider => provider.GetRequiredService<BackupPlatform.Api.Monitoring.SystemStatusService>());
         services.AddScoped<BackupPlatform.Application.Monitoring.IPlatformAlertStore, BackupPlatform.Infrastructure.Notifications.PostgreSqlPlatformAlertStore>();
         services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertService>();
-        services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertSettingsService>();
         services.AddScoped<BackupPlatform.Api.Monitoring.PlatformAlertMailer>();
         services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformAlertSender, BackupPlatform.Api.Monitoring.PlatformAlertEmailSender>();
         services.AddScoped<BackupPlatform.Api.Monitoring.IPlatformAlertSender, BackupPlatform.Api.Monitoring.PlatformAlertWebhookSender>();

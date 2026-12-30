@@ -22,8 +22,8 @@ _Avoid_: HealthScoreOnly, BackupStatusFlag
 The BackupHealthState of a whole tenant: the worst state among its backup jobs. A tenant with no backup jobs has no state.
 _Avoid_: AverageHealth, OverallScore
 
-**SizeAnomalyWarning**:
-An advisory warning generated when an artifact's physical size diverges significantly from its historical baseline without failing the backup attempt.
+**BackupSizeSmall**:
+A warning notification when a successful full backup is smaller than half of the previous successful full backup of the same job, without failing the backup attempt.
 _Avoid_: BackupFailure, SizeMismatchError, CorruptedSize
 
 **AgentUpdateManifest**:
@@ -51,7 +51,7 @@ _Avoid_: HaltFlag, WaitStatus
 ### Direct Storage Transfers
 
 **AgentDirect**:
-Artifact payload I/O performed by the agent against SFTP, Google Drive, S3 or SMB. The backend brokers authorization, tasks, leases, quota and metadata; it is not an external-storage payload relay.
+Artifact payload I/O performed by the agent against SFTP, Google Drive, S3, SMB or FTP. The backend brokers authorization, tasks, leases, quota and metadata; it is not an external-storage payload relay.
 _Avoid_: BackendRelay, ProxyUpload
 
 ### Accounts & Access

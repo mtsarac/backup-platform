@@ -5265,64 +5265,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/platform/alert-settings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["PlatformAlertSettingsView"];
-                    };
-                };
-            };
-        };
-        put: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: {
-                content: {
-                    "application/json": null | components["schemas"]["PlatformAlertSettingsCommand"];
-                };
-            };
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content: {
-                        "application/json": components["schemas"]["PlatformAlertSettingsView"];
-                    };
-                };
-            };
-        };
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/tenants/{tenantId}/storage-providers": {
         parameters: {
             query?: never;
@@ -5559,7 +5501,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/tenants/{tenantId}/storage-connections/{id}/sftp-folders": {
+    "/api/tenants/{tenantId}/storage-connections/{id}/folders": {
         parameters: {
             query?: never;
             header?: never;
@@ -5585,7 +5527,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SftpFolderListingResponse"];
+                        "application/json": components["schemas"]["StorageFolderListingResponse"];
                     };
                 };
             };
@@ -5602,7 +5544,7 @@ export interface paths {
             };
             requestBody?: {
                 content: {
-                    "application/json": null | components["schemas"]["CreateSftpFolderRequest"];
+                    "application/json": null | components["schemas"]["CreateStorageFolderRequest"];
                 };
             };
             responses: {
@@ -5612,7 +5554,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["SftpFolderEntryResponse"];
+                        "application/json": components["schemas"]["StorageFolderEntryResponse"];
                     };
                 };
             };
@@ -12312,26 +12254,7 @@ export interface paths {
                 };
             };
         };
-        delete: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path: {
-                    attemptId: string;
-                };
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description OK */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -13525,9 +13448,6 @@ export interface components {
             critical: number;
             jobs: components["schemas"]["BackupJobHealth"][];
             capacityRisks: components["schemas"]["BackupCapacityRisk"][];
-            recentSizeAnomalies: components["schemas"]["BackupRecentSizeAnomaly"][];
-            /** Format: int32 */
-            recentSizeAnomaliesTotal: number;
         };
         BackupHealthTimelineView: {
             timeZone: string;
@@ -13666,21 +13586,6 @@ export interface components {
             leaseToken?: string;
             /** Format: int64 */
             sizeBytes?: number;
-        };
-        BackupRecentSizeAnomaly: {
-            /** Format: uuid */
-            runId: string;
-            /** Format: uuid */
-            jobId: string;
-            jobName: string;
-            /** Format: date-time */
-            completedAt: string;
-            /** Format: int64 */
-            sizeBytes: number;
-            /** Format: int64 */
-            baselineMeanBytes: number;
-            /** Format: double */
-            deviationRatio: number;
         };
         BackupReplicationView: {
             /** Format: int32 */
@@ -13852,15 +13757,9 @@ export interface components {
             jobName?: null | string;
             agentName?: null | string;
             replication?: null | components["schemas"]["BackupReplicationView"];
-            sizeAnomalyStatus?: null | components["schemas"]["BackupSizeAnomalyView"];
-            /** Format: double */
-            sizeAnomalyDeviationRatio?: null | number;
-            /** Format: int64 */
-            sizeAnomalyBaselineBytes?: null | number;
             chain?: null | components["schemas"]["BackupRunChainView"];
             failureDetail?: null | string;
             skippedFiles?: null | components["schemas"]["BackupSkippedFilesView"];
-            isSizeAnomaly?: boolean;
             pauseReason?: null | components["schemas"]["BackupPauseReasonView"];
             pauseRequested?: boolean;
         };
@@ -13908,8 +13807,6 @@ export interface components {
             createdByDisplayName?: null | string;
             tenantName?: null | string;
         };
-        /** @enum {unknown} */
-        BackupSizeAnomalyView: "BaselinePending" | "Normal" | "SizeAnomalyWarning" | null;
         BackupSkippedFileEntry: {
             path: string;
             reason: string;
@@ -14119,10 +14016,6 @@ export interface components {
             durationHours?: null | number;
             reason?: null | string;
         };
-        CreateSftpFolderRequest: {
-            parent: null | string;
-            name: null | string;
-        };
         CreateStorageConnectionRequest: {
             providerType?: null | string;
             name?: null | string;
@@ -14133,6 +14026,10 @@ export interface components {
             secret?: null | {
                 [key: string]: string;
             };
+        };
+        CreateStorageFolderRequest: {
+            parent: null | string;
+            name: null | string;
         };
         CredentialPropertiesOutput: {
             rk?: boolean;
@@ -14758,33 +14655,13 @@ export interface components {
         };
         NotificationPolicyRequest: {
             enabled?: null | boolean;
-            eventTypes?: null | string[];
-            minimumSeverity?: null | string;
-            channelKinds?: null | string[];
             recoveryNotifications?: null | boolean;
-            /** Format: int32 */
-            staleAfterHours?: null | number;
-            /** Format: int32 */
-            agentOfflineAfterMinutes?: null | number;
-            /** Format: int32 */
-            reminderIntervalHours?: null | number;
-            /** Format: int32 */
-            maxNotificationsPerHour?: null | number;
+            language?: null | string;
         };
         NotificationPolicyResponse: {
             enabled: boolean;
-            eventTypes: string[];
-            minimumSeverity: string;
-            channelKinds: string[];
             recoveryNotifications: boolean;
-            /** Format: int32 */
-            staleAfterHours: number;
-            /** Format: int32 */
-            agentOfflineAfterMinutes: number;
-            /** Format: int32 */
-            reminderIntervalHours: number;
-            /** Format: int32 */
-            maxNotificationsPerHour: number;
+            language: string;
             /** Format: date-time */
             updatedAt: null | string;
             transports: components["schemas"]["NotificationTransportsAvailability"];
@@ -15038,22 +14915,6 @@ export interface components {
             lastSeenAt: null | string;
             /** Format: date-time */
             enrolledAt: null | string;
-        };
-        PlatformAlertSettingsCommand: {
-            /** Format: int32 */
-            reminderHours: null | number;
-            /** Format: int32 */
-            hourlyCap: null | number;
-            recoveryNotificationsEnabled: null | boolean;
-        };
-        PlatformAlertSettingsView: {
-            /** Format: int32 */
-            reminderHours: number;
-            /** Format: int32 */
-            hourlyCap: number;
-            recoveryNotificationsEnabled: boolean;
-            /** Format: date-time */
-            updatedAt: string;
         };
         PlatformAuditEntryResponse: {
             /** Format: uuid */
@@ -15908,18 +15769,6 @@ export interface components {
         SetAgentEnrollmentRequest: {
             enabled?: boolean;
         };
-        SftpFolderEntryResponse: {
-            name: string;
-            path: string;
-            canOpen: boolean;
-        };
-        SftpFolderListingResponse: {
-            loginFolder: string;
-            currentFolder: string;
-            resolvedBaseDirectory: string;
-            entries: components["schemas"]["SftpFolderEntryResponse"][];
-            truncated: boolean;
-        };
         SmsTransportRequest: {
             enabled?: null | boolean;
             provider?: null | string;
@@ -16195,6 +16044,18 @@ export interface components {
         };
         /** @enum {unknown} */
         StorageFieldKind: "Text" | "Number" | "Boolean";
+        StorageFolderEntryResponse: {
+            name: string;
+            path: string;
+            canOpen: boolean;
+        };
+        StorageFolderListingResponse: {
+            loginFolder: string;
+            currentFolder: string;
+            resolvedBaseDirectory: string;
+            entries: components["schemas"]["StorageFolderEntryResponse"][];
+            truncated: boolean;
+        };
         /** @enum {unknown} */
         StorageLimitOverrideKind: "none" | "limited" | "unlimited";
         StorageLimitOverrideRequest: {

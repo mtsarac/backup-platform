@@ -8,7 +8,8 @@ public sealed class RestoreCompletionTests
 {
     private static readonly string[] ReportableCodes =
     [
-        "ReplicaUnavailable", "ArtifactTransferFailed", "ArtifactKeyUnavailable", "ChecksumMismatch", "StorageUnavailable", "StorageHostKeyMismatch",
+        "ReplicaUnavailable", "ArtifactTransferFailed", "ArtifactKeyUnavailable", "ChecksumMismatch", "StorageUnavailable", "StorageAuthenticationFailed", "StorageHostKeyMismatch", "StorageUnsupportedSecurity", "StorageShareNotFound",
+        "StorageFolderNotFound", "StorageTlsNotOffered", "StorageCertificateUntrusted", "StorageCertificateMismatch", "StorageTlsSessionReuseRequired",
         "BackupInvalid", "BackupTypeUnsupported", "IncompatibleVersion", "FileMappingFailed",
         "PreCheckFailed", "TargetDatabaseExists", "TargetDatabaseNotFound", "TargetInUse", "TargetProtected", "InsufficientDiskSpace",
         "SqlRestoreFailed", "FileTargetNotWritable", "FileLocked", "FileDiskFull", "FileTargetExists", "FileRestoreFailed",

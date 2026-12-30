@@ -44,6 +44,8 @@
     <ProjectReference Include="../../providers/storage/central/BackupPlatform.StorageProviders.Central.csproj" />
     <ProjectReference Include="../../providers/storage/sftp/BackupPlatform.StorageProviders.Sftp.csproj" />
     <ProjectReference Include="../../providers/storage/google-drive/BackupPlatform.StorageProviders.GoogleDrive.csproj" />
+    <ProjectReference Include="../../providers/storage/smb/BackupPlatform.StorageProviders.Smb.csproj" />
+    <ProjectReference Include="../../providers/storage/ftp/BackupPlatform.StorageProviders.Ftp.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -69,6 +71,7 @@
   <ItemGroup>
     <Content Include="../../agent/direct-download/THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-DIRECT-DOWNLOAD.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../providers/storage/smb/THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-SMBLIBRARY.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../providers/storage/ftp/THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-FLUENTFTP.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../core/encryption/THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-SECRETSHARINGDOTNET.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- SkipDirectDownloadBuild=true builds without the Go toolchain; the host then ships without the WebRTC download helper. -->

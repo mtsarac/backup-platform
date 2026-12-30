@@ -32,13 +32,20 @@ const testMessages: Record<string, string> = {
   get access_denied() { return tx("Depolama erişim izni reddedildi.") },
   get folder_is_link() { return tx("Klasör bir bağlantı; gerçek klasörü girin.") },
   get invalid_configuration() { return tx("Depolama yapılandırması geçersiz.") },
+  get storage_share_not_found() { return tx("Paylaşım sunucuda bulunamadı. Paylaşım adını kontrol edin.") },
+  get storage_folder_not_found() { return tx("FTP klasörü sunucuda bulunamadı. Klasör yolunu kontrol edin.") },
+  get tls_not_offered() { return tx("FTP sunucusu TLS sunmuyor. Düz FTP'ye geçilmez.") },
+  get certificate_untrusted() { return tx("FTP sunucusunun sertifikası güvenilir değil. Onaylamak için SHA256 parmak izini girin.") },
+  get certificate_mismatch() { return tx("FTP sunucusunun sertifikası kayıtlı parmak iziyle uyuşmuyor. Sertifika değişmiş olabilir; yeni parmak izini girmeden önce sunucuyu doğrulayın.") },
+  get tls_session_reuse_required() { return tx("FTPS sunucusu veri bağlantısında TLS oturumu yeniden kullanımı istiyor. Sunucu adresini IP adresi yerine ana bilgisayar adıyla girin.") },
   get insufficient_space() { return tx("Depolamada yeterli boş alan yok.") },
   get integrity_mismatch() { return tx("Yazılan veri doğrulanamadı (checksum uyuşmuyor).") },
   get not_supported() { return tx("Depolama bu işlemi desteklemiyor.") },
   get io_error() { return tx("Depolama dosya işlemi tamamlanamadı.") },
   get unexpected() { return tx("Test beklenmeyen bir nedenle tamamlanamadı.") },
   get host_key_mismatch() { return tx("SFTP sunucu anahtarı parmak izi uyuşmuyor. Güvenilir kanaldan doğrulamadan değiştirmeyin.") },
-  get authentication_failed() { return tx("SFTP kimlik doğrulaması başarısız. Kullanıcı ve yeni kimlik bilgisini kontrol edin.") },
+  get authentication_failed() { return tx("Depolama kimlik doğrulaması başarısız. Kullanıcı adını ve yeni kimlik bilgisini kontrol edin.") },
+  get unsupported_security() { return tx("Paylaşım, platformun desteklemediği bir oturum açma veya şifreleme yöntemi gerektiriyor.") },
   get timeout() { return tx("Depolama bağlantısı zaman aşımına uğradı.") },
   get network_denied() { return tx("Depolama sunucusuna erişim ağ güvenlik politikası tarafından engellendi. Özel ağ için platform yöneticisinden izin isteyin.") },
   get network_unavailable() { return tx("Depolama sunucusuna ağ üzerinden ulaşılamıyor.") },
@@ -101,7 +108,7 @@ export function executionLocationLabel(location: ExecutionLocation | null) {
   return location ? executionLocationLabels[location] : '-'
 }
 
-const providerLabels: Record<string, string> = { get local() { return tx("Agent yerel") }, get central() { return tx("Merkezi depolama") }, sftp: 'SFTP', 'google-drive': 'Google Drive', s3: 'S3', smb: 'SMB / NAS' }
+const providerLabels: Record<string, string> = { get local() { return tx("Agent yerel") }, get central() { return tx("Merkezi depolama") }, sftp: 'SFTP', 'google-drive': 'Google Drive', s3: 'S3', smb: 'SMB / NAS', ftp: 'FTP / FTPS' }
 
 export function storageProviderLabel(providerType: string) {
   return Object.hasOwn(providerLabels, providerType) ? providerLabels[providerType]! : providerType

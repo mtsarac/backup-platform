@@ -40,8 +40,9 @@ public static class AgentTransportServiceCollectionExtensions
                 clients.CreateClient(nameof(HttpTaskStorageProviderFactory)),
                 provider.GetRequiredService<AgentBackendEndpoint>(),
                 provider.GetRequiredService<IAgentCredentialStore>(),
-                windowsSession: provider.GetService<BackupPlatform.StorageProviders.Abstractions.IWindowsNetworkSession>(),
                 sftpNetwork: provider.GetService<BackupPlatform.StorageProviders.Sftp.SftpNetworkOptions>(),
+                smbNetwork: provider.GetService<BackupPlatform.StorageProviders.Smb.SmbNetworkOptions>(),
+                ftpNetwork: provider.GetService<BackupPlatform.StorageProviders.Ftp.FtpNetworkOptions>(),
                 time: provider.GetRequiredService<TimeProvider>(),
                 storageHttp: provider.GetRequiredKeyedService<HttpClient>("presigned-storage"));
         });

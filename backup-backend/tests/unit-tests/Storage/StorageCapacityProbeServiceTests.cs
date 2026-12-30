@@ -27,8 +27,8 @@ public sealed class StorageCapacityProbeServiceTests
 
     [Theory]
     [InlineData(StorageProviderTypes.S3)]
-    [InlineData(StorageProviderTypes.Smb)]
-    public async Task S3_and_SMB_report_not_measurable_without_storing_a_snapshot_or_asking_an_agent(string provider)
+    [InlineData(StorageProviderTypes.Ftp)]
+    public async Task S3_and_FTP_report_not_measurable_without_storing_a_snapshot_or_asking_an_agent(string provider)
     {
         var world = new World(provider);
 
@@ -48,7 +48,8 @@ public sealed class StorageCapacityProbeServiceTests
     [Theory]
     [InlineData(StorageProviderTypes.Local)]
     [InlineData(StorageProviderTypes.Sftp)]
-    public async Task Local_and_SFTP_are_measured_by_an_agent(string provider)
+    [InlineData(StorageProviderTypes.Smb)]
+    public async Task Local_SFTP_and_SMB_are_measured_by_an_agent(string provider)
     {
         var world = new World(provider);
 
@@ -62,7 +63,7 @@ public sealed class StorageCapacityProbeServiceTests
     [Fact]
     public async Task A_provider_with_no_probe_at_all_is_stored_as_unavailable()
     {
-        var world = new World("ftp");
+        var world = new World("unknown-provider");
 
         var response = await world.Service.ProbeAsync(world.Tenant, world.Connection.Id, default);
 

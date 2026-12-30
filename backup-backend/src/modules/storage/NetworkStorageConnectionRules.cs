@@ -35,8 +35,11 @@ internal static class NetworkStorageConnectionRules
             {
                 var host = configuration.GetValueOrDefault("host") ?? "";
                 var share = configuration.GetValueOrDefault("share") ?? "";
+                var folder = configuration.GetValueOrDefault("folder") ?? "";
                 if (Uri.CheckHostName(host) == UriHostNameType.Unknown || host.Contains('%') || host.Contains(':')
-                    || share.Length is < 1 or > 80 || share.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '$')))
+                    || share.Length is < 1 or > 80 || share.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '$'))
+                    || folder.Length > 512 || folder.Any(char.IsControl) || (folder.Length > 0 && (!folder.StartsWith('/') || folder.Split('/', StringSplitOptions.RemoveEmptyEntries)
+                        .Any(segment => segment is "." or ".." || segment.EndsWith('.') || segment.EndsWith(' ') || segment.IndexOfAny(['\\', ':', '*', '?', '"', '<', '>', '|']) >= 0))))
                     throw new ArgumentException();
             }
         }

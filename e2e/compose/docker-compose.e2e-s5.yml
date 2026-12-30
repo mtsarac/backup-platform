@@ -49,13 +49,10 @@ services:
       Agent__Backup__Staging__Mapping: SameHost
       Agent__Backup__FileSources__s5__RootDirectory: /tmp/s5-agent/data
       Agent__Backup__LocalStorage__Volumes__s5: /tmp/s5-agent/data
-      Agent__Backup__CentralStorage__RootDirectory: /app/e2e-storage
-      Agent__Backup__CentralStorage__TenantScope: ${AGENT_CENTRAL_SCOPE:-e2e}
     volumes:
       - frontend_certs:/etc/nginx/certs:ro
       - ./e2e/.s5-certs/public.crt:/etc/ssl/s5-minio.crt:ro
       - ./e2e/s5-agent-entrypoint.sh:/app/e2e/s5-agent-entrypoint.sh:ro
-      - e2e_storage:/app/e2e-storage
     depends_on:
       - frontend
       - api

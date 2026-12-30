@@ -57,6 +57,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         await context.AgentCapabilities.Where(row => row.AgentId == agent.AgentId).ExecuteDeleteAsync();
         foreach (var engine in new[] { "mssql", "postgres" })
             context.AgentCapabilities.Add(new AgentCapabilityRecord(agent.AgentId, agent.TenantId, engine + ".backup.full", CapabilitySupport.Supported, null, "revision-1", T0));
+        context.AgentCapabilities.Add(new AgentCapabilityRecord(agent.AgentId, agent.TenantId, BackupTaskProtocol.CentralUploadCapability, CapabilitySupport.Supported, null, "revision-1", T0));
         await context.SaveChangesAsync();
     }
 
@@ -76,6 +77,13 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
 
     private static Completion AllFailed(Multi multi, DateTimeOffset at) => new("Failed", "StorageWriteFailed", null,
         [.. multi.All.Select(d => new BackupDestinationReport(d.Provider, d.Connection.Id, "Failed", "Failed", "NotRun", "StorageUnavailable", null, false, at, at))]);
+
+    private async Task CompleteWithCentralAsync(BackupClaim claim, Completion completion, DateTimeOffset at)
+    {
+        if (completion.Artifact?.Replicas.FirstOrDefault(replica => replica.StorageProvider == "central") is { } central)
+            await BackupStoreHarness.PublishCentralUploadAsync(fixture, claim.Run.TenantId, claim.Run.Id, claim.Attempt.Id, central.Key, central.SizeBytes, central.Checksum, at);
+        await BackupStoreHarness.CompleteAsync(World.RunStore(), claim, completion, at);
+    }
 
     private async Task<(BackupRun Run, BackupClaim Claim)> StartAndClaimAsync(Multi multi, DateTimeOffset at)
     {
@@ -161,7 +169,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         var multi = await SetupAsync(required: 2);
         var (started, claim) = await StartAndClaimAsync(multi, T0);
 
-        await BackupStoreHarness.CompleteAsync(World.RunStore(), claim, Report(multi, T0, 100, new HashSet<string> { "central", "sftp" }), T0);
+        await CompleteWithCentralAsync(claim, Report(multi, T0, 100, new HashSet<string> { "central", "sftp" }), T0);
 
         var run = await ReloadAsync(multi, started.Id);
         Assert.Equal(BackupStatus.Succeeded, run.Status);
@@ -195,7 +203,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         var multi = await SetupAsync(required: 2, mode: QuotaAccountingMode.PhysicalReplicaBytes);
         var (_, claim) = await StartAndClaimAsync(multi, T0);
 
-        await BackupStoreHarness.CompleteAsync(World.RunStore(), claim, Report(multi, T0, 100, new HashSet<string> { "central", "sftp" }), T0);
+        await CompleteWithCentralAsync(claim, Report(multi, T0, 100, new HashSet<string> { "central", "sftp" }), T0);
 
         await World.AssertUsedAsync(multi.Agent.TenantId, 200);
         await World.AssertOracleAsync(multi.Agent.TenantId, 100, 200);
@@ -207,7 +215,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         var multi = await SetupAsync(required: 2, mode: QuotaAccountingMode.PhysicalReplicaBytes);
         var (started, claim) = await StartAndClaimAsync(multi, T0);
 
-        await BackupStoreHarness.CompleteAsync(World.RunStore(), claim, Report(multi, T0, 100, new HashSet<string> { "central", "sftp" }, new HashSet<string> { "google-drive" }, claim), T0);
+        await CompleteWithCentralAsync(claim, Report(multi, T0, 100, new HashSet<string> { "central", "sftp" }, new HashSet<string> { "google-drive" }, claim), T0);
 
         var run = await ReloadAsync(multi, started.Id);
         var artifact = run.CurrentAttempt.Artifacts.Single();
@@ -225,7 +233,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         var multi = await SetupAsync(required: 2);
         var (started, claim) = await StartAndClaimAsync(multi, T0);
 
-        await BackupStoreHarness.CompleteAsync(World.RunStore(), claim, Report(multi, T0, 100, new HashSet<string> { "sftp" }), T0);
+        await CompleteWithCentralAsync(claim, Report(multi, T0, 100, new HashSet<string> { "sftp" }), T0);
 
         var run = await ReloadAsync(multi, started.Id);
         var view = BackupOrchestrator.ToView(run, null);
@@ -364,7 +372,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
             Assert.Equal(BackupMutationResult.Accepted, await World.RunStore().RecordTransferAsync(BackupStoreHarness.Command(claim, T0),
                 new BackupTransferIntent(connection.Id, Key(connection.ProviderType, claim), 100, BackupStoreHarness.ArtifactHash), default));
         var completion = Report(multi, T0, 100, new HashSet<string> { "central", "sftp" }, claim: claim);
-        await BackupStoreHarness.CompleteAsync(World.RunStore(), claim, completion, T0);
+        await CompleteWithCentralAsync(claim, completion, T0);
         Assert.Equal(BackupMutationResult.Accepted, await World.RunStore().CompleteAttemptAsync(BackupStoreHarness.Command(claim, T0), completion, default));
         var run = await ReloadAsync(multi, started.Id);
         var artifact = Assert.Single(run.CurrentAttempt.Artifacts);
@@ -390,7 +398,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         var completion = Report(multi, T0, 100, new HashSet<string> { "central", "sftp" });
         var store = World.RunStore();
 
-        await BackupStoreHarness.CompleteAsync(store, claim, completion, T0);
+        await CompleteWithCentralAsync(claim, completion, T0);
         Assert.Equal(BackupMutationResult.Accepted, await store.CompleteAttemptAsync(BackupStoreHarness.Command(claim, T0), completion, default));
 
         var run = await ReloadAsync(multi, started.Id);
@@ -422,7 +430,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
     {
         var multi = await SetupAsync();
         var (started, claim) = await StartAndClaimAsync(multi, T0);
-        await BackupStoreHarness.CompleteAsync(World.RunStore(), claim, Report(multi, T0, 100, new HashSet<string> { "central", "sftp" }), T0);
+        await CompleteWithCentralAsync(claim, Report(multi, T0, 100, new HashSet<string> { "central", "sftp" }), T0);
         var artifactId = (await ReloadAsync(multi, started.Id)).CurrentAttempt.Artifacts.Single().Id;
 
         await using var connection = await RuntimeSession.OpenPlatformAsync(fixture.ConnectionString);
@@ -447,7 +455,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
     {
         var multi = await SetupAsync(required: 2);
         var (started, claim) = await StartAndClaimAsync(multi, T0);
-        await BackupStoreHarness.CompleteAsync(World.RunStore(), claim, Report(multi, T0, 100, new HashSet<string> { "central", "sftp" }, new HashSet<string> { "google-drive" }, claim), T0);
+        await CompleteWithCentralAsync(claim, Report(multi, T0, 100, new HashSet<string> { "central", "sftp" }, new HashSet<string> { "google-drive" }, claim), T0);
         var artifactId = (await ReloadAsync(multi, started.Id)).CurrentAttempt.Artifacts.Single().Id;
 
         var moved = 0;

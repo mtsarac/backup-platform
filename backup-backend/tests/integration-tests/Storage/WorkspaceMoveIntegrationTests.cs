@@ -174,8 +174,10 @@ public sealed class WorkspaceMoveIntegrationTests(PostgreSqlFixture fixture) : I
             Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(scenario.TargetPath, relative)));
     }
 
-    [Fact]
-    public async Task a_corrupted_staged_file_fails_before_commit_and_keeps_the_source()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task a_corrupted_staged_file_fails_before_commit_and_keeps_the_source(bool resume)
     {
         var scenario = await CreateAsync();
         await using var world = scenario.World;
@@ -186,13 +188,19 @@ public sealed class WorkspaceMoveIntegrationTests(PostgreSqlFixture fixture) : I
 
         var started = await engine.StartAsync(scenario.Workspace, scenario.Target.Id, scenario.Tenant.Account.UserId, true, CancellationToken.None);
         Assert.True(await engine.ProcessAsync(started.MoveId, CancellationToken.None), (await MoveAsync(started.MoveId)).LastError);
-        Assert.True(await engine.ProcessAsync(started.MoveId, CancellationToken.None), (await MoveAsync(started.MoveId)).LastError);
+        if (!resume)
+            Assert.True(await engine.ProcessAsync(started.MoveId, CancellationToken.None), (await MoveAsync(started.MoveId)).LastError);
 
         var staging = Path.Combine(scenario.Target.RootDirectory, (await MoveAsync(started.MoveId)).StagingIdentity);
-        var corrupted = Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories).First(file => new FileInfo(file).Length > 0);
-        var bytes = File.ReadAllBytes(corrupted);
+        Directory.CreateDirectory(staging);
+        var corrupted = Path.Combine(staging, "artifact-one.bpe");
+        var bytes = File.ReadAllBytes(resume ? Path.Combine(scenario.SourcePath, "artifact-one.bpe") : corrupted);
         bytes[0] ^= 0xFF;
         File.WriteAllBytes(corrupted, bytes);
+
+        if (resume)
+            Assert.True(await engine.ProcessAsync(started.MoveId, CancellationToken.None), (await MoveAsync(started.MoveId)).LastError);
+        Assert.Equal(WorkspaceMoveState.Verifying, (await MoveAsync(started.MoveId)).State);
 
         Assert.False(await engine.ProcessAsync(started.MoveId, CancellationToken.None));
 

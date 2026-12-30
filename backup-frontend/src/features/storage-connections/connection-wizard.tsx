@@ -42,7 +42,8 @@ const prerequisites: Record<string, string> = {
   get local() { return tx("Yedekleme bilgisayarının diski.") },
   get central() { return tx("Platform tarafından işletilir.") },
   get s3() { return tx("Uç nokta, bucket, bölge, erişim anahtarı ve gizli anahtar.") },
-  get smb() { return tx("NAS adı, paylaşım adı, kullanıcı ve parola. Yedek klasörüne yazma izni olan ayrı bir hesap önerilir.") },
+  get smb() { return tx("NAS adı, paylaşım adı, klasör, kullanıcı ve parola. Yedek klasörüne yazma izni olan ayrı bir hesap önerilir.") },
+  get ftp() { return tx("Sunucu adresi, bağlantı noktası, kullanıcı, parola, klasör ve şifreleme. FTPS varsayılandır.") },
 }
 
 function ProviderCard({ provider, connections, value, onChange }: { provider: ProviderDescriptor; connections: readonly ConnectionView[]; value: string; onChange: (providerType: string) => void }) {
@@ -182,7 +183,7 @@ function ConnectionWizardForm() {
     try {
       let connection = created
       await runDesktopAction(async () => {
-        connection = await saveConnectionDetails(ops, connection, { name: name.trim(), configuration: buildConfiguration(descriptor.configFields, config) }, values)
+        connection = await saveConnectionDetails(ops, connection, { name: name.trim(), configuration: buildConfiguration(descriptor.configFields, config, descriptor.providerType) }, values)
       })
       setCreated(connection)
       setStep('review')
@@ -244,7 +245,7 @@ function ConnectionWizardForm() {
                 <Fact label={tx("Giriş bilgileri")}>{needsCredentials ? tx('Girildi (kaydedildikten sonra gösterilmez)') : tx('Gerekmiyor')}</Fact>
               </Facts>
               <TechnicalDetails items={[
-                ...configurationSummary({ configuration: buildConfiguration(provider.configFields, config) }, provider).filter((item) => item.value !== '-').map((item) => ({ label: tx(item.label), value: item.value })),
+                ...configurationSummary({ configuration: buildConfiguration(provider.configFields, config, provider.providerType) }, provider).filter((item) => item.value !== '-').map((item) => ({ label: tx(item.label), value: item.value })),
                 { label: tx("Veri yolu"), value: `${topologyLabel(provider.topology)} · ${executionLocationLabel(provider.executionLocation)}` },
                 { label: tx("Test yöntemi"), value: testModeLabel(provider.testMode) },
               ]}>

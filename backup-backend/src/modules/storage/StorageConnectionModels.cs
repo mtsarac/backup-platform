@@ -16,7 +16,7 @@ public static class StorageConnectionAuditActions
     public const string Tested = "storage_connection.tested";
     public const string SecretRotated = "storage_connection.secret_rotated";
     public const string SecretCleared = "storage_connection.secret_cleared";
-    public const string SftpFolderCreated = "storage_connection.sftp_folder_created";
+    public const string FolderCreated = "storage_connection.folder_created";
 
     public const string TargetType = "storage_connection";
 }
@@ -61,7 +61,7 @@ public sealed record StorageTestResult(StorageTestStatus Status, string? Code, s
 
 public sealed record StorageTestOutcome(StorageConnectionView Connection, StorageTestSummary Test, double DurationMilliseconds);
 
-public sealed record StorageConnectionFilter(StorageOwnership? Ownership, string? ProviderType, TenantId? TenantId, bool? Enabled, bool ExcludeSmb = false);
+public sealed record StorageConnectionFilter(StorageOwnership? Ownership, string? ProviderType, TenantId? TenantId, bool? Enabled);
 
 public enum StorageConnectionOutcome
 {
@@ -107,7 +107,7 @@ public interface IStorageConnectionOperations
 
 public interface IStorageConnectionStore : IStorageConnectionOperations
 {
-    Task RecordSftpFolderCreatedAsync(Guid id, TenantId tenantId, StorageActor actor, DateTimeOffset now, CancellationToken cancellationToken);
+    Task RecordFolderCreatedAsync(Guid id, TenantId tenantId, StorageActor actor, DateTimeOffset now, CancellationToken cancellationToken);
 }
 
 public interface IStorageConnectionPlatformStore : IStorageConnectionOperations

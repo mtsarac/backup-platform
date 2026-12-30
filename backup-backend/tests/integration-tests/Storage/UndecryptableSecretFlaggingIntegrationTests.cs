@@ -68,22 +68,6 @@ public sealed class UndecryptableSecretFlaggingIntegrationTests(PostgreSqlFixtur
         Assert.Equal("true", await PersistedReauthorizationRequiredAsync(connection));
     }
 
-    [Fact]
-    public async Task SmbBackupRunFlagsReauthorizationRequiredWhenTheStoredSecretCannotBeDecrypted()
-    {
-        var (connection, wrongSecrets) = await SeedAsync(StorageProviderTypes.Smb,
-            new Dictionary<string, string> { ["host"] = "nas.example.test", ["share"] = "backups" },
-            "{\"username\":\"user\",\"password\":\"secret\"}");
-
-        var failure = await Assert.ThrowsAsync<StorageException>(() =>
-            BuildResolver(wrongSecrets).Resolve(connection.TenantId, StorageProviderTypes.Smb, connection.Id.ToString())!
-                .ExistsAsync(new StorageObjectKey($"{connection.TenantId.Value:N}/missing.bak"), default));
-
-        Assert.Equal(StorageFailureKind.AuthenticationFailed, failure.Kind);
-        Assert.Contains("cannot be decrypted", failure.Message, StringComparison.Ordinal);
-        Assert.Equal("true", await PersistedReauthorizationRequiredAsync(connection));
-    }
-
     private async Task<(StorageConnection Connection, ISecretStore WrongRingSecrets)> SeedAsync(
         string providerType, Dictionary<string, string> configuration, string secretJson)
     {

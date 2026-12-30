@@ -9,7 +9,6 @@ import { pickDay } from '@/test/pick-day'
 import { Link, MemoryRouter, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { LocationProbe } from '@/features/platform/location-probe'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { setFeatureFlags } from '@/features/feature-flags/feature-flags'
 import { setViewport } from '@/test/viewport'
 import { makeRun } from '@/features/backups/test-data'
 import { dateFilterInstant } from '@/features/backups/presentation'
@@ -40,7 +39,6 @@ vi.mock('@/features/storage/api')
 
 beforeEach(() => {
   vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
-  setFeatureFlags({ sizeAnomaly: true })
   state.filters = []
   state.page = { items: [makeRun()], totalCount: 60, page: 1, pageSize: 25 }
 })
@@ -52,20 +50,6 @@ describe('run history filters and pagination', () => {
     const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false }, region: { enabled: false } } })
     expect(result.violations).toEqual([])
   })
-
-  it('shows anomaly and signed comparison beside success while normal runs have no warning badge', () => {
-    state.page = { items: [makeRun({ status: 'Succeeded', isSizeAnomaly: true, sizeAnomalyStatus: 'SizeAnomalyWarning', sizeAnomalyBaselineBytes: 5_000_000_000, sizeAnomalyDeviationRatio: 2 }),
-      makeRun({ id: 'normal-run', status: 'Succeeded', sizeAnomalyStatus: 'Normal', sizeAnomalyBaselineBytes: 5_000_000_000, sizeAnomalyDeviationRatio: 0.05 })], totalCount: 2, page: 1, pageSize: 25 }
-    render(<MemoryRouter><BackupsPage /></MemoryRouter>)
-    const rows = screen.getAllByRole('row').slice(1); const warningRow = rows[0]!, normalRow = rows[1]!
-    expect(within(warningRow).getByText('Boyut anomalisi')).toBeInTheDocument()
-    expect(within(warningRow).getByText('Başarılı')).toBeInTheDocument()
-    expect(within(normalRow).getByText('Başarılı')).toBeInTheDocument()
-    expect(within(normalRow).queryByText('Boyut anomalisi')).not.toBeInTheDocument()
-    expect(within(warningRow).getByText(/Geçmiş ortalama: 5 GB/)).toHaveTextContent('+%200')
-    expect(within(normalRow).getByText(/Geçmiş ortalama: 5 GB/)).toHaveTextContent('+%5')
-  })
-
   it.each([
     ['DeletePending', 'Silme bekliyor'],
     ['DeleteFailed', 'Silme başarısız'],
@@ -160,17 +144,6 @@ describe('run history filters and pagination', () => {
     expect(screen.queryByRole('button', { name: 'Filtreleri temizle' })).not.toBeInTheDocument()
   })
 })
-
-describe('size anomaly feature off', () => {
-  it('shows no anomaly badge or comparison', () => {
-    setFeatureFlags({})
-    state.page = { items: [makeRun({ status: 'Succeeded', isSizeAnomaly: true, sizeAnomalyStatus: 'SizeAnomalyWarning', sizeAnomalyBaselineBytes: 5_000_000_000, sizeAnomalyDeviationRatio: 2 })], totalCount: 1, page: 1, pageSize: 25 }
-    render(<MemoryRouter><BackupsPage /></MemoryRouter>)
-    expect(screen.queryByText('Boyut anomalisi')).not.toBeInTheDocument()
-    expect(screen.queryByText(/Geçmiş ortalama/)).not.toBeInTheDocument()
-  })
-})
-
 describe('run history URL state', () => {
   const mountAt = (url: string) => render(<MemoryRouter initialEntries={[url]}><BackupsPage /><LocationProbe /></MemoryRouter>)
 

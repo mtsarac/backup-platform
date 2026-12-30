@@ -41,13 +41,10 @@ public static class AgentHostServiceCollectionExtensions
         {
             var backup = provider.GetRequiredService<IConfiguration>().GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName).Get<AgentBackupOptions>();
             return AgentCapabilityCatalog.Create(SqlServerEligibility.IsEligible(backup?.Staging, OperatingSystem.IsWindows(), SqlServerEligibility.IsWritableDirectory),
-                backup?.CentralUpload ?? true, provider.GetService<AgentReadyFolders>()?.Restore);
+                provider.GetService<AgentReadyFolders>()?.Restore);
         });
         services.AddSingleton<ICapabilityRevisionSource, CatalogCapabilityRevisionSource>();
 
-#if AGENT_PLATFORM_WINDOWS
-        services.AddSingleton<BackupPlatform.StorageProviders.Abstractions.IWindowsNetworkSession, BackupPlatform.Agent.Platform.Windows.WindowsNetworkSession>();
-#endif
         services.AddAgentTransport();
         services.AddAgentBackupExecution(configuration);
         services.TryAddSingleton<IBackupTaskCredentialResolver, BackupTaskCredentialResolver>();
@@ -57,16 +54,14 @@ public static class AgentHostServiceCollectionExtensions
             provider.GetService<ITaskStorageProviderFactory>(),
             PacedUploads(provider),
             provider.GetService<LocalVolumes>(),
-            UploadStallTimeout(provider),
-            provider.GetRequiredService<IConfiguration>().GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName).GetValue("CentralUpload", true)));
+            UploadStallTimeout(provider)));
         services.AddSingleton<BackupTaskWorker>();
         services.AddSingleton(provider => new RestoreTaskRequestFactory(
             provider.GetRequiredService<IBackupTaskCredentialResolver>(),
             provider.GetServices<StagingArea>(),
             provider.GetService<ITaskStorageProviderFactory>(),
             provider.GetService<LocalVolumes>(),
-            provider.GetService<IArtifactKeyClient>(),
-            provider.GetRequiredService<IConfiguration>().GetSection(AgentHostOptions.SectionName).GetSection(AgentBackupOptions.SectionName).GetValue("CentralUpload", true)));
+            provider.GetService<IArtifactKeyClient>()));
         services.AddSingleton<RestoreTaskWorker>();
         services.AddSingleton<RestoreCleanupWorker>();
         services.TryAddSingleton<IDeleteReplicaProviderResolver, DeleteReplicaProviderResolver>();
@@ -81,7 +76,22 @@ public static class AgentHostServiceCollectionExtensions
                 : new BackupPlatform.StorageProviders.Sftp.SftpNetworkOptions([.. BackupPlatform.StorageProviders.Sftp.SftpNetworkOptions.AgentDefaultPrivateNetworks],
                     bound.ConnectionTimeout, bound.OperationTimeout, bound.TransferTimeout);
         });
-        services.AddSingleton<BackupPlatform.Contracts.Storage.ISftpCapacityProbeExecutor, Storage.SftpCapacityProbeExecutor>();
+        services.AddSingleton(provider =>
+        {
+            var section = configuration.GetSection("Agent:Backup:Smb");
+            var bound = section.Get<BackupPlatform.StorageProviders.Smb.SmbNetworkOptions>() ?? new BackupPlatform.StorageProviders.Smb.SmbNetworkOptions();
+            return section.GetSection("AllowedPrivateNetworks").Exists() ? bound
+                : new BackupPlatform.StorageProviders.Smb.SmbNetworkOptions([.. BackupPlatform.StorageProviders.Smb.SmbNetworkOptions.AgentDefaultPrivateNetworks]);
+        });
+        services.AddSingleton(provider =>
+        {
+            var section = configuration.GetSection("Agent:Backup:Ftp");
+            var bound = section.Get<BackupPlatform.StorageProviders.Ftp.FtpNetworkOptions>() ?? new BackupPlatform.StorageProviders.Ftp.FtpNetworkOptions();
+            return section.GetSection("AllowedPrivateNetworks").Exists() ? bound
+                : new BackupPlatform.StorageProviders.Ftp.FtpNetworkOptions([.. BackupPlatform.StorageProviders.Ftp.FtpNetworkOptions.AgentDefaultPrivateNetworks]);
+        });
+        services.AddSingleton<BackupPlatform.Contracts.Storage.IStorageCapacityProbeExecutor, Storage.SftpCapacityProbeExecutor>();
+        services.AddSingleton<BackupPlatform.Contracts.Storage.IStorageCapacityProbeExecutor, Storage.SmbCapacityProbeExecutor>();
         services.AddSingleton<CapacityProbeTaskWorker>();
         services.AddHostedService<AgentCapacityTaskHostedService>();
         services.AddSingleton<IFileBrowseHandler, AgentFileBrowseHandler>();

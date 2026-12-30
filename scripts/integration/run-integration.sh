@@ -114,6 +114,10 @@ integration_slices_for_path() {
             printf 'filter\tFullyQualifiedName~NetworkStorageApi\n'
             printf 'filter\tFullyQualifiedName~StorageConnection\n'
             printf 'filter\tFullyQualifiedName~ExternalReplicaDeletion\n' ;;
+        backup-backend/src/providers/storage/ftp/*)
+            printf 'filter\tFullyQualifiedName~Ftp\n'
+            printf 'filter\tFullyQualifiedName~StorageConnection\n'
+            printf 'filter\tFullyQualifiedName~ExternalReplicaDeletion\n' ;;
         backup-backend/src/modules/notifications/*|\
         backup-backend/src/core/domain/Notifications/*|\
         backup-backend/src/core/infrastructure/Notifications/*|\

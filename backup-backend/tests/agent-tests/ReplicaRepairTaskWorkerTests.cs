@@ -273,6 +273,7 @@ public sealed class ReplicaRepairTaskWorkerTests
     }
 
     [Theory]
+    [InlineData(StorageFailureKind.AuthenticationFailed, "StorageAuthenticationFailed")]
     [InlineData(StorageFailureKind.InsufficientSpace, "StorageInsufficientSpace")]
     [InlineData(StorageFailureKind.Timeout, "OperationTimedOut")]
     [InlineData(StorageFailureKind.Io, "StorageWriteFailed")]
@@ -468,7 +469,7 @@ public sealed class ReplicaRepairTaskWorkerTests
             "checksum-short" => envelope with { ReplicaRepair = task with { Checksum = task.Checksum[..63] } },
             "checksum-not-hex" => envelope with { ReplicaRepair = task with { Checksum = new string('z', 64) } },
             "no-sources" => envelope with { ReplicaRepair = task with { Sources = [] } },
-            "source-provider" => envelope with { ReplicaRepair = task with { Sources = [source with { StorageProvider = "ftp" }] } },
+            "source-provider" => envelope with { ReplicaRepair = task with { Sources = [source with { StorageProvider = "invalid-provider" }] } },
             "source-central" => envelope with { ReplicaRepair = task with { Sources = [source with { StorageProvider = "central" }] } },
             "source-connection" => envelope with { ReplicaRepair = task with { Sources = [source with { StorageConnectionId = Guid.Empty }] } },
             "source-replica" => envelope with { ReplicaRepair = task with { Sources = [source with { ReplicaId = Guid.Empty }] } },

@@ -26,25 +26,6 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
 
 
     [Fact]
-    public async Task Disabled_smb_blocks_existing_job_before_admission()
-    {
-        var agent = await _world.Quota.AgentAsync();
-        var job = await _world.Quota.JobAsync(agent);
-        var target = await _world.AddAsync(agent.TenantId, "NAS", StorageProviderTypes.Smb);
-        await _world.Quota.RunStore().UpdateJobAsync(agent.TenantId, job.Id,
-            new BackupJobUpdate(job.Name, job.AgentId, BackupStoreHarness.Configuration("smb", BackupStorageExecutionLocation.Backend, target.Id), null, null), default);
-        var admission = new CountingAdmission(_world.Quota.Admission());
-        var store = new RunStoreFacade(_world.Quota.Options(), admission, _world.Quota.QuotaOptions.ReservationTimeToLive, flags: new FeatureFlags(key => key == Features.Smb.Key ? false : true));
-
-        var result = await store.StartRunAsync(agent.TenantId, job.Id, "smb-disabled", ConnectionWorld.Now, default);
-
-        Assert.Equal(BackupStartOutcome.AdmissionDenied, result.Outcome);
-        Assert.Equal(BackupAdmissionDenialCodes.StorageConnectionUnavailable, result.DenialCode);
-        Assert.Equal(0, admission.Calls);
-        Assert.Equal(0, await _world.Quota.Harness.CountRunsAsync(job.Id));
-    }
-
-    [Fact]
     public async Task ADisabledConnectionDeniesAManualRunAtStartWithoutCreatingARunOrAReservation()
     {
         var agent = await _world.Quota.AgentAsync(limitBytes: null);
@@ -137,7 +118,10 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
         var claim = await BackupStoreHarness.ClaimAsync(_world.Quota.RunStore(), agent, ConnectionWorld.Now);
         Assert.NotNull(claim);
         await BackupStoreHarness.StartAttemptAsync(_world.Quota.RunStore(), claim!, ConnectionWorld.Now);
-        await BackupStoreHarness.CompleteAsync(_world.Quota.RunStore(), claim!, QuotaWorld.Success(2 * Gb, [ReplicaSpec.Central], ConnectionWorld.Now), ConnectionWorld.Now);
+        var completion = QuotaWorld.Success(2 * Gb, [ReplicaSpec.Central], ConnectionWorld.Now);
+        var centralReplica = completion.Artifact!.Replicas.Single();
+        await BackupStoreHarness.PublishCentralUploadAsync(fixture, agent.TenantId, started.Run!.Id, claim!.Attempt.Id, centralReplica.Key, centralReplica.SizeBytes, centralReplica.Checksum, ConnectionWorld.Now);
+        await BackupStoreHarness.CompleteAsync(_world.Quota.RunStore(), claim!, completion, ConnectionWorld.Now);
 
         await _world.Quota.AssertUsedAsync(agent.TenantId, 2 * Gb);
         var run = await _world.Quota.RunStore().GetRunAsync(agent.TenantId, started.Run!.Id, default);
@@ -306,7 +290,10 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
 
         var claim = await BackupStoreHarness.ClaimAsync(_world.Quota.RunStore(), agent, ConnectionWorld.Now);
         await BackupStoreHarness.StartAttemptAsync(_world.Quota.RunStore(), claim!, ConnectionWorld.Now);
-        await BackupStoreHarness.CompleteAsync(_world.Quota.RunStore(), claim!, QuotaWorld.Success(100, [ReplicaSpec.Central], ConnectionWorld.Now), ConnectionWorld.Now);
+        var completion = QuotaWorld.Success(100, [ReplicaSpec.Central], ConnectionWorld.Now);
+        var centralReplica = completion.Artifact!.Replicas.Single();
+        await BackupStoreHarness.PublishCentralUploadAsync(fixture, agent.TenantId, started.Run!.Id, claim!.Attempt.Id, centralReplica.Key, centralReplica.SizeBytes, centralReplica.Checksum, ConnectionWorld.Now);
+        await BackupStoreHarness.CompleteAsync(_world.Quota.RunStore(), claim!, completion, ConnectionWorld.Now);
 
         var replicas = await _world.ReplicasAsync(await StoredArtifactIdAsync(agent.TenantId));
         Assert.Equal(central.Id, Assert.Single(replicas).StorageConnectionId);

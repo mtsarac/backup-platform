@@ -56,7 +56,7 @@ public sealed class GoogleDriveConnectionProviderFactory(
         }
     }
 
-    public IStorageProvider Create(StorageConnection connection, ISecretProvider secrets)
+    public IStorageProvider Create(StorageConnection connection, ISecretProvider secrets, IGoogleDriveFileCatalog? catalogOverride = null)
     {
         try
         {
@@ -65,7 +65,7 @@ public sealed class GoogleDriveConnectionProviderFactory(
                 http,
                 options,
                 tokenManager.GetAccessTokenAsync,
-                catalog,
+                catalogOverride ?? catalog,
                 logger is null ? null : finding => logger.LogWarning("Google Drive reliability finding: {Kind}", finding.Kind),
                 new GoogleDriveStagingStore(_stagingDirectory));
         }

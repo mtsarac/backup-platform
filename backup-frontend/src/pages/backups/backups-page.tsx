@@ -13,7 +13,6 @@ import { useBackupJobs } from '@/features/backup-jobs/hooks'
 import { useHistoryPage } from '@/features/backups/use-history-page'
 import { sortHistoryEntries, toHistoryEntries, type HistoryEntry } from '@/features/backups/history'
 import { dateFilterInstant, runStatuses } from '@/features/backups/presentation'
-import { SizeAnomalyBadge, SizeAnomalyComparison } from '@/features/backups/size-anomaly'
 import { DateRangeFilter } from '@/features/lists/date-range-filter'
 import { pastLastPageMessage } from '@/features/lists/list-messages'
 import { toServerQuery } from '@/features/lists/server-list-query'
@@ -71,7 +70,7 @@ export function BackupsPage() {
     { key: 'jobName', sortable: true, card: 'title', header: tx('Başlık'), wrap: true, render: (entry) => <Button type="button" variant="link" size="sm" className="h-auto justify-start whitespace-normal text-left" onClick={() => navigate(entry.kind === 'backup' ? `/tenants/${tenantId}/backup-runs/${entry.id}${search}` : `/tenants/${tenantId}/restores/${entry.id}`)}>{entry.title}</Button> },
     { key: 'computer', header: tx('Bilgisayar'), wrap: true, render: (entry) => entry.computer },
     { key: 'kind', header: tx('Tür'), render: (entry) => <Badge>{entry.kind === 'backup' ? tx('Yedekleme') : tx('Geri yükleme')}</Badge> },
-    { key: 'status', sortable: true, card: 'status', header: tx('Durum'), render: (entry) => <div className="flex flex-col items-start gap-1"><StatusBadge status={entry.status} />{entry.kind === 'backup' && entry.run && <><SkippedFilesBadge skipped={entry.run.skippedFiles} /><SizeAnomalyBadge run={entry.run} /><SizeAnomalyComparison run={entry.run} /></>}</div> },
+    { key: 'status', sortable: true, card: 'status', header: tx('Durum'), render: (entry) => <div className="flex flex-col items-start gap-1"><StatusBadge status={entry.status} />{entry.kind === 'backup' && entry.run && <SkippedFilesBadge skipped={entry.run.skippedFiles} />}</div> },
     { key: 'size', sortable: true, numeric: true, header: tx('Boyut'), render: (entry) => entry.sizeBytes === null ? '-' : formatBytes(entry.sizeBytes) },
     { key: 'duration', sortable: true, numeric: true, header: tx('Süre'), render: (entry) => formatDuration(entry.startedAt, entry.completedAt) },
   ]

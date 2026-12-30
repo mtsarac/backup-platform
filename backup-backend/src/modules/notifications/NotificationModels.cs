@@ -138,7 +138,7 @@ public sealed record NotificationEventSnapshot(
 
 public sealed record DeliveryWork(
     Guid DeliveryId, TenantId TenantId, int Attempt, NotificationChannelKind Kind, Guid ChannelId, string? Target, WebhookAuthentication Authentication,
-    string? SecretReference, NotificationEventSnapshot Event, DeliverySkip? Skip);
+    string? SecretReference, NotificationEventSnapshot Event, DeliverySkip? Skip, NotificationLanguage Language = NotificationLanguage.Turkish);
 
 public sealed record DeliverySkip(NotificationDeliveryStatus Status, string Code);
 
@@ -152,9 +152,7 @@ public sealed record NotificationChannelView(
 public sealed record LastDeliveryView(string Status, DateTimeOffset At, string? ErrorCode);
 
 public sealed record NotificationPolicyView(
-    bool Enabled, IReadOnlyList<string> EventTypes, string MinimumSeverity, IReadOnlyList<string> ChannelKinds, bool RecoveryNotifications,
-    int StaleAfterHours, int AgentOfflineAfterMinutes, int ReminderIntervalHours, int MaxNotificationsPerHour, DateTimeOffset? UpdatedAt,
-    bool EmailAvailable, bool SmsAvailable);
+    bool Enabled, bool RecoveryNotifications, NotificationLanguage Language, DateTimeOffset? UpdatedAt, bool EmailAvailable, bool SmsAvailable);
 
 public sealed record NotificationDeliveryView(
     Guid Id, Guid EventId, string EventType, string Phase, string Severity, string SubjectKind, string SubjectName, string ChannelKind, string ChannelName,
@@ -163,10 +161,7 @@ public sealed record NotificationDeliveryView(
 public sealed record NotificationTransportView(
     string Key, bool Enabled, bool Configured, IReadOnlyDictionary<string, string> Configuration, bool HasSecret, DateTimeOffset? SecretUpdatedAt, DateTimeOffset? UpdatedAt, string? Version = null);
 
-public sealed record PolicyCommand(
-    bool? Enabled, IReadOnlyList<string>? EventTypes, string? MinimumSeverity, IReadOnlyList<string>? ChannelKinds, bool? RecoveryNotifications,
-    int? StaleAfterHours, int? AgentOfflineAfterMinutes, int? ReminderIntervalHours, int? MaxNotificationsPerHour,
-    IReadOnlyList<string>? HiddenEventTypes = null, IReadOnlyList<NotificationChannelKind>? HiddenChannelKinds = null);
+public sealed record PolicyCommand(bool? Enabled, bool? RecoveryNotifications, string? Language = null);
 
 public sealed record CreateChannelCommand(string? Kind, string? Name, string? Target, string? Authentication, string? Secret);
 

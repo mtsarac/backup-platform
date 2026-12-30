@@ -75,8 +75,6 @@ internal static class StorageTargetGate
     public static async Task<StorageTargetDecision> ForNewRunAsync(
         PlatformDbContext context, TenantId tenantId, AgentId agentId, BackupConfiguration configuration, DateTimeOffset now, CancellationToken cancellationToken, FeatureFlags? flags = null)
     {
-        if (!(flags?.IsEnabled(Features.Smb) ?? true) && configuration.Destinations.Any(destination => destination.StorageProvider == StorageProviderTypes.Smb))
-            return new(null, BackupAdmissionDenialCodes.StorageConnectionUnavailable);
         var resolvedDestinations = new List<BackupDestination>();
         if (DatabaseEngines.IsValid(configuration.Engine) && !await SupportsCapabilityAsync(context, tenantId, agentId, configuration.Engine + ".backup.full", cancellationToken))
             return new(null, BackupAdmissionDenialCodes.AgentEngineUnsupported);
@@ -110,7 +108,7 @@ internal static class StorageTargetGate
                 return new(null, BackupAdmissionDenialCodes.DestinationCombinationUnsupported);
             }
             var volume = connection.ProviderType == StorageProviderTypes.Local ? connection.Configuration.GetValueOrDefault("volume") : null;
-            if (dest.StorageProvider == StorageProviderTypes.Central && !(flags?.IsEnabled(Features.MountedCentral) ?? true)
+            if (dest.StorageProvider == StorageProviderTypes.Central
                 && !await SupportsCapabilityAsync(context, tenantId, agentId, BackupPlatform.Contracts.Backups.BackupTaskProtocol.CentralUploadCapability, cancellationToken))
                 return new(null, BackupAdmissionDenialCodes.AgentCentralUploadUnsupported);
             var media = connection.Configuration.GetValueOrDefault("mediaClass")

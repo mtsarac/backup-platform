@@ -113,9 +113,6 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
         }
     }
 
-    public Task<bool> PinSourceAsync(TenantId tenantId, Guid operationId, Guid leaseToken, Guid sourceReplicaId, DateTimeOffset now, CancellationToken cancellationToken) =>
-        PinSourceAsync(tenantId, operationId, leaseToken, sourceReplicaId, "default.bak", now, cancellationToken);
-
     public async Task<bool> PinSourceAsync(TenantId tenantId, Guid operationId, Guid leaseToken, Guid sourceReplicaId, string targetKey, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = open(tenantId);
@@ -361,12 +358,12 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
             WHERE pending."Status" = 'Pending' AND (pending."NextRetryAt" IS NULL OR pending."NextRetryAt" <= {now})
               AND NOT EXISTS (SELECT 1 FROM workspace_fences fence WHERE fence."WorkspaceId" = pending."TenantId")
               AND ({tenantId == null} OR pending."TenantId" = {(tenantId == null ? Guid.Empty : tenantId.Value)})
-              AND (NOT {backendExecutedOnly} OR (pending."StorageProvider" <> 'local' AND (pending."StorageProvider" NOT IN ('sftp', 'google-drive', 's3', 'smb')
+              AND (NOT {backendExecutedOnly} OR (pending."StorageProvider" <> 'local' AND (pending."StorageProvider" NOT IN ('sftp', 'google-drive', 's3', 'smb', 'ftp')
                   OR EXISTS (
                       SELECT 1 FROM backup_replicas source
                       WHERE source."TenantId" = pending."TenantId" AND source."ArtifactId" = pending."ArtifactId" AND source."Id" = pending."SourceReplicaId"
                         AND source."StorageProvider" = 'central')
-                  OR (pending."StorageProvider" IN ('s3', 'smb') AND EXISTS (
+                  OR (pending."StorageProvider" IN ('s3', 'smb', 'ftp') AND EXISTS (
                       SELECT 1 FROM backup_replicas other
                       WHERE other."TenantId" = pending."TenantId" AND other."ArtifactId" = pending."ArtifactId" AND other."ExecutionLocation" = 'Backend'
                         AND other."Status" = 'Available' AND other."VerificationState" = 'Verified' AND other."StorageProvider" = 'central')))))
@@ -411,7 +408,7 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
         var agentId = identity.AgentId.Value;
         if (!await context.ReplicaRepairOperations.AnyAsync(r => r.TenantId == identity.TenantId && r.Status == ReplicaRepairStatus.Pending
                 && (r.StorageProvider == StorageProviderTypes.Sftp || r.StorageProvider == StorageProviderTypes.GoogleDrive
-                    || r.StorageProvider == StorageProviderTypes.S3 || r.StorageProvider == StorageProviderTypes.Smb
+                    || r.StorageProvider == StorageProviderTypes.S3 || r.StorageProvider == StorageProviderTypes.Smb || r.StorageProvider == StorageProviderTypes.Ftp
                     || r.StorageProvider == StorageProviderTypes.Local && context.BackupArtifacts.Any(artifact => artifact.TenantId == r.TenantId && artifact.Id == r.ArtifactId
                         && context.BackupRunAttempts.Any(attempt => attempt.TenantId == artifact.TenantId && attempt.Id == artifact.AttemptId && attempt.AgentId == identity.AgentId))
                     || context.BackupReplicas.Any(source => source.TenantId == r.TenantId && source.Id == r.SourceReplicaId
@@ -435,16 +432,16 @@ internal sealed class ReplicaRepairPersistence(Func<TenantId?, PlatformDbContext
               AND pending."TenantId" = {identity.TenantId.Value}
               AND NOT EXISTS (SELECT 1 FROM workspace_fences fence WHERE fence."WorkspaceId" = pending."TenantId")
               AND (
-                  (pending."StorageProvider" IN ('sftp', 'google-drive', 's3', 'smb') AND EXISTS (SELECT 1 FROM backup_replicas source
+                  (pending."StorageProvider" IN ('sftp', 'google-drive', 's3', 'smb', 'ftp') AND EXISTS (SELECT 1 FROM backup_replicas source
                       WHERE source."TenantId" = pending."TenantId" AND source."ArtifactId" = pending."ArtifactId" AND source."Id" = pending."SourceReplicaId"
-                        AND source."StorageProvider" IN ('sftp', 'google-drive', 's3', 'smb')))
-                  OR (pending."StorageProvider" IN ('sftp', 'google-drive', 's3', 'smb') AND EXISTS (SELECT 1 FROM backup_replicas source
+                        AND source."StorageProvider" IN ('sftp', 'google-drive', 's3', 'smb', 'ftp')))
+                  OR (pending."StorageProvider" IN ('sftp', 'google-drive', 's3', 'smb', 'ftp') AND EXISTS (SELECT 1 FROM backup_replicas source
                       WHERE source."TenantId" = pending."TenantId" AND source."ArtifactId" = pending."ArtifactId" AND source."Id" = pending."SourceReplicaId"
                         AND source."ExecutionLocation" = 'Agent' AND source."OwningAgentId" = {agentId}))
                   OR (pending."StorageProvider" = 'local'
                       AND EXISTS (SELECT 1 FROM backup_replicas source
                           WHERE source."TenantId" = pending."TenantId" AND source."ArtifactId" = pending."ArtifactId" AND source."Id" = pending."SourceReplicaId"
-                            AND source."StorageProvider" IN ('sftp', 'google-drive', 's3', 'smb'))
+                            AND source."StorageProvider" IN ('sftp', 'google-drive', 's3', 'smb', 'ftp'))
                       AND EXISTS (SELECT 1 FROM backup_artifacts artifact
                           JOIN backup_run_attempts attempt ON attempt."TenantId" = artifact."TenantId" AND attempt."Id" = artifact."AttemptId"
                           WHERE artifact."TenantId" = pending."TenantId" AND artifact."Id" = pending."ArtifactId" AND attempt."AgentId" = {agentId})))

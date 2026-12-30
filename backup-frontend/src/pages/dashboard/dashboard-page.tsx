@@ -6,7 +6,6 @@ import { DataTable } from '@/components/data/data-table'
 import { KpiCard } from '@/components/data/kpi-card'
 import type { Column } from '@/components/data/data-list'
 import { QueryState } from '@/components/data/query-state'
-import { ProgressBar } from '@/components/data/progress-bar'
 import { Button } from '@/components/ui/button'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { Card } from '@/components/ui/card'
@@ -26,12 +25,13 @@ import { useTenant } from '@/features/tenancy/use-tenant'
 import { usePlanAccess } from '@/features/subscription/plan-access'
 import { PlanAccessNotice } from '@/features/subscription/plan-access-notice'
 import { failureMessage } from '@/lib/api/failure-messages'
-import { formatBytes, formatDateTime, formatPercent } from '@/lib/format'
+import { formatBytes, formatDateTime } from '@/lib/format'
 import { tx, useLanguage } from '@/lib/i18n'
 import type { StatusLevel } from '@/lib/status'
 import { ProtectionLegend, ProtectionStrip } from './protection-strip'
 import { useProtection } from './use-protection'
 import { SkippedFilesBadge } from '@/features/backups/skipped-files'
+import { QuotaMeter } from '@/features/storage/quota-meter'
 import { useClientTable } from '@/features/lists/use-client-table'
 import { foldSearch } from '@/features/lists/fold-search'
 import { actionName } from '@/lib/accessible-name'
@@ -222,15 +222,11 @@ function Steps({ p, base }: { p: Protection; base: string }) {
 function StorageCard({ p, base }: { p: Protection; base: string }) {
   const quota = p.quota
   const limited = quota && !quota.unlimited && quota.limitBytes != null && quota.limitBytes > 0
-  const percent = limited ? (quota.usedBytes / quota.limitBytes!) * 100 : null
-  const used = formatBytes(quota?.usedBytes ?? p.dashboard?.artifacts.sizeBytes)
   const capacity = limited ? formatBytes(quota.limitBytes!) : tx('Sınırsız')
   return <Section title={tx('Depolama')} actions={<Link className={`${linkClass} leading-7`} to={`${base}/storage`}>{tx('Yönet')}</Link>}>
-    <p className="text-lg font-semibold tabular-nums text-foreground">{used} / {capacity}</p>
+    {quota && <p className="text-lg font-semibold tabular-nums text-foreground">{formatBytes(quota.usedBytes)} / {capacity}</p>}
     {quota?.plan && <p className="text-sm text-muted-foreground">{tx('Plan')}: {quota.plan.name}</p>}
-    {limited && <div className="mt-2 space-y-1">
-      <ProgressBar label={tx('Kota kullanımı')} value={percent} valueText={formatPercent(percent, { maximumFractionDigits: 0 })} tone={quota.state === 'Normal' ? 'primary' : 'warning'} />
-    </div>}
+    {limited && <div className="mt-2"><QuotaMeter usedBytes={quota.usedBytes} reservedBytes={quota.reservedBytes} limitBytes={quota.limitBytes} state={quota.state} label={tx('Kota kullanımı')} /></div>}
   </Section>
 }
 

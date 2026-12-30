@@ -4656,58 +4656,6 @@
         }
       }
     },
-    "/api/platform/alert-settings": {
-      "get": {
-        "tags": [
-          "PlatformAlertSettingsEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformAlertSettingsView"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "PlatformAlertSettingsEndpoints"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/components/schemas/PlatformAlertSettingsCommand"
-                  }
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformAlertSettingsView"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/tenants/{tenantId}/storage-providers": {
       "get": {
         "tags": [
@@ -4948,7 +4896,7 @@
         }
       }
     },
-    "/api/tenants/{tenantId}/storage-connections/{id}/sftp-folders": {
+    "/api/tenants/{tenantId}/storage-connections/{id}/folders": {
       "get": {
         "tags": [
           "StorageConnectionEndpoints"
@@ -4977,7 +4925,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SftpFolderListingResponse"
+                  "$ref": "#/components/schemas/StorageFolderListingResponse"
                 }
               }
             }
@@ -5008,7 +4956,7 @@
                     "type": "null"
                   },
                   {
-                    "$ref": "#/components/schemas/CreateSftpFolderRequest"
+                    "$ref": "#/components/schemas/CreateStorageFolderRequest"
                   }
                 ]
               }
@@ -5021,7 +4969,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SftpFolderEntryResponse"
+                  "$ref": "#/components/schemas/StorageFolderEntryResponse"
                 }
               }
             }
@@ -11385,27 +11333,6 @@
             "description": "OK"
           }
         }
-      },
-      "delete": {
-        "tags": [
-          "AgentStorageTransferEndpoints"
-        ],
-        "parameters": [
-          {
-            "name": "attemptId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
       }
     },
     "/api/agent/tasks/{attemptId}/storage/multipart/parts": {
@@ -13841,9 +13768,7 @@
           "degraded",
           "critical",
           "jobs",
-          "capacityRisks",
-          "recentSizeAnomalies",
-          "recentSizeAnomaliesTotal"
+          "capacityRisks"
         ],
         "type": "object",
         "properties": {
@@ -13895,16 +13820,6 @@
             "items": {
               "$ref": "#/components/schemas/BackupCapacityRisk"
             }
-          },
-          "recentSizeAnomalies": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/BackupRecentSizeAnomaly"
-            }
-          },
-          "recentSizeAnomaliesTotal": {
-            "type": "integer",
-            "format": "int32"
           }
         }
       },
@@ -14522,47 +14437,6 @@
           }
         }
       },
-      "BackupRecentSizeAnomaly": {
-        "required": [
-          "runId",
-          "jobId",
-          "jobName",
-          "completedAt",
-          "sizeBytes",
-          "baselineMeanBytes",
-          "deviationRatio"
-        ],
-        "type": "object",
-        "properties": {
-          "runId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "jobId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "jobName": {
-            "type": "string"
-          },
-          "completedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "sizeBytes": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "baselineMeanBytes": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "deviationRatio": {
-            "type": "number",
-            "format": "double"
-          }
-        }
-      },
       "BackupReplicationView": {
         "required": [
           "requiredVerifiedReplicas",
@@ -15151,30 +15025,6 @@
               }
             ]
           },
-          "sizeAnomalyStatus": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/BackupSizeAnomalyView"
-              }
-            ]
-          },
-          "sizeAnomalyDeviationRatio": {
-            "type": [
-              "null",
-              "number"
-            ],
-            "format": "double"
-          },
-          "sizeAnomalyBaselineBytes": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int64"
-          },
           "chain": {
             "oneOf": [
               {
@@ -15200,9 +15050,6 @@
                 "$ref": "#/components/schemas/BackupSkippedFilesView"
               }
             ]
-          },
-          "isSizeAnomaly": {
-            "type": "boolean"
           },
           "pauseReason": {
             "oneOf": [
@@ -15385,14 +15232,6 @@
             ]
           }
         }
-      },
-      "BackupSizeAnomalyView": {
-        "enum": [
-          "BaselinePending",
-          "Normal",
-          "SizeAnomalyWarning",
-          null
-        ]
       },
       "BackupSkippedFileEntry": {
         "required": [
@@ -16181,27 +16020,6 @@
           }
         }
       },
-      "CreateSftpFolderRequest": {
-        "required": [
-          "parent",
-          "name"
-        ],
-        "type": "object",
-        "properties": {
-          "parent": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "name": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "CreateStorageConnectionRequest": {
         "type": "object",
         "properties": {
@@ -16240,6 +16058,27 @@
             "additionalProperties": {
               "type": "string"
             }
+          }
+        }
+      },
+      "CreateStorageFolderRequest": {
+        "required": [
+          "parent",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "parent": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -18547,77 +18386,25 @@
               "boolean"
             ]
           },
-          "eventTypes": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "minimumSeverity": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "channelKinds": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
           "recoveryNotifications": {
             "type": [
               "null",
               "boolean"
             ]
           },
-          "staleAfterHours": {
+          "language": {
             "type": [
               "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "agentOfflineAfterMinutes": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "reminderIntervalHours": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "maxNotificationsPerHour": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
+              "string"
+            ]
           }
         }
       },
       "NotificationPolicyResponse": {
         "required": [
           "enabled",
-          "eventTypes",
-          "minimumSeverity",
-          "channelKinds",
           "recoveryNotifications",
-          "staleAfterHours",
-          "agentOfflineAfterMinutes",
-          "reminderIntervalHours",
-          "maxNotificationsPerHour",
+          "language",
           "updatedAt",
           "transports"
         ],
@@ -18626,39 +18413,11 @@
           "enabled": {
             "type": "boolean"
           },
-          "eventTypes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "minimumSeverity": {
-            "type": "string"
-          },
-          "channelKinds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "recoveryNotifications": {
             "type": "boolean"
           },
-          "staleAfterHours": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "agentOfflineAfterMinutes": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "reminderIntervalHours": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "maxNotificationsPerHour": {
-            "type": "integer",
-            "format": "int32"
+          "language": {
+            "type": "string"
           },
           "updatedAt": {
             "type": [
@@ -19574,62 +19333,6 @@
               "null",
               "string"
             ],
-            "format": "date-time"
-          }
-        }
-      },
-      "PlatformAlertSettingsCommand": {
-        "required": [
-          "reminderHours",
-          "hourlyCap",
-          "recoveryNotificationsEnabled"
-        ],
-        "type": "object",
-        "properties": {
-          "reminderHours": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "hourlyCap": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "recoveryNotificationsEnabled": {
-            "type": [
-              "null",
-              "boolean"
-            ]
-          }
-        }
-      },
-      "PlatformAlertSettingsView": {
-        "required": [
-          "reminderHours",
-          "hourlyCap",
-          "recoveryNotificationsEnabled",
-          "updatedAt"
-        ],
-        "type": "object",
-        "properties": {
-          "reminderHours": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "hourlyCap": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "recoveryNotificationsEnabled": {
-            "type": "boolean"
-          },
-          "updatedAt": {
-            "type": "string",
             "format": "date-time"
           }
         }
@@ -22837,55 +22540,6 @@
           }
         }
       },
-      "SftpFolderEntryResponse": {
-        "required": [
-          "name",
-          "path",
-          "canOpen"
-        ],
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "canOpen": {
-            "type": "boolean"
-          }
-        }
-      },
-      "SftpFolderListingResponse": {
-        "required": [
-          "loginFolder",
-          "currentFolder",
-          "resolvedBaseDirectory",
-          "entries",
-          "truncated"
-        ],
-        "type": "object",
-        "properties": {
-          "loginFolder": {
-            "type": "string"
-          },
-          "currentFolder": {
-            "type": "string"
-          },
-          "resolvedBaseDirectory": {
-            "type": "string"
-          },
-          "entries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SftpFolderEntryResponse"
-            }
-          },
-          "truncated": {
-            "type": "boolean"
-          }
-        }
-      },
       "SmsTransportRequest": {
         "type": "object",
         "properties": {
@@ -23964,6 +23618,55 @@
           "Number",
           "Boolean"
         ]
+      },
+      "StorageFolderEntryResponse": {
+        "required": [
+          "name",
+          "path",
+          "canOpen"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "canOpen": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StorageFolderListingResponse": {
+        "required": [
+          "loginFolder",
+          "currentFolder",
+          "resolvedBaseDirectory",
+          "entries",
+          "truncated"
+        ],
+        "type": "object",
+        "properties": {
+          "loginFolder": {
+            "type": "string"
+          },
+          "currentFolder": {
+            "type": "string"
+          },
+          "resolvedBaseDirectory": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageFolderEntryResponse"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
       },
       "StorageLimitOverrideKind": {
         "enum": [
@@ -26132,9 +25835,6 @@
     },
     {
       "name": "PlatformSystemStatusEndpoints"
-    },
-    {
-      "name": "PlatformAlertSettingsEndpoints"
     },
     {
       "name": "LocalDiskEndpoints"

@@ -55,7 +55,7 @@ public static class RestoreSourceEvaluator
             return RestoreSourceDecision.Accept(RestoreSourceAccess.CentralStorage);
         return (StorageProviderTypes.External(source.StorageProvider)) && source.StorageConnectionId != Guid.Empty
             && Guid.TryParse(source.StorageTarget, out var connectionId) && connectionId == source.StorageConnectionId
-            ? source.StorageProvider is StorageProviderTypes.S3 or StorageProviderTypes.Smb || directStorage
+            ? source.StorageProvider is StorageProviderTypes.S3 or StorageProviderTypes.Smb or StorageProviderTypes.Ftp || directStorage
                 ? RestoreSourceDecision.Accept(RestoreSourceAccess.AgentDirect)
                 : RestoreSourceDecision.Reject(RestoreSourceRejection.NoAccessibleReplica)
             : RestoreSourceDecision.Reject(RestoreSourceRejection.NoAccessibleReplica);

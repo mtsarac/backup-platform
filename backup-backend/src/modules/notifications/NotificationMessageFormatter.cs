@@ -6,8 +6,6 @@ namespace BackupPlatform.Notifications;
 
 public sealed record RenderedMessage(string Subject, string Text, string Short);
 
-public enum NotificationLanguage { Turkish, English }
-
 public static class NotificationLanguages
 {
     public const NotificationLanguage Default = NotificationLanguage.Turkish;
@@ -130,9 +128,9 @@ public static class NotificationMessageFormatter
             NotificationEventTypes.StorageCapacityCritical => tr
                 ? ($"Depolama kapasitesi kritik: {name}", $"\"{name}\" depolama hedefi %{Fact("percent")} doluluğa ulaştı (%90 kritik eşik aşıldı).")
                 : ($"Storage capacity critical: {name}", $"Storage target \"{name}\" is at {Fact("percent")}% capacity (critical threshold 90% exceeded)."),
-            NotificationEventTypes.BackupSizeAnomaly => tr
-                ? ($"Yedek boyutunda olağandışı değişim: {name}", $"\"{name}\" işinin yedeği başarıyla tamamlandı ancak boyutu olağandışı: {Bytes("sizeBytes")} (son ortalama {Bytes("baselineBytes")}, %{Fact("deviationPercent")} değişim). Bu yalnızca bir uyarıdır, yedeği geçersiz kılmaz.")
-                : ($"Backup size anomaly: {name}", $"A backup of job \"{name}\" succeeded with an unusual backup file size: {Bytes("sizeBytes")} compared with a recent average of {Bytes("baselineBytes")} ({Fact("deviationPercent")}% change). This advisory does not invalidate the backup."),
+            NotificationEventTypes.BackupSizeSmall => tr
+                ? ($"Yedek beklenenden çok küçük: {name}", $"\"{name}\" işinin yeni tam yedeği {Bytes("sizeBytes")} boyutunda; bir önceki tam yedek {Bytes("previousSizeBytes")} boyutundaydı.")
+                : ($"Backup much smaller than expected: {name}", $"The latest full backup of job \"{name}\" is {Bytes("sizeBytes")}; the previous full backup was {Bytes("previousSizeBytes")}."),
             NotificationEventTypes.BackupShareCreated => tr
                 ? ($"Paylaşım oluşturuldu: {name}", $"\"{name}\" için bir yedek paylaşımı oluşturuldu.")
                 : ($"Backup share created: {name}", $"A backup share was created for \"{name}\"."),
@@ -191,6 +189,11 @@ public static class NotificationMessageFormatter
         BackupFailureCodes.FileBackupFailed => tr ? "dosya yedekleme işlemi tamamlanamadı" : "the file backup could not be completed",
         BackupFailureCodes.StagingDiskFull => tr ? "yedekleme bilgisayarının geçici klasöründe yer kalmadı" : "there is no space left in the backup computer's temporary folder",
         BackupFailureCodes.StagingInvalid => tr ? "yedekleme programının geçici klasörüne yazılamadı" : "could not write to the backup program's temporary folder",
+        BackupFailureCodes.StorageFolderNotFound => tr ? "FTP klasörü sunucuda bulunamadı" : "the FTP folder was not found on the server",
+        BackupFailureCodes.StorageTlsNotOffered => tr ? "FTP sunucusu TLS sunmuyor" : "the FTP server does not offer TLS",
+        BackupFailureCodes.StorageCertificateUntrusted => tr ? "FTP sunucusunun sertifikası güvenilir değil" : "the FTP server certificate is not trusted",
+        BackupFailureCodes.StorageCertificateMismatch => tr ? "FTP sunucusunun sertifikası kayıtlı parmak iziyle eşleşmiyor" : "the FTP server certificate does not match the saved fingerprint",
+        BackupFailureCodes.StorageTlsSessionReuseRequired => tr ? "FTPS sunucusu veri bağlantısında TLS oturumu yeniden kullanımı istiyor. Sunucu adresini IP adresi yerine ana bilgisayar adıyla girin" : "the FTPS server requires TLS session reuse on the data connection. Enter the server's host name instead of its IP address",
         _ => tr ? "ayrıntılar için web konsoluna bakın" : "see the web console for details"
     };
 

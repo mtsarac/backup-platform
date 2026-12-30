@@ -4,36 +4,10 @@ namespace BackupPlatform.Api.Quota;
 
 public sealed class StorageUsageMaintenanceWorker(IServiceScopeFactory scopes, QuotaOptions options, TimeProvider time, ILogger<StorageUsageMaintenanceWorker> logger) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (!options.MaintenanceEnabled)
-        {
-            return;
-        }
-        using var timer = new PeriodicTimer(options.MaintenanceInterval, time);
-        try
-        {
-            do
-            {
-                try
-                {
-                    await RunOnceAsync(stoppingToken);
-                }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception exception)
-                {
-                    logger.LogError(exception, "The storage usage maintenance pass failed; it will run again on its next tick.");
-                }
-            }
-            while (await timer.WaitForNextTickAsync(stoppingToken));
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-        }
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        options.MaintenanceEnabled
+            ? PeriodicLoop.RunAsync(options.MaintenanceInterval, time, logger, "The storage usage maintenance pass failed; it will run again on its next tick.", token => RunOnceAsync(token), stoppingToken)
+            : Task.CompletedTask;
 
     public async Task<StorageUsageMaintenanceReport> RunOnceAsync(CancellationToken cancellationToken)
     {

@@ -118,7 +118,6 @@ app.MapQuotaEndpoints();
 app.MapPlatformStorageAreaEndpoints();
 app.MapPlatformStorageMoveEndpoints();
 app.MapPlatformSystemStatusEndpoints();
-app.MapPlatformAlertSettingsEndpoints();
 app.MapStorageConnectionEndpoints();
 app.MapLocalDiskEndpoints();
 app.MapNotificationEndpoints();

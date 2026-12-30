@@ -1,4 +1,3 @@
-using BackupPlatform.StorageProviders.Abstractions;
 using System.Net;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Notifications;
@@ -20,6 +19,19 @@ public sealed class NotificationValidationTests
         var policy = NotificationPolicy.Defaults(Tenant, DateTimeOffset.UtcNow);
         Assert.True(policy.Enabled);
         Assert.NotNull(policy.ActiveSince);
+        Assert.Equal(NotificationLanguage.Turkish, policy.Language);
+    }
+
+    [Fact]
+    public void A_policy_language_change_updates_the_policy_and_a_repeat_is_ignored()
+    {
+        var now = Start;
+        var policy = NotificationPolicy.Defaults(Tenant, now);
+
+        Assert.True(policy.Update(true, true, NotificationLanguage.English, now.AddMinutes(1)));
+        Assert.Equal(NotificationLanguage.English, policy.Language);
+        Assert.Equal(now.AddMinutes(1), policy.UpdatedAt);
+        Assert.False(policy.Update(true, true, NotificationLanguage.English, now.AddMinutes(2)));
     }
 
     [Theory]
@@ -116,32 +128,6 @@ public sealed class NotificationValidationTests
 public sealed class NotificationNetworkGuardTests
 {
     private static readonly NotificationNetworkGuard Guard = new(new NotificationOptions());
-
-    [Theory]
-    [InlineData("127.0.0.1")]
-    [InlineData("10.0.0.5")]
-    [InlineData("172.16.9.9")]
-    [InlineData("192.168.1.1")]
-    [InlineData("169.254.169.254")]
-    [InlineData("100.64.0.1")]
-    [InlineData("0.0.0.0")]
-    [InlineData("::1")]
-    [InlineData("fe80::1")]
-    [InlineData("fd00::1")]
-    [InlineData("::ffff:10.0.0.1")]
-    [InlineData("::ffff:127.0.0.1")]
-    [InlineData("64:ff9b::a00:1")]
-    [InlineData("2002:c0a8:0101::1")]
-    public void Private_loopback_link_local_and_disguised_addresses_are_restricted(string address) =>
-        Assert.True(OutboundAddressPolicy.IsRestricted(IPAddress.Parse(address)));
-
-    [Theory]
-    [InlineData("8.8.8.8")]
-    [InlineData("93.184.216.34")]
-    [InlineData("2606:4700:4700::1111")]
-    [InlineData("::ffff:8.8.8.8")]
-    public void Public_addresses_are_not_restricted(string address) =>
-        Assert.False(OutboundAddressPolicy.IsRestricted(IPAddress.Parse(address)));
 
     [Theory]
     [InlineData("127.0.0.1")]

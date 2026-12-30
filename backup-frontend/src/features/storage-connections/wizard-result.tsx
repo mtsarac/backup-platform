@@ -9,7 +9,7 @@ import { testMessage, testTechnical } from './labels'
 import type { ConnectionOps } from './hooks'
 import type { ConnectionTestResponse, ConnectionView } from './types'
 import type { GoogleOAuthOutcome } from './use-google-oauth'
-import { SftpFolderPicker } from './sftp-folder-picker'
+import { StorageFolderPicker } from './storage-folder-picker'
 
 export function ConnectionTestFailure({ test, google }: { test: ConnectionTestResponse['test'] | undefined; google: boolean }) {
   useLanguage()
@@ -48,8 +48,8 @@ export function WizardResult({ created, google, ops, googleOutcome, googleError,
     {test?.status === 'Succeeded' && <Notice tone="success" title={tx("Bağlantı çalışıyor")}>{testMessage(test)}</Notice>}
     {test?.status === 'NotTestable' && <Notice tone="info" title={tx("Bağlantı kaydedildi")}>{tx("Yedekleme bilgisayarı ilk yedekte denetler; sorun olursa orada görürsünüz.")}</Notice>}
     {failed && <ConnectionTestFailure test={test} google={google} />}
-    {created.providerType === 'sftp' && test?.status === 'Succeeded' && <SftpFolderPicker connection={created} onConnectionChange={onConnectionChange} />}
-    {created.providerType === 'sftp' && test?.status === 'NotTestable' && <p className="text-sm text-muted-foreground">{tx('Bu bağlantıya sunucudan erişilemiyor; yedek klasörü ilk yedekte belirlenir.')}</p>}
+    {['sftp', 'smb', 'ftp'].includes(created.providerType) && test?.status === 'Succeeded' && <StorageFolderPicker connection={created} onConnectionChange={onConnectionChange} />}
+    {['sftp', 'smb', 'ftp'].includes(created.providerType) && test?.status === 'NotTestable' && <p className="text-sm text-muted-foreground">{tx('Bu bağlantıya sunucudan erişilemiyor; yedek klasörü ilk yedekte belirlenir.')}</p>}
     {created.providerType === 'google-drive' && test?.status === 'Succeeded' && <p className="text-sm text-foreground">{tx('Yedekler otomatik oluşturulan {0} klasörüne yazılacak.', { '0': created.id.replaceAll('-', '') })}</p>}
     <div className="flex flex-wrap gap-2">
       {done && <Link to={storage} className={buttonVariants()}>{tx("Depolamaya dön")}</Link>}

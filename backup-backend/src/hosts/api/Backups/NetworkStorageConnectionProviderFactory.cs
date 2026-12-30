@@ -1,19 +1,18 @@
+using System.Globalization;
 using System.Text.Json;
-using BackupPlatform.Contracts.Flags;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.SecretProviders.Abstractions;
 using BackupPlatform.StorageProviders.Abstractions;
+using BackupPlatform.StorageProviders.Ftp;
 using BackupPlatform.StorageProviders.S3;
 using BackupPlatform.StorageProviders.Smb;
 
 namespace BackupPlatform.Api.Backups;
 
-public sealed class NetworkStorageConnectionProviderFactory(IHttpClientFactory clients, IWindowsNetworkSession? windowsSession = null, FeatureFlags? flags = null)
+public sealed class NetworkStorageConnectionProviderFactory(IHttpClientFactory clients, SmbNetworkOptions? smbNetwork = null, FtpNetworkOptions? ftpNetwork = null)
 {
     public IStorageProvider Create(StorageConnection connection, ISecretProvider secrets)
     {
-        if (connection.ProviderType == StorageProviderTypes.Smb && !(flags?.IsEnabled(Features.Smb) ?? true))
-            throw new StorageException(StorageFailureKind.InvalidConfiguration, "The storage provider is disabled.");
         var config = connection.Configuration;
         var tenant = connection.TenantId.Value;
         var id = connection.Id;
@@ -28,11 +27,22 @@ public sealed class NetworkStorageConnectionProviderFactory(IHttpClientFactory c
             });
         }
         if (connection.ProviderType == StorageProviderTypes.Smb)
-            return new SmbStorageProvider(new(config["host"], config["share"], tenant, id), async token =>
+            return new SmbStorageProvider(new(config["host"], config["share"], config.GetValueOrDefault("folder"), tenant, id), async token =>
             {
                 var fields = await ReadFieldsAsync(connection, secrets, token);
-                return new(fields["username"], fields["password"], fields.GetValueOrDefault("domain"));
-            }, windowsSession);
+                return new SmbCredential(config.GetValueOrDefault("username") ?? string.Empty, fields["password"], fields.GetValueOrDefault("domain"));
+            }, smbNetwork);
+        if (connection.ProviderType == StorageProviderTypes.Ftp)
+        {
+            var port = int.TryParse(config.GetValueOrDefault("port"), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) ? parsed : 21;
+            var options = new FtpStorageOptions(config["host"], port, config.GetValueOrDefault("username") ?? string.Empty, config.GetValueOrDefault("folder"),
+                config.GetValueOrDefault("encryption") ?? FtpEncryptionModes.Ftps, config.GetValueOrDefault("certificateFingerprint"), tenant, id);
+            return new FtpStorageProvider(options, async token =>
+            {
+                var fields = await ReadFieldsAsync(connection, secrets, token);
+                return new FtpCredential(fields["password"]);
+            }, ftpNetwork);
+        }
         throw new StorageException(StorageFailureKind.InvalidConfiguration, "The network storage provider is not supported.");
     }
 
@@ -44,7 +54,7 @@ public sealed class NetworkStorageConnectionProviderFactory(IHttpClientFactory c
         {
             var secret = await secrets.ResolveAsync(new SecretReference(reference), token);
             var fields = JsonSerializer.Deserialize<Dictionary<string, string>>(secret.Reveal());
-            var required = connection.ProviderType == StorageProviderTypes.S3 ? new[] { "accessKey", "secretKey" } : ["username", "password"];
+            var required = connection.ProviderType == StorageProviderTypes.S3 ? new[] { "accessKey", "secretKey" } : ["password"];
             if (fields is null || required.Any(field => !fields.TryGetValue(field, out var value) || string.IsNullOrEmpty(value)))
                 throw new InvalidOperationException();
             return fields;

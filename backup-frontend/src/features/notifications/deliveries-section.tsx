@@ -8,7 +8,7 @@ import { toServerQuery } from '@/features/lists/server-list-query'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { useNotificationDeliveries } from './hooks'
 import { eventTypeLabels, kindLabels, phaseLabels, severityLabels } from './labels'
-import { channelKinds, deliveryStatuses, eventTypes, visibleChannelKinds, visibleEventTypes } from './types'
+import { channelKinds, deliveryStatuses, eventTypes, visibleChannelKinds } from './types'
 import type { NotificationDelivery } from './types'
 import { formatDateTime, formatRelativeTime } from '@/lib/format'
 import { statusLabel } from '@/lib/status'
@@ -49,7 +49,7 @@ export function DeliveriesSection() {
   const filters: { name: FilterName; label: string; names: Record<string, string> }[] = [
     { name: 'status', label: tx('Durum'), names: { '': all, ...Object.fromEntries(deliveryStatuses.map(item => [item, statusLabel('delivery', item)])) } },
     { name: 'kind', label: tx('Kanal türü'), names: { '': all, ...Object.fromEntries(visibleChannelKinds().map(item => [item, kindLabels[item]])) } },
-    { name: 'eventType', label: tx('Olay türü'), names: { '': all, ...Object.fromEntries([...visibleEventTypes(), 'test' as const].map(item => [item, eventTypeLabels[item]])) } },
+    { name: 'eventType', label: tx('Olay türü'), names: { '': all, ...Object.fromEntries([...eventTypes, 'test' as const].map(item => [item, eventTypeLabels[item]])) } },
   ]
 
   return <Section flush title={tx("Gönderim geçmişi")} description={tx("En yeni bildirim gönderimleri; silinen kanalların kayıtları korunur.")}>

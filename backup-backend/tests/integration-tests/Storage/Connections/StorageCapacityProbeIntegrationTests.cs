@@ -21,20 +21,27 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 
 namespace BackupPlatform.IntegrationTests.Storage.Connections;
 
 public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
+    private static void WithoutCapacityWorker(IServiceCollection services) =>
+        services.Remove(services.Single(descriptor => descriptor.ServiceType == typeof(IHostedService)
+            && descriptor.ImplementationFactory?.Method.ReturnType == typeof(StorageCapacityPeriodicProbeWorker)));
+
     private sealed class FakeGoogleDriveCapacityClient(long totalBytes, long usedBytes, long freeBytes) : IGoogleDriveCapacityClient
     {
         public Task<(long? TotalBytes, long? UsedBytes, long? FreeBytes)> QueryCapacityAsync(StorageConnection connection, CancellationToken cancellationToken) =>
             Task.FromResult<(long?, long?, long?)>((totalBytes, usedBytes, freeBytes));
     }
 
-    private sealed class FakeSftpCapacityProbeExecutor(long totalBytes, long usedBytes, long freeBytes) : ISftpCapacityProbeExecutor
+    private sealed class FakeSftpCapacityProbeExecutor(long totalBytes, long usedBytes, long freeBytes) : IStorageCapacityProbeExecutor
     {
+        public string ProviderType => "sftp";
+
         public Task<CapacityProbeTaskResult> ProbeAsync(CapacityProbeTaskRequest request, CancellationToken cancellationToken) =>
             Task.FromResult(CapacityProbeTaskResult.Success(request.TaskId, request.ConnectionId, totalBytes, usedBytes, freeBytes));
     }
@@ -104,14 +111,12 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         }
     }
 
-    [Theory]
-    [InlineData("s3")]
-    [InlineData("smb")]
-    public async Task S3AndSmbProbe_ReportNotMeasurableAndStoreNothing(string provider)
+    [Fact]
+    public async Task S3Probe_ReportsNotMeasurableAndStoresNothing()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
         var setup = await world.CreateTenantAsync();
-        var connectionId = await AddConnectionAsync(world, setup, provider, new());
+        var connectionId = await AddConnectionAsync(world, setup, "s3", new());
 
         using var probe = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal(HttpStatusCode.OK, probe.StatusCode);
@@ -152,6 +157,40 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         Assert.DoesNotContain(tooOldUnavailable.Id, kept);
         Assert.Contains(recent.Id, kept);
         Assert.Equal(2, kept.Count);
+    }
+
+    [Fact]
+    public async Task Saving_a_snapshot_prunes_only_capacity_rounds_entirely_outside_the_replay_window()
+    {
+        await using var world = await AgentWorld.CreateAsync(fixture, configureServices: services =>
+        {
+            services.RemoveAll<IGoogleDriveCapacityClient>();
+            services.AddSingleton<IGoogleDriveCapacityClient>(new FakeGoogleDriveCapacityClient(100, 10, 90));
+        });
+        var setup = await world.CreateTenantAsync();
+        var first = await world.EnrollAsync(setup);
+        var second = await world.EnrollAsync(setup, installationId: Guid.NewGuid());
+        var connectionId = await AddConnectionAsync(world, setup, StorageProviderTypes.GoogleDrive, new() { ["folderId"] = "folder-123" });
+        var now = world.Clock.GetUtcNow();
+        var old = new StorageCapacityTask(setup.Tenant.Id, connectionId, first.AgentId, now.AddDays(-32));
+        old.Complete(now.AddDays(-31), null);
+        var recent = new StorageCapacityTask(setup.Tenant.Id, connectionId, first.AgentId, now.AddDays(-31));
+        recent.Complete(now.AddDays(-30).AddSeconds(1), null);
+        var early = new StorageCapacityTask(setup.Tenant.Id, connectionId, first.AgentId, now.AddDays(-32));
+        early.Complete(now.AddDays(-31), null);
+        var unfinished = new StorageCapacityTask(setup.Tenant.Id, connectionId, second.AgentId, now.AddDays(-32), early.RoundId);
+        await using (var db = fixture.CreatePlatformContext())
+        {
+            db.StorageCapacityTasks.AddRange(old, recent, early, unfinished);
+            await db.SaveChangesAsync();
+        }
+
+        using var probe = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
+        Assert.Equal(HttpStatusCode.OK, probe.StatusCode);
+
+        await using var check = fixture.CreatePlatformContext();
+        var kept = await check.StorageCapacityTasks.Where(task => task.ConnectionId == connectionId).Select(task => task.Id).ToListAsync();
+        Assert.Equal(new[] { recent.Id, early.Id, unfinished.Id }.Order(), kept.Order());
     }
 
     [Fact]
@@ -222,7 +261,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal(HttpStatusCode.Accepted, queued.StatusCode);
         var measured = await ExecuteWorkerAsync(world, setup, agent, connectionId,
-            new CapacityProbeTaskHandler(new FakeSftpCapacityProbeExecutor(total, used, free)));
+            new CapacityProbeTaskHandler([new FakeSftpCapacityProbeExecutor(total, used, free)]));
         Assert.Equal("Available", measured.GetProperty("status").GetString());
         Assert.Equal(total, measured.GetProperty("totalBytes").GetInt64());
         Assert.Equal(used, measured.GetProperty("usedBytes").GetInt64());
@@ -367,7 +406,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         Guid connectionId;
         CapacityProbeTaskRequest first;
         var clock = new MutableClock();
-        await using (var original = await AgentWorld.CreateAsync(fixture, clock: clock))
+        await using (var original = await AgentWorld.CreateAsync(fixture, clock: clock, configureServices: WithoutCapacityWorker))
         {
             setup = await original.CreateTenantAsync();
             agent = await ReadyAgentAsync(original, setup);
@@ -392,7 +431,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         }
 
         clock.Advance(TimeSpan.FromSeconds(121));
-        await using var restarted = await AgentWorld.CreateAsync(fixture, clock: clock);
+        await using var restarted = await AgentWorld.CreateAsync(fixture, clock: clock, configureServices: WithoutCapacityWorker);
         using (await restarted.HeartbeatAsync(agent)) { }
         var second = await ClaimAsync(restarted, agent);
         Assert.Equal(first.TaskId, second.TaskId);
@@ -714,7 +753,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         var setup = await world.CreateTenantAsync();
         var agent = await ReadyAgentAsync(world, setup);
         var notifications = new BackupPlatform.IntegrationTests.Notifications.NotificationWorld(fixture);
-        await notifications.EnableAsync(setup.Tenant.Id, eventTypes: [BackupPlatform.Domain.Notifications.NotificationEventTypes.StorageCapacityCritical], severity: "warning");
+        await notifications.EnableAsync(setup.Tenant.Id);
         await notifications.AddWebhookAsync(setup.Tenant.Id, "https://webhook.example.com/capacity", "Capacity webhook");
         var id = await AddConnectionAsync(world, setup, "local", new() { ["volume"] = "local" });
         using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{id}/probe");

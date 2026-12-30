@@ -175,6 +175,10 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "smb", "smb", "{B9403674-6DC
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BackupPlatform.StorageProviders.Smb", "src\providers\storage\smb\BackupPlatform.StorageProviders.Smb.csproj", "{E3F0D463-FCBB-4C89-893E-AE5395A5EABD}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "ftp", "ftp", "{4E43AA59-82B6-D2E9-268B-88752A79AEFC}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BackupPlatform.StorageProviders.Ftp", "src\providers\storage\ftp\BackupPlatform.StorageProviders.Ftp.csproj", "{CB64A95E-9348-40E2-8D30-C30232409EC5}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -653,6 +657,18 @@ Global
 		{E3F0D463-FCBB-4C89-893E-AE5395A5EABD}.Release|x64.Build.0 = Release|Any CPU
 		{E3F0D463-FCBB-4C89-893E-AE5395A5EABD}.Release|x86.ActiveCfg = Release|Any CPU
 		{E3F0D463-FCBB-4C89-893E-AE5395A5EABD}.Release|x86.Build.0 = Release|Any CPU
+		{CB64A95E-9348-40E2-8D30-C30232409EC5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CB64A95E-9348-40E2-8D30-C30232409EC5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CB64A95E-9348-40E2-8D30-C30232409EC5}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{CB64A95E-9348-40E2-8D30-C30232409EC5}.Debug|x64.Build.0 = Debug|Any CPU
+		{CB64A95E-9348-40E2-8D30-C30232409EC5}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{CB64A95E-9348-40E2-8D30-C30232409EC5}.Debug|x86.Build.0 = Debug|Any CPU
+		{CB64A95E-9348-40E2-8D30-C30232409EC5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CB64A95E-9348-40E2-8D30-C30232409EC5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CB64A95E-9348-40E2-8D30-C30232409EC5}.Release|x64.ActiveCfg = Release|Any CPU
+		{CB64A95E-9348-40E2-8D30-C30232409EC5}.Release|x64.Build.0 = Release|Any CPU
+		{CB64A95E-9348-40E2-8D30-C30232409EC5}.Release|x86.ActiveCfg = Release|Any CPU
+		{CB64A95E-9348-40E2-8D30-C30232409EC5}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -742,5 +758,6 @@ Global
 		{93063C52-4541-47A8-946B-10622F140066} = {3C017A3A-5F45-D7C9-8793-755EA68EF5F6}
 		{B9403674-6DC0-334F-8BFB-B3D600914B61} = {E49D6A69-42C7-7E21-719F-CF7CE880A98E}
 		{E3F0D463-FCBB-4C89-893E-AE5395A5EABD} = {B9403674-6DC0-334F-8BFB-B3D600914B61}
+		{CB64A95E-9348-40E2-8D30-C30232409EC5} = {4E43AA59-82B6-D2E9-268B-88752A79AEFC}
 	EndGlobalSection
 EndGlobal

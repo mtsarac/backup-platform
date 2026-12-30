@@ -6,22 +6,10 @@ public sealed class NotificationDetectionWorker(IServiceScopeFactory scopes, Not
 {
     private DateTimeOffset _nextPrune = DateTimeOffset.MinValue;
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (!options.Enabled) return;
-        using var timer = new PeriodicTimer(options.SweepInterval, time);
-        try
-        {
-            do
-            {
-                try { await RunOnceAsync(stoppingToken); }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-                catch (Exception exception) { logger.LogError("The notification sweep failed ({ExceptionType}); it runs again on its next tick.", exception.GetType().Name); }
-            }
-            while (await timer.WaitForNextTickAsync(stoppingToken));
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        options.Enabled
+            ? PeriodicLoop.RunAsync(options.SweepInterval, time, logger, "The notification sweep failed; it runs again on its next tick.", token => RunOnceAsync(token), stoppingToken)
+            : Task.CompletedTask;
 
     public async Task<int> RunOnceAsync(CancellationToken cancellationToken)
     {
@@ -43,22 +31,10 @@ public sealed class NotificationDetectionWorker(IServiceScopeFactory scopes, Not
 public sealed class NotificationDeliveryWorker(IServiceScopeFactory scopes, NotificationOptions options, TimeProvider time, ILogger<NotificationDeliveryWorker> logger) : BackgroundService
 {
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        if (!options.Enabled) return;
-        using var timer = new PeriodicTimer(options.DeliveryPollInterval, time);
-        try
-        {
-            do
-            {
-                try { await RunOnceAsync(stoppingToken); }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-                catch (Exception exception) { logger.LogError("The notification delivery pass failed ({ExceptionType}); it runs again on its next tick.", exception.GetType().Name); }
-            }
-            while (await timer.WaitForNextTickAsync(stoppingToken));
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        options.Enabled
+            ? PeriodicLoop.RunAsync(options.DeliveryPollInterval, time, logger, "The notification delivery pass failed; it runs again on its next tick.", token => RunOnceAsync(token), stoppingToken)
+            : Task.CompletedTask;
 
     public async Task<int> RunOnceAsync(CancellationToken cancellationToken)
     {

@@ -26,7 +26,7 @@ public sealed class AgentCapabilityCatalog
 
     public static AgentCapabilityCatalog CreateDefault() => Create(sqlServer: true);
 
-    public static AgentCapabilityCatalog Create(bool sqlServer, bool centralUpload = false, string? readyRestorePath = null)
+    public static AgentCapabilityCatalog Create(bool sqlServer, string? readyRestorePath = null)
     {
         Func<string, AgentCapabilityReport> sql = sqlServer ? Supported : Unsupported;
         return new(
@@ -59,7 +59,7 @@ public sealed class AgentCapabilityCatalog
         Unsupported(PostgreSqlCapabilityIds.DifferentialBackup.Value),
         Unsupported(PostgreSqlCapabilityIds.IncrementalBackup.Value),
         Unsupported(PostgreSqlCapabilityIds.WalArchiving.Value),
-        .. centralUpload ? (AgentCapabilityReport[])[Supported(BackupTaskProtocol.CentralUploadCapability)] : [],
+        Supported(BackupTaskProtocol.CentralUploadCapability),
         sql(SqlServerCapabilityIds.DifferentialBackup.Value),
         sql(SqlServerCapabilityIds.LogBackup.Value)
     ]);

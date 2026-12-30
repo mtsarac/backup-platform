@@ -216,7 +216,7 @@ public sealed class PostgreSqlBackupRetentionPlatformStore(DbContextOptions<Plat
                    OR (backup_replicas."Status" = 'DeleteFailed' AND "DeleteNextAttemptAt" <= {now})
                    OR (backup_replicas."Status" = 'Deleting' AND ("DeleteLeaseExpiresAt" <= {now}
                        OR ("DeleteLeaseToken" IS NULL AND "DeleteNextAttemptAt" <= {now}
-                           AND ("ExecutionLocation" = 'Agent' OR "StorageProvider" IN ('sftp', 'google-drive'))))))
+                           AND ("ExecutionLocation" = 'Agent' OR "StorageProvider" IN ('sftp', 'google-drive', 'smb', 'ftp'))))))
                   AND attempt."Status" NOT IN (1, 2, 3, 9)
                   AND NOT EXISTS (SELECT 1 FROM restore_replica_pins pin WHERE pin."ReplicaId" = backup_replicas."Id" AND pin."ReleasedAt" IS NULL)
                   AND NOT EXISTS (SELECT 1 FROM replica_repair_operations repair WHERE repair."SourceReplicaId" = backup_replicas."Id" AND repair."TenantId" = backup_replicas."TenantId" AND repair."Status" IN ('Pending', 'InProgress'))
