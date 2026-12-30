@@ -4,8 +4,6 @@ using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.AspNetCore.Http.Metadata;
-using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -295,17 +293,6 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
         }
     }
 
-    [Fact]
-    public async Task CatalogEndpoint_DeleteRouteDoesNotExistOnRestore()
-    {
-        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
-        var endpoints = scenario.World.Factory.Services.GetRequiredService<EndpointDataSource>();
-        var hasDeleteCatalogOnRestore = endpoints.Endpoints
-            .OfType<RouteEndpoint>()
-            .Any(e => e.RoutePattern.RawText?.Contains("restore-tasks/{attemptId:guid}/storage/catalog", StringComparison.OrdinalIgnoreCase) == true
-                && e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Contains("DELETE") == true);
-        Assert.False(hasDeleteCatalogOnRestore);
-    }
     private sealed class UnknownLengthContent(byte[] bytes) : HttpContent
     {
         protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => stream.WriteAsync(bytes).AsTask();

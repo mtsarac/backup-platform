@@ -40,14 +40,6 @@ public sealed class EfGoogleDriveFileCatalog(DbContextOptions<PlatformDbContext>
         await transaction.CommitAsync(cancellationToken);
     }
 
-    public async Task DeleteAsync(Guid tenantId, Guid connectionId, string storageKey, string expectedFileId, CancellationToken cancellationToken)
-    {
-        await using var context = PlatformOperationsDbContext.Create(options);
-        await context.GoogleDriveFileMetadata.Where(m =>
-            m.TenantId == new TenantId(tenantId) && m.ConnectionId == connectionId
-            && m.StorageKey == storageKey && m.FileId == expectedFileId).ExecuteDeleteAsync(cancellationToken);
-    }
-
     public async Task<IReadOnlyList<GoogleDriveCatalogEntry>> ListAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);

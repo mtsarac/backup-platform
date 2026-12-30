@@ -120,6 +120,7 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
         server.RejectListing = true;
         var restarted = Provider(server, catalog);
         Assert.True(await restarted.DeleteAsync(_key, default));
+        Assert.False(await restarted.DeleteAsync(_key, default));
         Assert.Empty(server.Files);
         Assert.Empty(Directory.EnumerateFiles(_directory));
     }
@@ -455,13 +456,9 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
     public async Task Delete_UncatalogedCorruptOwnedObject_DoesNotRequireVerification()
     {
         var server = new FakeDrive { CorruptNextUpload = true };
-        var catalog = new InMemoryGoogleDriveFileCatalog();
-        var provider = Provider(server, catalog);
-        await Put(provider);
-        var record = (await catalog.FindAsync(_tenant, _connection, _key.Value, default))!;
-        await catalog.DeleteAsync(_tenant, _connection, _key.Value, record.FileId, default);
+        await Put(Provider(server));
         var readbacks = server.Readbacks;
-        Assert.True(await Provider(server, catalog).DeleteAsync(_key, default));
+        Assert.True(await Provider(server, new InMemoryGoogleDriveFileCatalog()).DeleteAsync(_key, default));
         Assert.Equal(readbacks, server.Readbacks);
         Assert.Empty(server.Files);
     }
@@ -517,18 +514,19 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
     }
 
     [Fact]
-    public async Task Delete_RemovesFileAndCatalogRecord_AndSecondDeleteIsHarmless()
+    public async Task Delete_RetainsKnownIdentityUntilDurableRetentionCompletion()
     {
         var server = new FakeDrive();
         var catalog = new InMemoryGoogleDriveFileCatalog();
         await Put(Provider(server, catalog));
         var restarted = Provider(server, catalog);
         server.RejectReadback = true;
+        server.RejectListing = true;
         Assert.True(await restarted.DeleteAsync(_key, default));
-        Assert.Empty(server.Files);
-        Assert.Null(await catalog.FindAsync(_tenant, _connection, _key.Value, default));
         Assert.False(await restarted.DeleteAsync(_key, default));
         Assert.False(await restarted.ExistsAsync(_key, default));
+        Assert.False(await Provider(server, catalog).ExistsAsync(_key, default));
+        Assert.Empty(server.Files);
     }
 
     [Fact]
@@ -614,7 +612,6 @@ public sealed class GoogleDriveStorageProviderTests : IDisposable
             if (FailNextSave && record.Checksum is not null) { FailNextSave = false; throw new IOException("Injected catalog failure."); }
             return _inner.SaveAsync(tenant, connection, key, record, token);
         }
-        public Task DeleteAsync(Guid tenant, Guid connection, string key, string expectedFileId, CancellationToken token) => _inner.DeleteAsync(tenant, connection, key, expectedFileId, token);
         public Task<IReadOnlyList<GoogleDriveCatalogEntry>> ListAsync(Guid tenant, Guid connection, CancellationToken token) => _inner.ListAsync(tenant, connection, token);
         public Task ReportFindingAsync(Guid tenant, Guid connection, GoogleDriveReconciliationFinding finding, CancellationToken token) => _inner.ReportFindingAsync(tenant, connection, finding, token);
     }

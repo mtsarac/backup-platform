@@ -254,10 +254,8 @@ public sealed class GoogleDriveStorageProvider : IStorageProvider
         if (fileId is null) return false;
         if (await GetOwnedFileAsync(fileId, key.Value, cancellationToken).ConfigureAwait(false) is null) return false;
         using var response = await SendAsync(() => new(HttpMethod.Delete, FileUrl(fileId)), true, cancellationToken).ConfigureAwait(false);
-        if (response.StatusCode == HttpStatusCode.NotFound) return false;
-        await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
-        await _catalog.DeleteAsync(_options.TenantId, _options.ConnectionId, key.Value, fileId, cancellationToken).ConfigureAwait(false);
-        return true;
+        if (response.StatusCode != HttpStatusCode.NotFound) await EnsureSuccessAsync(response, cancellationToken).ConfigureAwait(false);
+        return response.StatusCode != HttpStatusCode.NotFound;
     }
 
     public IAsyncEnumerable<StorageEntry> EnumerateAsync(StorageObjectKey? prefix, DateTimeOffset modifiedBefore, CancellationToken cancellationToken) =>
