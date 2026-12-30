@@ -101,8 +101,6 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
         });
         await using (var db = fixture.CreatePlatformContext())
         {
-            db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
-                BackupTaskProtocol.CentralUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
             if (firstBackup)
             {
                 db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
@@ -846,8 +844,6 @@ public sealed class CentralUploadEndpointTests(PostgreSqlFixture fixture) : ICla
             {
                 foreach (var enrolled in agents)
                 {
-                    capDb.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(enrolled.AgentId), tenant,
-                        BackupTaskProtocol.CentralUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
                     capDb.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(enrolled.AgentId), tenant,
                         BackupTaskProtocol.QuotaBoundedUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
                     capDb.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(enrolled.AgentId), tenant,

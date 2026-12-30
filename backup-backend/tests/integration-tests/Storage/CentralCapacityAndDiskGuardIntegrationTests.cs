@@ -193,8 +193,6 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
             await using (var db = fixture.CreatePlatformContext())
             {
                 db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
-                    BackupTaskProtocol.CentralUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
-                db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
                     BackupTaskProtocol.QuotaBoundedUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
                 db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
                     BackupTaskProtocol.QuotaDecisionCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
@@ -353,10 +351,6 @@ public sealed class CentralCapacityAndDiskGuardIntegrationTests(PostgreSqlFixtur
             var secondAgent = await scenario.World.DeclareBackupCapabilityAsync(await scenario.World.EnrollAsync(scenario.Setup));
             await using (var db = fixture.CreatePlatformContext())
             {
-                db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), scenario.Setup.Tenant.Id,
-                    BackupTaskProtocol.CentralUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
-                db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(secondAgent.AgentId), scenario.Setup.Tenant.Id,
-                    BackupTaskProtocol.CentralUploadCapability, CapabilitySupport.Supported, null, "test", scenario.Clock.GetUtcNow()));
                 await db.SaveChangesAsync();
             }
 

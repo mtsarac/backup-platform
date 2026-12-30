@@ -267,8 +267,10 @@ public sealed class MultiDestinationRelayAuthorizationTests(PostgreSqlFixture fi
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
         var a = await ArrangeAsync(scenario);
+        var request = PartialSuccess(a);
+        await scenario.PublishCentralUploadAsync(a.Claim, request.Artifact!.Replicas[0].Key, 1024, new string('b', 64));
 
-        using var response = await scenario.CompleteRawAsync(a.Claim, PartialSuccess(a));
+        using var response = await scenario.CompleteRawAsync(a.Claim, request);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var run = await scenario.RunAsync(a.RunId);

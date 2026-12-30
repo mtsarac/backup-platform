@@ -5,6 +5,7 @@ using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Tenancy;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace BackupPlatform.IntegrationTests;
@@ -135,6 +136,20 @@ internal sealed class BackupApiScenario : IAsyncDisposable
         AgentCallAsync(claim, "progress", new BackupTaskProgressRequest { LeaseToken = token ?? claim.LeaseToken, Stage = "BackingUp", Percent = 10 });
 
     public Task<HttpResponseMessage> CompleteRawAsync(TaskClaim claim, BackupTaskCompletionRequest request, EnrolledAgent? agent = null) => AgentCallAsync(claim, "complete", WithDestinationReports(request), agent);
+
+    public async Task PublishCentralUploadAsync(TaskClaim claim, string key, long sizeBytes, string checksum)
+    {
+        var now = Clock.GetUtcNow();
+        var tenant = Setup.Tenant.Id.Value;
+        await using var db = World.Database.CreatePlatformContext();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO quota_reservations ("RunId", "TenantId", "Bytes", "CreatedAt", "ExpiresAt")
+            VALUES ({claim.RunId}, {tenant}, {sizeBytes}, {now}, {now.AddHours(1)})
+            ON CONFLICT ("RunId", "TenantId") DO NOTHING;
+            INSERT INTO central_upload_sessions ("Id", "TenantId", "AttemptId", "ReservationId", "State", "TemporaryKey", "FinalKey", "BytesWritten", "Checksum", "SizeBytes", "LeaseUntil", "CreatedAt", "UpdatedAt")
+            VALUES ({Guid.NewGuid()}, {tenant}, {claim.AttemptId}, {claim.RunId}, 'Published', {key + ".part"}, {key}, {sizeBytes}, {checksum}, {sizeBytes}, {now.AddHours(1)}, {now}, {now});
+            """);
+    }
 
     private static BackupTaskCompletionRequest WithDestinationReports(BackupTaskCompletionRequest request) =>
         request.Destinations.Count != 0 || request.Artifact is not { } artifact ? request : request with

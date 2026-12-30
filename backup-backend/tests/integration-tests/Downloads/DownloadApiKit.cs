@@ -60,6 +60,7 @@ internal sealed class DownloadApiScenario : IAsyncDisposable
         var completion = backup.Backup.SuccessRequest(claim);
         var replica = completion.Artifact!.Replicas[0] with { StorageProvider = provider, StorageTarget = provider, Checksum = checksum };
         completion = completion with { Artifact = completion.Artifact with { ArtifactChecksum = checksum, Replicas = [replica] } };
+        if (local is null) await backup.Backup.PublishCentralUploadAsync(claim, replica.Key, replica.SizeBytes, replica.Checksum);
         using var completed = await backup.Backup.CompleteRawAsync(claim, completion);
         Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
         var artifact = RetentionApiSupport.ArtifactOf(await backup.Backup.RunAsync(runId));

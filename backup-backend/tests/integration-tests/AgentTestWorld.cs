@@ -365,6 +365,8 @@ internal sealed class AgentWorld : IAsyncDisposable
         context.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(agent.AgentId), new TenantId(agent.TenantId),
             BackupPlatform.Contracts.Backups.BackupTaskProtocol.MultiDestinationCapability, CapabilitySupport.Supported, null, "fixture", DateTimeOffset.UtcNow));
         context.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(agent.AgentId), new TenantId(agent.TenantId),
+            BackupPlatform.Contracts.Backups.BackupTaskProtocol.CentralUploadCapability, CapabilitySupport.Supported, null, "fixture", DateTimeOffset.UtcNow));
+        context.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(agent.AgentId), new TenantId(agent.TenantId),
             BackupPlatform.Contracts.Backups.TaskStorageProtocol.DirectCapability, CapabilitySupport.Supported, null, "fixture", DateTimeOffset.UtcNow));
         context.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(agent.AgentId), new TenantId(agent.TenantId),
             BackupPlatform.Contracts.Backups.BackupTaskProtocol.UploadBandwidthLimitCapability, CapabilitySupport.Supported, null, "fixture", DateTimeOffset.UtcNow));
