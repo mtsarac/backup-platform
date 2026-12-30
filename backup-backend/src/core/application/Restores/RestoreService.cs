@@ -23,7 +23,7 @@ public enum RestoreStartOutcome
     PrecheckRejected,
 }
 
-public sealed record RestoreStartResult(RestoreStartOutcome Outcome, RestoreView? Restore = null, string? Code = null, string? Detail = null, string? Message = null,
+public sealed record RestoreStartResult(RestoreStartOutcome Outcome, RestoreView? Restore = null, string? Code = null, string? Detail = null,
     RestorePlanPrecheckView? Precheck = null);
 
 public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore platformStore, RestoreExecutionOptions options, TimeProvider time)
@@ -47,17 +47,12 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
             RestoreChainCreateOutcome.Replayed => new RestoreStartResult(RestoreStartOutcome.Replayed, ToView(result.Operation!, includeResult: false, options.RollbackRetention, time.GetUtcNow())),
             RestoreChainCreateOutcome.JobNotFound => new RestoreStartResult(RestoreStartOutcome.JobNotFound),
             RestoreChainCreateOutcome.AgentNotFound => new RestoreStartResult(RestoreStartOutcome.AgentNotFound),
-            RestoreChainCreateOutcome.AgentNotActive => new RestoreStartResult(RestoreStartOutcome.AgentNotActive, Code: "agent_cannot_restore", Detail: "agent_not_active",
-                Message: "The selected agent is not active, so it cannot run a restore."),
-            RestoreChainCreateOutcome.AgentCannotRestore => new RestoreStartResult(RestoreStartOutcome.AgentCannotRestore, Code: "agent_cannot_restore", Detail: "capability_not_supported",
-                Message: "The selected agent has not reported that it can restore this database engine."),
-            RestoreChainCreateOutcome.IdempotencyConflict => new RestoreStartResult(RestoreStartOutcome.IdempotencyConflict, Code: "idempotency_conflict",
-                Message: "This Idempotency-Key was already used for a different restore request."),
-            RestoreChainCreateOutcome.PlanChanged => new RestoreStartResult(RestoreStartOutcome.PrecheckRejected, Code: "plan_changed",
-                Message: "The restore plan changed since the precheck; confirm the fresh precheck before starting.", Precheck: result.FreshPrecheck),
-            RestoreChainCreateOutcome.PrecheckRejected => new RestoreStartResult(RestoreStartOutcome.PrecheckRejected, Code: "precheck_rejected",
-                Message: "A valid precheck for this restore plan is required.", Precheck: result.FreshPrecheck),
-            _ => new RestoreStartResult(RestoreStartOutcome.SourceRejected, Code: RejectionCode(result.Rejection!.Value), Message: RejectionMessage(result.Rejection.Value))
+            RestoreChainCreateOutcome.AgentNotActive => new RestoreStartResult(RestoreStartOutcome.AgentNotActive, Code: "agent_cannot_restore", Detail: "agent_not_active"),
+            RestoreChainCreateOutcome.AgentCannotRestore => new RestoreStartResult(RestoreStartOutcome.AgentCannotRestore, Code: "agent_cannot_restore", Detail: "capability_not_supported"),
+            RestoreChainCreateOutcome.IdempotencyConflict => new RestoreStartResult(RestoreStartOutcome.IdempotencyConflict, Code: "idempotency_conflict"),
+            RestoreChainCreateOutcome.PlanChanged => new RestoreStartResult(RestoreStartOutcome.PrecheckRejected, Code: "plan_changed", Precheck: result.FreshPrecheck),
+            RestoreChainCreateOutcome.PrecheckRejected => new RestoreStartResult(RestoreStartOutcome.PrecheckRejected, Code: "precheck_rejected", Precheck: result.FreshPrecheck),
+            _ => new RestoreStartResult(RestoreStartOutcome.SourceRejected, Code: RejectionCode(result.Rejection!.Value))
         };
     }
 
@@ -89,15 +84,11 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
             RestoreCreateOutcome.Replayed => new RestoreStartResult(RestoreStartOutcome.Replayed, ToView(result.Operation!, includeResult: false, options.RollbackRetention, time.GetUtcNow())),
             RestoreCreateOutcome.ArtifactNotFound => new RestoreStartResult(RestoreStartOutcome.ArtifactNotFound),
             RestoreCreateOutcome.AgentNotFound => new RestoreStartResult(RestoreStartOutcome.AgentNotFound),
-            RestoreCreateOutcome.AgentNotActive => new RestoreStartResult(RestoreStartOutcome.AgentNotActive, Code: "agent_cannot_restore", Detail: "agent_not_active",
-                Message: "The selected agent is not active, so it cannot run a restore."),
-            RestoreCreateOutcome.AgentCannotRestore => new RestoreStartResult(RestoreStartOutcome.AgentCannotRestore, Code: "agent_cannot_restore", Detail: "capability_not_supported",
-                Message: "The selected agent has not reported that it can restore this database engine."),
-            RestoreCreateOutcome.IdempotencyConflict => new RestoreStartResult(RestoreStartOutcome.IdempotencyConflict, Code: "idempotency_conflict",
-                Message: "This Idempotency-Key was already used for a different restore request."),
-            RestoreCreateOutcome.PrecheckRejected => new RestoreStartResult(RestoreStartOutcome.PrecheckRejected, Code: "precheck_rejected",
-                Message: "A successful precheck matching this restore request is required."),
-            _ => new RestoreStartResult(RestoreStartOutcome.SourceRejected, Code: RejectionCode(result.Rejection!.Value), Message: RejectionMessage(result.Rejection.Value))
+            RestoreCreateOutcome.AgentNotActive => new RestoreStartResult(RestoreStartOutcome.AgentNotActive, Code: "agent_cannot_restore", Detail: "agent_not_active"),
+            RestoreCreateOutcome.AgentCannotRestore => new RestoreStartResult(RestoreStartOutcome.AgentCannotRestore, Code: "agent_cannot_restore", Detail: "capability_not_supported"),
+            RestoreCreateOutcome.IdempotencyConflict => new RestoreStartResult(RestoreStartOutcome.IdempotencyConflict, Code: "idempotency_conflict"),
+            RestoreCreateOutcome.PrecheckRejected => new RestoreStartResult(RestoreStartOutcome.PrecheckRejected, Code: "precheck_rejected"),
+            _ => new RestoreStartResult(RestoreStartOutcome.SourceRejected, Code: RejectionCode(result.Rejection!.Value))
         };
     }
 
@@ -277,11 +268,11 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
             new RestoreOptionsView(options.TerminateActiveConnections, options.VerifyChecksum, options.VerifyBackup,
                 options.Files is { } files ? new RestoreFileSelection(files.Paths, files.RelativeDirectory) : null),
             operation.CreatedAt, operation.StartedAt, operation.CompletedAt, operation.CancellationRequestedAt,
-            operation.FailureCode, Reason(operation.FailureCode), operation.TargetState, TargetStateSummary(operation.TargetState),
+            operation.FailureCode, operation.TargetState,
             new RestoreProgressView(current?.ProgressStage, current?.ProgressPercent, current?.ProgressAt),
             operation.PinsAreActive, includeResult ? RestoreInputValidation.ReadResult(operation.ResultJson) : null,
             [.. attempts.Select(attempt => new RestoreAttemptView(attempt.Id, attempt.Number, attempt.Status, attempt.CreatedAt, attempt.LeasedAt, attempt.StartedAt,
-                attempt.CompletedAt, attempt.FailureCode, Reason(attempt.FailureCode), attempt.TargetState, attempt.ProgressStage, attempt.ProgressPercent, attempt.ProgressAt))],
+                attempt.CompletedAt, attempt.FailureCode, attempt.TargetState, attempt.ProgressStage, attempt.ProgressPercent, attempt.ProgressAt))],
             operation.Purpose, operation.PrecheckId, ToCleanupView(operation, rollbackRetention, now), VerificationOutcome(operation),
             operation.RequestedTargetTime, operation.EffectiveTargetTime, operation.ChainId,
             [.. operation.Parts.OrderBy(part => part.Ordinal).Select(part => new RestorePartView(part.Id, part.Ordinal, part.ArtifactId, part.ReplicaId, part.BackupType,
@@ -302,77 +293,8 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         DateTimeOffset? retainedUntil = cleanup.Kind == RestoreCleanupKind.RollbackCopy && rollbackRetention is { } retention && operation.CompletedAt is { } completed ? completed + retention : null;
         var canRequest = now is { } at && cleanup.CanBeRequested(at) && (cleanup.State != RestoreCleanupState.Retained || retainedUntil is null || retainedUntil <= at);
         return new RestoreCleanupView(cleanup.Kind, cleanup.State, cleanup.DatabaseName, cleanup.Attempts, cleanup.NextAttemptAt, cleanup.LastFailureCode,
-            CleanupReason(cleanup.LastFailureCode), cleanup.NeedsAttention(now ?? DateTimeOffset.UtcNow), canRequest, retainedUntil);
+            cleanup.NeedsAttention(now ?? DateTimeOffset.UtcNow), canRequest, retainedUntil);
     }
-
-    public static string? CleanupReason(string? code) => code switch
-    {
-        null => null,
-        "permission-denied" => "The agent's database login is not allowed to remove the database.",
-        "authentication-failed" => "The database credentials were rejected.",
-        "connection-failed" or "server-unreachable" => "The database server could not be reached.",
-        "timeout" => "Removing the database timed out.",
-        "database-in-use" => "The database still has active sessions.",
-        "rollback-marker-missing" => "The database is not marked as a platform rollback copy, so it was left alone.",
-        "unsupported-kind" => "This engine does not keep this kind of database.",
-        _ => "The database could not be removed."
-    };
-
-    public static string? Reason(string? code) => code switch
-    {
-        null => null,
-        RestoreAgentFailureCodes.ReplicaUnavailable => "The backup file could not be found or read in storage.",
-        RestoreAgentFailureCodes.ArtifactTransferFailed => "The backup file could not be copied to the agent's staging directory.",
-        RestoreAgentFailureCodes.ArtifactKeyUnavailable => "The encryption key of this backup is not available (its wrap key may have been retired), so the backup cannot be decrypted.",
-        RestoreAgentFailureCodes.ChecksumMismatch => "The backup file does not match its recorded checksum; nothing was restored.",
-        RestoreAgentFailureCodes.StorageUnavailable => "The backup storage was temporarily unavailable.",
-        RestoreAgentFailureCodes.StorageHostKeyMismatch => "The backup storage server's SSH host key does not match the pinned fingerprint; verify the server before changing the fingerprint.",
-        RestoreAgentFailureCodes.BackupInvalid => "The database engine reported the backup as unreadable or invalid.",
-        RestoreAgentFailureCodes.BackupTypeUnsupported => "A backup file is not of a type that this restore can apply.",
-        RestoreAgentFailureCodes.IncompatibleVersion => "The target database engine version cannot restore this backup.",
-        RestoreAgentFailureCodes.FileMappingFailed => "The database files could not be mapped to locations on the target server.",
-        RestoreAgentFailureCodes.PreCheckFailed => "The restore pre-check failed; the target database was not touched.",
-        RestoreAgentFailureCodes.TargetDatabaseExists => "The target database already exists and this restore is not allowed to replace it.",
-        RestoreAgentFailureCodes.TargetDatabaseNotFound => "The database to replace does not exist on the target server.",
-        RestoreAgentFailureCodes.TargetInUse => "The target database has active connections.",
-        RestoreAgentFailureCodes.TargetProtected => "The target database is protected and cannot be restored over.",
-        RestoreAgentFailureCodes.InsufficientDiskSpace => "There is not enough disk space for the restore, on the agent's staging volume or on the target server.",
-        RestoreAgentFailureCodes.SqlRestoreFailed => "The restore could not be completed.",
-        RestoreAgentFailureCodes.DatabaseUnavailable => "The database server could not be reached.",
-        RestoreAgentFailureCodes.OperationTimedOut => "A restore operation timed out.",
-        RestoreAgentFailureCodes.AuthenticationFailed => "The database credentials were rejected.",
-        RestoreAgentFailureCodes.PermissionDenied => "A required permission is missing.",
-        RestoreAgentFailureCodes.ServerCertificateUntrusted => "The database server's certificate could not be verified.",
-        RestoreAgentFailureCodes.VerificationFailed => "The backup restored, but the restored database did not pass its integrity or data-read checks.",
-        RestoreAgentFailureCodes.InvalidConfiguration => "The restore configuration is invalid.",
-        RestoreAgentFailureCodes.UnsupportedCapability => "The agent or the database does not support a requested restore capability.",
-        RestoreAgentFailureCodes.StagingInvalid => "The staging directory is not usable.",
-        RestoreAgentFailureCodes.AgentNotConfigured => "The agent is not set up to run this restore: its staging folder, local backup folder or database client tools are missing.",
-        RestoreAgentFailureCodes.ServerTlsUnavailable => "The database server does not offer an encrypted connection; enable TLS on it or turn off connection encryption.",
-        RestoreAgentFailureCodes.NetworkDenied => "The storage destination is blocked by the network security policy; check the destination address and the backup storage settings.",
-        RestoreAgentFailureCodes.ProtocolVersionUnsupported => "The agent is too old or too new for this restore task; update the agent and start the restore again.",
-        RestoreAgentFailureCodes.UnsupportedLayout => "The database files of this backup chain do not match its full backup, so the chain cannot be restored; choose an earlier point or take a new full backup.",
-        RestoreAgentFailureCodes.ResultRefused => "The server did not accept the result because the backup program does not fit this server; update the backup program.",
-        RestoreAgentFailureCodes.ResultNotAccepted => "The server did not accept the result of the restore.",
-        RestoreAgentFailureCodes.FileTargetNotWritable => "There is no permission to write to the target folder or files.",
-        RestoreAgentFailureCodes.FileLocked => "The target file could not be written because another program is using it.",
-        RestoreAgentFailureCodes.FileDiskFull => "There is not enough free disk space on the target drive to restore the files.",
-        RestoreAgentFailureCodes.FileTargetExists => "A file with the same name already exists at the target, and overwriting existing files is turned off.",
-        RestoreAgentFailureCodes.FileRestoreFailed => "The file restore could not be completed.",
-        RestoreFailureCodes.Cancelled => "The restore was cancelled.",
-        RestoreFailureCodes.AgentLost => "The agent lease expired before the restore completed.",
-        RestoreFailureCodes.NotClaimed => "No agent picked up the restore in time, so it was withdrawn without touching the target.",
-        _ => "The restore could not complete because of an internal error."
-    };
-
-    public static string? TargetStateSummary(RestoreTargetState? state) => state switch
-    {
-        null => null,
-        RestoreTargetState.NotModified => "The target server was not modified.",
-        RestoreTargetState.Online => "The restored database is online.",
-        RestoreTargetState.PartiallyRestored => "The restore did not complete: the target database may be damaged, missing or unusable. Check the target and any retained recovery databases before making changes.",
-        _ => "The condition of the target database could not be established; check it before using it."
-    };
 
     public static string RejectionCode(RestoreSourceRejection rejection)
     {
@@ -386,16 +308,4 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
         return code.ToString();
     }
 
-    public static string RejectionMessage(RestoreSourceRejection rejection) => rejection switch
-    {
-        RestoreSourceRejection.ReplicaNotFound => "The requested replica does not belong to this backup.",
-        RestoreSourceRejection.ReplicaNotRestorable => "The replica can no longer be restored from: it was deleted, is being deleted, or its deletion grace period is over.",
-        RestoreSourceRejection.ReplicaNotVerified => "The replica has not been verified, so it is not used for a restore.",
-        RestoreSourceRejection.ChecksumUnavailable => "The replica has no recorded SHA-256 checksum to verify its bytes against.",
-        RestoreSourceRejection.BackupTypeUnsupported => "Only a full database backup artifact can be restored directly; restore a differential or transaction log backup through the backup job's chain restore, and a physical PostgreSQL base backup cannot be restored.",
-        RestoreSourceRejection.SourceTimeZoneUnknown => RestorePlanReasons.SourceTimeZoneUnknownMessage,
-        RestoreSourceRejection.AgentTransferRequired => "The only usable replica is stored on another agent's local disk. Transferring a backup between agents is not supported: " +
-            "restore with the agent that owns the replica, or use a backup stored in central storage.",
-        _ => "No replica of this backup is reachable by the selected agent."
-    };
 }

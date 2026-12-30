@@ -64,7 +64,7 @@ public sealed class StorageCapacityAgentHostSmokeTests(PostgreSqlFixture fixture
         {
             timeout.Token.ThrowIfCancellationRequested();
             host.AssertAlive();
-            using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connection}/probe");
+            using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connection}/probe");
             Assert.Contains(queued.StatusCode, new[] { HttpStatusCode.OK, HttpStatusCode.Accepted });
             accepted = queued.StatusCode == HttpStatusCode.Accepted;
             if (!accepted) await Task.Delay(250, timeout.Token);
@@ -73,7 +73,7 @@ public sealed class StorageCapacityAgentHostSmokeTests(PostgreSqlFixture fixture
         {
             timeout.Token.ThrowIfCancellationRequested();
             host.AssertAlive();
-            using var response = await setup.Admin.GetAsync($"/api/v1/storage/connections/{connection}/capacity");
+            using var response = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connection}/capacity");
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var capacity = AgentWorld.ReadJson(response);
             if (capacity.GetProperty("status").GetString() != "Pending") return capacity;

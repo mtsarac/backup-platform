@@ -182,8 +182,7 @@ test('UserAdmin creates, extends, and revokes a BackupShare; PlatformAdmin sees 
 test('PlatformAdmin downloading an agent-direct BackupShare from /platform/shares starts the direct transfer flow instead of failing with {"sdp":null} (#270)', async ({ browser }) => {
   const runDetail = await tenant.call('GET', `/api/tenants/${tenantId}/backup-runs/${runId}`)
   const artifact = runDetail.attempts.flatMap((a: any) => a.artifacts).at(-1)
-  await tenant.call('POST', `/api/tenants/${tenantId}/backup-shares`, {
-    artifactId: artifact.id,
+  await tenant.call('POST', `/api/tenants/${tenantId}/backup-artifacts/${artifact.id}/shares`, {
     durationHours: 24,
     reason: fixmeShareReason,
   })

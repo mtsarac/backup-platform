@@ -23,7 +23,7 @@ public sealed record BackupChainView(Guid Id, string AdmissionState, Guid Anchor
 public sealed record BackupJobView(Guid Id, Guid AgentId, string Name, [property: JsonConverter(typeof(JsonStringEnumConverter<BackupOverlapPolicy>))] BackupOverlapPolicy OverlapPolicy, BackupRetryPolicyView RetryPolicy, bool Enabled, DateTimeOffset CreatedAt, BackupExecutionConfiguration Configuration, BackupPlanView? Plan = null, BackupRetentionPolicyView? Retention = null, BackupLastRunView? LastRun = null, string? AgentName = null, DateTimeOffset? NextOccurrenceAt = null, DateTimeOffset? ArchivedAt = null, bool AgentRevoked = false, BackupChainView? Chain = null, RestorePointWindowView? RestorableWindow = null, bool RestoreOnlyByDownload = false, string? Version = null, bool OlderBackupsKept = false);
 public sealed record BackupRunChainMemberView(Guid RunId, Guid ArtifactId, string BackupType, DateTimeOffset CreatedAt, long SizeBytes, decimal? FirstLsn = null, decimal? LastLsn = null);
 public sealed record BackupRunChainView(Guid Id, string AdmissionState, string? BrokenReason, IReadOnlyList<BackupRunChainMemberView> Members);
-public sealed record BackupRunView(Guid Id, Guid JobId, Guid AgentId, BackupRunViewStatus Status, string BackupType, BackupTriggerView TriggerType, BackupExecutionConfiguration Configuration, int CurrentAttemptNumber, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, DateTimeOffset? CancellationRequestedAt, string? ReasonCode, string? Reason, BackupRetryView Retry, IReadOnlyList<BackupAttemptView> Attempts, DateTimeOffset? ScheduledFor = null, double? ScheduleDelaySeconds = null, DateTimeOffset? ClaimDeadline = null, BackupRetentionPolicyView? Retention = null, string? JobName = null, string? AgentName = null, BackupReplicationView? Replication = null, BackupSizeAnomalyView? SizeAnomalyStatus = null, double? SizeAnomalyDeviationRatio = null, long? SizeAnomalyBaselineBytes = null, BackupRunChainView? Chain = null, string? FailureDetail = null, BackupSkippedFilesView? SkippedFiles = null)
+public sealed record BackupRunView(Guid Id, Guid JobId, Guid AgentId, BackupRunViewStatus Status, string BackupType, BackupTriggerView TriggerType, BackupExecutionConfiguration Configuration, int CurrentAttemptNumber, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, DateTimeOffset? CancellationRequestedAt, string? ReasonCode, BackupRetryView Retry, IReadOnlyList<BackupAttemptView> Attempts, DateTimeOffset? ScheduledFor = null, double? ScheduleDelaySeconds = null, DateTimeOffset? ClaimDeadline = null, BackupRetentionPolicyView? Retention = null, string? JobName = null, string? AgentName = null, BackupReplicationView? Replication = null, BackupSizeAnomalyView? SizeAnomalyStatus = null, double? SizeAnomalyDeviationRatio = null, long? SizeAnomalyBaselineBytes = null, BackupRunChainView? Chain = null, string? FailureDetail = null, BackupSkippedFilesView? SkippedFiles = null)
 {
     public bool IsSizeAnomaly => SizeAnomalyStatus == BackupSizeAnomalyView.SizeAnomalyWarning;
     public BackupPauseReasonView? PauseReason { get; init; }
@@ -36,8 +36,8 @@ public static class BackupSkippedFilesViewMapper
     public static BackupSkippedFilesView? ToView(this BackupPlatform.Domain.Backups.BackupSkippedFiles? skipped) =>
         skipped is null ? null : new(skipped.Count, skipped.Items.Select(item => new BackupSkippedFileEntryView(item.Path, item.Reason)).ToArray());
 }
-public sealed record BackupRetryView(int MaxAttempts, int AttemptsUsed, string State, DateTimeOffset? NextAttemptAt, string? LastFailureCode, string? LastFailureReason, bool? LastFailureRetryable, [property: JsonConverter(typeof(JsonStringEnumConverter<BackupOverlapPolicy>))] BackupOverlapPolicy OverlapPolicy, BackupRetryPolicyView Policy);
-public sealed record BackupAttemptView(Guid Id, int Number, BackupRunViewStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, string? ReasonCode, string? Reason, bool? Retryable, string? ProgressStage, double? ProgressPercent, DateTimeOffset? ProgressAt, IReadOnlyList<BackupArtifactView> Artifacts, BackupTriggerView? Trigger = null, BackupReplicationView? Replication = null, long? StagingNeededBytes = null, long? StagingAvailableBytes = null, string? FailureDetail = null, BackupSkippedFilesView? SkippedFiles = null);
+public sealed record BackupRetryView(int MaxAttempts, int AttemptsUsed, string State, DateTimeOffset? NextAttemptAt, string? LastFailureCode, bool? LastFailureRetryable, [property: JsonConverter(typeof(JsonStringEnumConverter<BackupOverlapPolicy>))] BackupOverlapPolicy OverlapPolicy, BackupRetryPolicyView Policy);
+public sealed record BackupAttemptView(Guid Id, int Number, BackupRunViewStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, string? ReasonCode, bool? Retryable, string? ProgressStage, double? ProgressPercent, DateTimeOffset? ProgressAt, IReadOnlyList<BackupArtifactView> Artifacts, BackupTriggerView? Trigger = null, BackupReplicationView? Replication = null, long? StagingNeededBytes = null, long? StagingAvailableBytes = null, string? FailureDetail = null, BackupSkippedFilesView? SkippedFiles = null);
 public sealed record BackupArtifactView(Guid Id, long SizeBytes, string SourceChecksum, string ArtifactChecksum, string ChecksumAlgorithm, DateTimeOffset CreatedAt, IReadOnlyList<BackupReplicaView> Replicas,
     string State = "Available", DateTimeOffset? AcceptedAt = null, DateTimeOffset? RetentionExpiresAt = null, DateTimeOffset? RetentionPinnedAt = null, DateTimeOffset? DeleteAfter = null, string? DeleteReason = null,
     Guid? RunId = null, Guid? JobId = null, Guid? AttemptId = null, string? JobName = null, string? DatabaseName = null, string? AgentName = null, bool CancelDeleteAllowed = false, Guid? AgentId = null, string BackupType = "Full", BackupMetadataView? BackupMetadata = null,
@@ -50,7 +50,7 @@ public sealed record BackupReplicaView(Guid Id, string StorageProvider, string S
     int DeleteAttempts = 0, string? DeleteFailureCode = null, DateTimeOffset? DeleteNextAttemptAt = null,
     string DeletionExecutor = "Backend", bool WaitingForAgent = false, Guid? StorageConnectionId = null, DateTimeOffset? DeleteAbandonedAt = null);
 public sealed record BackupReplicationView(int RequiredVerifiedReplicas, int VerifiedReplicas, int DestinationCount, string Status, bool PolicySatisfied, IReadOnlyList<BackupDestinationHealthView> Destinations);
-public sealed record BackupDestinationHealthView(string StorageProvider, Guid? StorageConnectionId, bool IsPrimary, string State, string? FailureCode, string? FailureReason, bool ObjectMayRemain, Guid? ReplicaId, string? ReplicaStatus, string? RefusalCode = null, DateTimeOffset? RefusalAt = null);
+public sealed record BackupDestinationHealthView(string StorageProvider, Guid? StorageConnectionId, bool IsPrimary, string State, string? FailureCode, bool ObjectMayRemain, Guid? ReplicaId, string? ReplicaStatus, string? RefusalCode = null, DateTimeOffset? RefusalAt = null);
 public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatformStore platformStore, TimeProvider time, BackupSchedulingOptions? scheduling = null, BackupRetentionOptions? retention = null, ITenantWrapKeyPlatformStore? wrapKeys = null,
     ArtifactRecoveryOptions? recovery = null, ITenantRecoveryKeyPlatformStore? tenantRecoveryKeys = null, IStorageCapacityProbeTrigger? probeTrigger = null)
 {
@@ -398,12 +398,12 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
     {
         var lastFailure = run.Attempts.Where(a => a.Status is BackupStatus.Failed or BackupStatus.AgentLost).OrderBy(a => a.Number).LastOrDefault();
         var retry = new BackupRetryView(run.RetryPolicy.MaxAttempts, run.CurrentAttemptNumber, run.RetryState.ToString(), run.NextAttemptAt,
-            lastFailure?.TerminalReason, Reason(lastFailure?.TerminalReason), lastFailure is null ? null : BackupFailureCodes.IsRetryable(lastFailure.TerminalReason),
+            lastFailure?.TerminalReason, lastFailure is null ? null : BackupFailureCodes.IsRetryable(lastFailure.TerminalReason),
             run.OverlapPolicy, ToView(run.RetryPolicy));
         return new(run.Id, run.JobId, run.AgentId.Value, RunStatus(run.Status, run.CancellationRequestedAt), run.BackupType, Enum.Parse<BackupTriggerView>(run.TriggerType),
             ToWire(run.Configuration), run.CurrentAttemptNumber, run.CreatedAt, run.StartedAt, run.CompletedAt, run.CancellationRequestedAt,
-            run.TerminalReason, Reason(run.TerminalReason), retry, run.Attempts.OrderBy(a => a.Number).Select(a => new BackupAttemptView(a.Id, a.Number,
-                RunStatus(a.Status, null), a.CreatedAt, a.StartedAt, a.CompletedAt, a.TerminalReason, Reason(a.TerminalReason),
+            run.TerminalReason, retry, run.Attempts.OrderBy(a => a.Number).Select(a => new BackupAttemptView(a.Id, a.Number,
+                RunStatus(a.Status, null), a.CreatedAt, a.StartedAt, a.CompletedAt, a.TerminalReason,
                 a.Status is BackupStatus.Failed or BackupStatus.AgentLost ? BackupFailureCodes.IsRetryable(a.TerminalReason) : null, a.ProgressStage, a.ProgressPercent,
                 a.ProgressAt, a.Artifacts.Select(artifact => ToView(artifact, retention, run.Id, run.JobId, run.Configuration)).ToArray(),
                 AttemptTrigger(run, a), ToView(BackupReplicationEvaluator.ForAttempt(run.Configuration, a)), a.StagingNeededBytes, a.StagingAvailableBytes, a.FailureDetail,
@@ -425,7 +425,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
 
     private static BackupReplicationView? ToView(BackupReplicationHealth? health) => health is null ? null : new(health.RequiredVerifiedReplicas, health.VerifiedReplicas,
         health.DestinationCount, health.Status, health.PolicySatisfied, [.. health.Destinations.Select(d => new BackupDestinationHealthView(
-            d.StorageProvider, d.StorageConnectionId, d.IsPrimary, d.State, d.FailureCode, Reason(d.FailureCode), d.ObjectMayRemain, d.ReplicaId, d.ReplicaStatus))]);
+            d.StorageProvider, d.StorageConnectionId, d.IsPrimary, d.State, d.FailureCode, d.ObjectMayRemain, d.ReplicaId, d.ReplicaStatus))]);
 
     private static BackupTriggerView AttemptTrigger(BackupRun run, BackupRunAttempt attempt)
     {
@@ -438,79 +438,6 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
     public static BackupRunViewStatus RunStatus(BackupStatus status, DateTimeOffset? cancellationRequestedAt) =>
         cancellationRequestedAt is not null && status is BackupStatus.Leased or BackupStatus.Running ? BackupRunViewStatus.CancellationRequested : Enum.Parse<BackupRunViewStatus>(status.ToString());
 
-    public static string AdmissionMessage(string? code) => code switch
-    {
-        BackupAdmissionDenialCodes.SubscriptionRequired => "The tenant has no active subscription; no run was started.",
-        BackupAdmissionDenialCodes.QuotaSizeUnknown => "The backup size is not yet known, so space cannot be reserved safely under the hard storage quota; no run was started. Ask an administrator to establish a size estimate.",
-        BackupAdmissionDenialCodes.StorageConnectionDisabled => "The job's storage connection is disabled; no run was started. Existing backups on it stay available.",
-        BackupAdmissionDenialCodes.StorageConnectionUnavailable => "The job's storage connection does not exist for this tenant and provider; no run was started.",
-        BackupAdmissionDenialCodes.MultiDestinationExecutionNotSupported => "This occurrence was recorded while multi-destination backup execution was not available; no run was started.",
-        BackupAdmissionDenialCodes.AgentCentralUploadUnsupported => "The job's agent has not reported support for uploading to central storage over HTTPS; update the agent and enable central upload in its configuration. No run was started.",
-        BackupAdmissionDenialCodes.AgentEngineUnsupported => "The job's agent has not reported support for the selected backup engine; no run was started.",
-        BackupAdmissionDenialCodes.DestinationCombinationUnsupported => "The job's storage destinations cannot run together as configured: the same connection is used more than once; no run was started.",
-        BackupAdmissionDenialCodes.ThreeTwoOneUnsatisfied => "The job enforces 3-2-1, but its destinations do not span at least two media classes with one off-site copy; set the media class and site of the storage connections and the job's source site, then retry. No run was started.",
-        BackupAdmissionDenialCodes.QuotaExceeded => "The backup does not fit in the remaining storage quota; no run was started.",
-        BackupAdmissionDenialCodes.SystemDatabaseMaster => "The system database master only supports a plain full backup; choose another database or remove the other backup types. No run was started.",
-        BackupAdmissionDenialCodes.SystemDatabaseTempdb => "The system database tempdb cannot be backed up; choose another database. No run was started.",
-        BackupAdmissionDenialCodes.SystemDatabaseModel => "The system database model only supports a plain full backup; choose another database or remove the other backup types. No run was started.",
-        BackupAdmissionDenialCodes.DatabaseSnapshot => "A database snapshot only supports a plain full backup; choose the source database. No run was started.",
-        BackupAdmissionDenialCodes.ChainCopyOnly => "A copy-only job cannot have differential or log backups; turn off copy-only or remove those backup types. No run was started.",
-        BackupAdmissionDenialCodes.ChainJobExists => "Another job already keeps the backup chain of this database; add the backup types to that job or disable it. No run was started.",
-        BackupAdmissionDenialCodes.ChainRequired => "There is no full backup to build on yet; run a full backup first. No run was started.",
-        BackupAdmissionDenialCodes.ChainAnchorMissing => "The full backup this one builds on is no longer available; run a new full backup.",
-        BackupAdmissionDenialCodes.RecoveryModelSimple => "The database uses the SIMPLE recovery model, which has no log backups; switch it to FULL and run a new full backup, or remove log backups. No run was started.",
-        BackupAdmissionDenialCodes.RecoveryModelUnknown => "The recovery model of the database is not known yet; run a full backup first. No run was started.",
-        BackupAdmissionDenialCodes.AgentBackupTypeUnsupported => "The job's agent has not reported support for this backup type; update the agent. No run was started.",
-        BackupAdmissionDenialCodes.BackupTypeNotInPlan => "The job's plan does not include this backup type; add it to the plan or choose another type. No run was started.",
-        BackupAdmissionDenialCodes.CopyOnlyConfirmationRequired => "This database already has a backup chain; confirm a copy-only job or add the backup types to the existing job. No run was started.",
-        _ => "No run was started for an unexpected reason; try again and, if it continues, give support the error code."
-    };
-
-
-    public static string? Reason(string? code) => code switch
-    {
-        null => null,
-        BackupFailureCodes.PreCheckFailed => "The database backup pre-check failed.",
-        BackupFailureCodes.SqlBackupFailed => "The backup could not be completed.",
-        BackupFailureCodes.VerificationFailed => "The database backup did not pass verification.",
-        BackupFailureCodes.HashFailed => "The backup checksum could not be computed.",
-        BackupFailureCodes.QuotaExceeded => "The actual backup size exceeds the space available under the hard storage quota; the destination upload was refused.",
-        BackupFailureCodes.StorageInsufficientSpace => "The backup storage does not have enough free space for this backup.",
-        BackupFailureCodes.EncryptionRequired => "The job requires encryption but the backup artifact was not encrypted.",
-        BackupFailureCodes.StorageWriteFailed => "The backup could not be written to the backup storage.",
-        BackupFailureCodes.ReplicaVerificationFailed => "The stored backup replica did not pass verification.",
-        BackupFailureCodes.DatabaseUnavailable => "The database server could not be reached.",
-        BackupFailureCodes.OperationTimedOut => "A backup operation timed out.",
-        BackupFailureCodes.StorageUnavailable => "The backup storage was temporarily unavailable.",
-        BackupFailureCodes.StorageScopeNotConfigured => "Central storage has no folder scope configured for this tenant; the platform administrator must fix the central storage setting.",
-        BackupFailureCodes.DatabaseNotFound => "The database does not exist on the server.",
-        BackupFailureCodes.InvalidConfiguration => "The backup configuration is invalid.",
-        BackupFailureCodes.UnsupportedCapability => "The database does not support a requested backup capability.",
-        BackupFailureCodes.AuthenticationFailed => "The database credentials were rejected.",
-        BackupFailureCodes.PermissionDenied => "A required permission is missing.",
-        BackupFailureCodes.ServerCertificateUntrusted => "The database server's certificate could not be verified.",
-        BackupFailureCodes.ServerTlsUnavailable => "The database server does not offer an encrypted connection; enable TLS on it or turn off connection encryption.",
-        BackupFailureCodes.NetworkDenied => "The storage destination is blocked by the network security policy; check the destination address and storage settings.",
-        BackupFailureCodes.StorageAuthenticationFailed => "The backup storage rejected the stored credentials.",
-        BackupFailureCodes.StorageHostKeyMismatch => "The backup storage server's SSH host key does not match the pinned fingerprint.",
-        BackupFailureCodes.StagingInvalid => "The staging directory is not usable.",
-        BackupFailureCodes.AgentNotConfigured => "The agent is not set up to run this backup: its staging folder, local backup folder or database client tools are missing.",
-        BackupFailureCodes.WalSegmentRemoved => "The PostgreSQL server removed WAL files that the physical backup still needed; use the Streaming backup mode or raise wal_keep_size on the server.",
-        BackupFailureCodes.SnapshotFailed => "The point-in-time snapshot of the source could not be created.",
-        BackupFailureCodes.ChainAnchorMissing => "The full backup this one builds on is no longer available, so this backup could not be kept; take a new full backup.",
-        BackupFailureCodes.ChainBroken => "The backup chain is broken, so this backup could not be kept; take a new full backup.",
-        BackupFailureCodes.ResultRefused => "The server did not accept the result because the backup program does not fit this server; update the backup program.",
-        BackupFailureCodes.ResultNotAccepted => "The server did not accept the result of the backup.",
-        BackupFailureCodes.ServerOutdated => "The backup program is newer than the server; update the server.",
-        BackupFailureCodes.Cancelled => "The backup was cancelled.",
-        BackupFailureCodes.ScheduleGraceExpired => "The scheduled backup could not start within its grace period and was dropped.",
-        BackupFailureCodes.AgentLost => "The agent lease expired before the backup completed.",
-        BackupFailureCodes.FileAccessDenied => "A file or folder to back up could not be read because of missing permissions.",
-        BackupFailureCodes.FileLocked => "A file to back up could not be read because another program is using it.",
-        BackupFailureCodes.FileBackupFailed => "The file backup could not be completed.",
-        BackupFailureCodes.StagingDiskFull => "There is no space left in the backup computer's temporary folder.",
-        _ => "The backup could not complete because of an internal error."
-    };
     public static BackupExecutionConfiguration ToWire(BackupConfiguration c) => new()
     {
         Engine = c.Engine, Database = c.Database, Host = c.Host, Port = c.Port, IntegratedSecurity = c.IntegratedSecurity,

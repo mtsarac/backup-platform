@@ -28,7 +28,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         var destination = BlockRepairDestination(setup);
         var service = CancellationService(setup, destination);
         using var shutdown = new CancellationTokenSource();
-        var execution = service.ExecuteRepairAsync(tenantId, setup.Artifact.Id, started.Operation!.Id, externalToken: shutdown.Token);
+        var execution = ExecuteAsync(service, setup.RepairStore, tenantId, setup.Artifact.Id, started.Operation!.Id, shutdown.Token);
         try
         {
             await destination.PutStarted.Task.WaitAsync(TimeSpan.FromSeconds(15));
@@ -73,7 +73,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         var cancellingService = new ReplicaRepairService(new ReplicaRepairStoreFacade(options), new ReplicaRepairStoreFacade(options), setup.Resolver, new MutableClock(BackupStoreHarness.T0), NullLogger<ReplicaRepairService>.Instance);
         Task<bool>? cancellation = null;
         using var shutdown = new CancellationTokenSource();
-        var execution = service.ExecuteRepairAsync(tenantId, setup.Artifact.Id, started.Operation!.Id, externalToken: shutdown.Token);
+        var execution = ExecuteAsync(service, setup.RepairStore, tenantId, setup.Artifact.Id, started.Operation!.Id, shutdown.Token);
         try
         {
             await destination.PutStarted.Task.WaitAsync(TimeSpan.FromSeconds(15));
@@ -117,7 +117,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         var destination = BlockRepairDestination(setup);
         var service = CancellationService(setup, destination);
         using var shutdown = new CancellationTokenSource();
-        var execution = service.ExecuteRepairAsync(tenantId, setup.Artifact.Id, started.Operation!.Id, externalToken: shutdown.Token);
+        var execution = ExecuteAsync(service, setup.RepairStore, tenantId, setup.Artifact.Id, started.Operation!.Id, shutdown.Token);
         try
         {
             await destination.PutStarted.Task.WaitAsync(TimeSpan.FromSeconds(15));
@@ -170,11 +170,11 @@ public sealed partial class ManualReplicaRepairIntegrationTests
             if (cancellationFirst)
                 cancelling = heldStore.RequestCancellationAsync(tenantId, setup.Artifact.Id, started.Operation!.Id, now, deadline.Token);
             else
-                claiming = heldStore.ClaimOperationAsync(tenantId, started.Operation!.Id, Guid.NewGuid(), "held-claim", now, TimeSpan.FromMinutes(10), deadline.Token);
+                claiming = heldStore.ClaimDueRepairAsync("held-claim", now, TimeSpan.FromMinutes(10), deadline.Token, tenantId);
 
             await gate.RowLocked.Task.WaitAsync(deadline.Token);
             cancelling ??= setup.RepairStore.RequestCancellationAsync(tenantId, setup.Artifact.Id, started.Operation!.Id, now, deadline.Token);
-            claiming ??= setup.RepairStore.ClaimOperationAsync(tenantId, started.Operation!.Id, Guid.NewGuid(), "competing-claim", now, TimeSpan.FromMinutes(10), deadline.Token);
+            claiming ??= setup.RepairStore.ClaimDueRepairAsync("competing-claim", now, TimeSpan.FromMinutes(10), deadline.Token, tenantId);
             gate.Release.TrySetResult();
             Assert.True(await cancelling);
             var claimed = await claiming;
@@ -215,7 +215,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         var tenantId = setup.Agent.TenantId;
         var started = await setup.RepairService.StartRepairAsync(tenantId, setup.Artifact.Id, new(StorageConnectionId: setup.Sftp.Id), null, default);
         Assert.True(started.Success);
-        var claimed = await setup.RepairStore.ClaimOperationAsync(tenantId, started.Operation!.Id, Guid.NewGuid(), "readmission-fault", BackupStoreHarness.T0, TimeSpan.FromMinutes(10), default);
+        var claimed = await setup.RepairStore.ClaimDueRepairAsync("readmission-fault", BackupStoreHarness.T0, TimeSpan.FromMinutes(10), default, tenantId);
         Assert.NotNull(claimed);
         var fault = new RepairAdmissionFault();
         var options = new DbContextOptionsBuilder<PlatformDbContext>(World.Options()).AddInterceptors(fault).Options;
@@ -226,7 +226,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
 
         try
         {
-            var result = await service.ExecuteRepairAsync(tenantId, setup.Artifact.Id, claimed!.Id, claimedOperation: claimed);
+            var result = await ExecuteAsync(service, setup.RepairStore, tenantId, setup.Artifact.Id, claimed!.Id, claimed: claimed);
 
             Assert.True(fault.Triggered);
             Assert.False(registrations.ContainsKey(claimed.Id));
@@ -250,8 +250,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         var tenantId = setup.Agent.TenantId;
         var now = BackupStoreHarness.T0;
         var started = await setup.RepairService.StartRepairAsync(tenantId, setup.Artifact.Id, new(StorageConnectionId: setup.Sftp.Id), null, default);
-        var claimed = await setup.RepairStore.ClaimOperationAsync(tenantId, started.Operation!.Id, Guid.NewGuid(),
-            "readmission-policy-change", now, TimeSpan.FromMinutes(10), default);
+        var claimed = await setup.RepairStore.ClaimDueRepairAsync("readmission-policy-change", now, TimeSpan.FromMinutes(10), default, tenantId);
         Assert.NotNull(claimed);
         var policy = await BackupPlatform.IntegrationTests.Quota.AdmissionTestKit.CreatePolicyAsync(World,
             QuotaEnforcementMode.WarnOnly, QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);

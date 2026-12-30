@@ -32,7 +32,6 @@ public static class WorkspaceMoveCodes
     public const string SameArea = "same_area";
     public const string StorageUnavailable = "storage_unavailable";
     public const string WorkspaceBusy = "workspace_busy";
-    public const string MountAccessActive = "mount_access_active";
     public const string MoveInProgress = "move_in_progress";
     public const string PreviousMoveUncleaned = "previous_move_uncleaned";
     public const string InsufficientSpace = "insufficient_space";

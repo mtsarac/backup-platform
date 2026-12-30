@@ -121,7 +121,6 @@ public static class FailedRunDigest
         BackupFailureCodes.ServerTlsUnavailable => tr ? "veritabanı sunucusu şifreli bağlantı sunmuyor" : "the database server does not offer an encrypted connection",
         BackupFailureCodes.NetworkDenied => tr ? "depolama hedefi ağ güvenlik kurallarınca engellendi" : "the storage destination is blocked by the network security rules",
         BackupFailureCodes.AgentNotConfigured => tr ? "yedekleme bilgisayarındaki kurulum eksik" : "the backup computer is not set up completely",
-        BackupFailureCodes.WalSegmentRemoved => tr ? "PostgreSQL sunucusu yedek için gereken günlük dosyalarını sildi" : "PostgreSQL removed log files the backup still needed",
         BackupFailureCodes.StagingInvalid => tr ? "geçici çalışma klasörü kullanılamıyor" : "the temporary working folder cannot be used",
         BackupFailureCodes.SnapshotFailed => tr ? "kaynağın anlık görüntüsü alınamadı" : "the snapshot of the source could not be created",
         BackupFailureCodes.ResultRefused => tr ? "sunucu sonucu kabul etmedi, yedekleme programı güncellenmeli" : "the server refused the result, update the backup program",

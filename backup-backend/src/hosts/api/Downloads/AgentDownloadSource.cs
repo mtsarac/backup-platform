@@ -9,6 +9,7 @@ using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Downloads;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Restores;
 using BackupPlatform.StorageProviders.Abstractions;
 
 namespace BackupPlatform.Api.Downloads;
@@ -122,8 +123,7 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
             ? Array.Empty<BackupReplica>()
             : artifact.Replicas
                 .Where(replica => replica.Id != session.ReplicaId && replica.TenantId == session.TenantId && replica.ArtifactId == session.ArtifactId &&
-                    replica.Status == BackupReplicaStatus.Available && replica.VerificationState == "Verified" &&
-                    replica.Checksum == session.Checksum && replica.SizeBytes == session.SizeBytes)
+                    SoundCopy.IsSound(RestoreSource.From(artifact, replica) with { ArtifactChecksum = session.Checksum, ArtifactSizeBytes = session.SizeBytes }, time.GetUtcNow()))
                 .OrderBy(replica => ReplicaRepairSourceEvaluator.GetProviderPriority(replica.StorageProvider))
                 .ThenBy(replica => replica.CreatedAt)
                 .ToArray();

@@ -20,8 +20,6 @@ public sealed class SftpStorageProvider : IStorageProvider, IDefaultFolderProvid
     public static StorageCapabilities SftpCapabilities { get; } = new([
         StorageCapabilityIds.Read,
         StorageCapabilityIds.Delete,
-        StorageCapabilityIds.AtomicPublish,
-        StorageCapabilityIds.Resume,
         StorageCapabilityIds.VerifyAbsence
     ]);
     public const int MaximumFolderEntries = 500;

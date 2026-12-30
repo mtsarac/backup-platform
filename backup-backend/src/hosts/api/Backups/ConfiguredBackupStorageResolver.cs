@@ -91,7 +91,7 @@ public sealed class ConfiguredBackupStorageResolver : IBackupStorageResolver
         TenantId tenantId, Guid connectionId, IServiceScopeFactory scopes, SftpConnectionProviderFactory factory) : IStorageProvider
     {
         private static readonly StorageCapabilities Supported = new([
-            StorageCapabilityIds.Read, StorageCapabilityIds.Delete, StorageCapabilityIds.AtomicPublish, StorageCapabilityIds.VerifyAbsence]);
+            StorageCapabilityIds.Read, StorageCapabilityIds.Delete, StorageCapabilityIds.VerifyAbsence]);
 
         public StorageProviderId Id { get; } = new(StorageProviderTypes.Sftp);
         public StorageTopology Topology => StorageTopology.BackendRelayed;
@@ -152,7 +152,7 @@ public sealed class ConfiguredBackupStorageResolver : IBackupStorageResolver
         TenantId tenantId, Guid connectionId, IServiceScopeFactory scopes, GoogleDriveConnectionProviderFactory factory) : IStorageProvider
     {
         private static readonly StorageCapabilities Supported = new([
-            StorageCapabilityIds.Read, StorageCapabilityIds.Delete, StorageCapabilityIds.AtomicPublish, StorageCapabilityIds.VerifyAbsence]);
+            StorageCapabilityIds.Read, StorageCapabilityIds.Delete, StorageCapabilityIds.VerifyAbsence]);
 
         public StorageProviderId Id { get; } = new(StorageProviderTypes.GoogleDrive);
         public StorageTopology Topology => StorageTopology.BackendRelayed;
@@ -207,7 +207,7 @@ public sealed class ConfiguredBackupStorageResolver : IBackupStorageResolver
         public StorageProviderId Id { get; } = new(providerType);
         public StorageTopology Topology => StorageTopology.AgentDirect;
         public StorageCapabilities Capabilities { get; } = new([StorageCapabilityIds.Read, StorageCapabilityIds.Delete,
-            StorageCapabilityIds.AtomicPublish, StorageCapabilityIds.VerifyAbsence]);
+            StorageCapabilityIds.VerifyAbsence]);
         public Task<StorageObjectMetadata> PutAsync(StorageObjectKey key, Stream content, StoragePutOptions options, IProgress<long>? progress, CancellationToken token) =>
             ExecuteAsync((provider, cancellation) => provider.PutAsync(key, content, options, progress, cancellation), token);
         public Task<bool> ExistsAsync(StorageObjectKey key, CancellationToken token) => ExecuteAsync((provider, cancellation) => provider.ExistsAsync(key, cancellation), token);

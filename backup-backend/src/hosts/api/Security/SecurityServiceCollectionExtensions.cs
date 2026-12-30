@@ -161,7 +161,6 @@ public static class SecurityServiceCollectionExtensions
         services.AddSingleton<BackupPlatform.Api.Endpoints.CentralUploadFaults>();
         services.AddScoped<IBackupUiStore, PostgreSqlBackupUiStore>();
         services.AddScoped<IBackupHealthStore, PostgreSqlBackupHealthStore>();
-        services.AddScoped<IBackupHealthPlatformStore, PostgreSqlBackupHealthPlatformStore>();
         services.AddScoped<BackupHealthEvaluator>();
         services.AddScoped<ITenantWrapKeyStore, PostgreSqlTenantWrapKeyStore>();
         services.AddScoped<ITenantWrapKeyPlatformStore, PostgreSqlTenantWrapKeyPlatformStore>();
@@ -290,10 +289,6 @@ public static class SecurityServiceCollectionExtensions
             var config = provider.GetRequiredService<IConfiguration>().GetSection(BackupPlatform.Api.Backups.GoogleDrivePlatformOptions.SectionName);
             return Microsoft.Extensions.Options.Options.Create(config.Get<BackupPlatform.Api.Backups.GoogleDrivePlatformOptions>() ?? new());
         });
-        services.TryAddSingleton<BackupPlatform.Api.Backups.PostgreSqlGoogleDriveStagingStore>();
-        services.TryAddSingleton<BackupPlatform.StorageProviders.GoogleDrive.IGoogleDriveStagingStore>(provider =>
-            provider.GetRequiredService<BackupPlatform.Api.Backups.PostgreSqlGoogleDriveStagingStore>());
-        services.AddHostedService(provider => provider.GetRequiredService<BackupPlatform.Api.Backups.PostgreSqlGoogleDriveStagingStore>());
         services.TryAddSingleton<BackupPlatform.StorageProviders.GoogleDrive.IGoogleDriveFileCatalog>(provider =>
             new BackupPlatform.Api.Backups.EfGoogleDriveFileCatalog(
                 provider.GetRequiredService<Microsoft.EntityFrameworkCore.DbContextOptions<PlatformDbContext>>(),
@@ -306,7 +301,6 @@ public static class SecurityServiceCollectionExtensions
             var secretStore = provider.GetRequiredService<ISecretStore>();
             var dbOptions = provider.GetRequiredService<Microsoft.EntityFrameworkCore.DbContextOptions<PlatformDbContext>>();
             return new BackupPlatform.Api.Backups.GoogleDriveConnectionProviderFactory(http, options, catalog, secretStore, dbOptions,
-                provider.GetRequiredService<BackupPlatform.StorageProviders.GoogleDrive.IGoogleDriveStagingStore>(),
                 provider.GetRequiredService<ILogger<BackupPlatform.Api.Backups.GoogleDriveConnectionProviderFactory>>());
         });
         services.AddScoped(provider =>
@@ -339,7 +333,6 @@ public static class SecurityServiceCollectionExtensions
         services.TryAddSingleton<BackupPlatform.Api.Storage.StorageAreaCatalog>();
         services.TryAddSingleton<BackupPlatform.Api.Storage.IStorageAreaCatalog>(provider => provider.GetRequiredService<BackupPlatform.Api.Storage.StorageAreaCatalog>());
         services.TryAddSingleton<BackupPlatform.Application.Backups.IWorkspaceStorageResolver, BackupPlatform.Api.Storage.StorageAreaWorkspaceResolver>();
-        services.AddScoped<BackupPlatform.Api.Storage.StorageAreaAssignmentService>();
         services.TryAddScoped<BackupPlatform.Application.Platform.IWorkspacePlacement, BackupPlatform.Api.Storage.WorkspacePlacementService>();
         services.AddHostedService<BackupPlatform.Api.Storage.StorageAreaCatalogRefreshService>();
         services.TryAddSingleton(provider =>

@@ -36,7 +36,6 @@ public static class BackupEndpoints
         tenant.MapGet("/backup-jobs/{jobId:guid}/restore-points", ListRestorePointsAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestorePointResolution>();
         tenant.MapPost("/backup-jobs/{jobId:guid}/restore-precheck", PrecheckRestorePlanAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<RestorePlanPrecheckView>();
         tenant.MapPut("/backup-jobs/{jobId:guid}/plan", ChangePlanAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
-        tenant.MapGet("/backup-jobs/{jobId:guid}/schedule/occurrences", ListOccurrencesAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupOccurrenceView[]>();
         tenant.MapGet("/backup-jobs/{jobId:guid}/history", ListJobHistoryAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).WithListQuery().Produces<BackupJobHistoryPage>();
         tenant.MapPut("/backup-jobs/{jobId:guid}/retention", ChangeRetentionAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status409Conflict);
         tenant.MapPost("/backup-jobs/{jobId:guid}/enable", EnableAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).AddEndpointFilter(ArchivedJobConflictAsync).Produces<BackupJobView>();
@@ -49,8 +48,6 @@ public static class BackupEndpoints
         tenant.MapPost("/backup-runs/{runId:guid}/retry", RetryAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<BackupRunView>();
         tenant.MapPost("/backup-runs/{runId:guid}/pause", PauseAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
         tenant.MapPost("/backup-runs/{runId:guid}/resume", ResumeAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        endpoints.MapPost("/api/backups/runs/{runId:guid}/pause", PauseBrowserAsync).RequireAuthorization();
-        endpoints.MapPost("/api/backups/runs/{runId:guid}/resume", ResumeBrowserAsync).RequireAuthorization();
         return endpoints;
     }
 
@@ -267,13 +264,6 @@ public static class BackupEndpoints
         return job is null ? Results.NotFound() : Results.Ok(job);
     }
 
-    private static async Task<IResult> ListOccurrencesAsync(Guid jobId, int? limit, ITenantContext tenant, BackupScheduleService schedules, CancellationToken cancellationToken)
-    {
-        if (limit is < 1 or > 100) return Invalid("Limit must be between 1 and 100.");
-        var occurrences = await schedules.ListOccurrencesAsync(tenant.TenantId!, jobId, limit ?? 50, cancellationToken);
-        return occurrences is null ? Results.NotFound() : Results.Ok(occurrences);
-    }
-
     private static async Task<IResult> ListJobHistoryAsync(Guid jobId, string? type, string? result, [AsParameters] ListParams list,
         ITenantContext tenant, IBackupUiStore views, TimeProvider time, CancellationToken cancellationToken)
     {
@@ -298,7 +288,7 @@ public static class BackupEndpoints
             case BackupStartOutcome.SkippedOverlap:
                 return Results.Conflict(new { error = "overlap_skipped", message = "The job's overlap policy is Skip and another run of this job is active; no run was started.", activeRunId = result.ActiveRunId });
             case BackupStartOutcome.AdmissionDenied:
-                return Results.Conflict(new { error = "admission_denied", code = result.DenialCode, message = BackupOrchestrator.AdmissionMessage(result.DenialCode) });
+                return Results.Conflict(new { error = "admission_denied", code = result.DenialCode });
             default:
                 await HintAsync(push, result.Run!.AgentId, "WorkAvailable", logger);
                 return Results.Ok(BackupOrchestrator.ToView(result.Run, (await store.GetJobAsync(tenant.TenantId!, jobId, cancellationToken))?.RetentionPolicy));
@@ -346,27 +336,6 @@ public static class BackupEndpoints
             BackupMutationResult.NotFound => Results.NotFound(),
             _ => Results.Conflict(new { error = "invalid_run_state" })
         };
-
-    private static Task<IResult> PauseBrowserAsync(Guid runId, IBackupRunPlatformStore store, BackupPlatform.Tenancy.TenantResolutionService resolution,
-        HttpContext context, IAuthorizationService authorization, TimeProvider time, ICurrentUser user, CancellationToken cancellationToken) =>
-        SetBrowserPauseAsync(runId, store, resolution, context, authorization, time, user, false, cancellationToken);
-    private static Task<IResult> ResumeBrowserAsync(Guid runId, IBackupRunPlatformStore store, BackupPlatform.Tenancy.TenantResolutionService resolution,
-        HttpContext context, IAuthorizationService authorization, TimeProvider time, ICurrentUser user, CancellationToken cancellationToken) =>
-        SetBrowserPauseAsync(runId, store, resolution, context, authorization, time, user, true, cancellationToken);
-    private static async Task<IResult> SetBrowserPauseAsync(Guid runId, IBackupRunPlatformStore lookup, BackupPlatform.Tenancy.TenantResolutionService resolution,
-        HttpContext context, IAuthorizationService authorization, TimeProvider time, ICurrentUser user, bool resume, CancellationToken cancellationToken)
-    {
-        var tenantId = await lookup.FindRunTenantAsync(runId, cancellationToken);
-        if (tenantId is null || !await BackupHealthEndpoints.AuthorizeResolvedTenantAsync(tenantId, resolution, context, authorization, cancellationToken))
-            return Results.NotFound();
-        var store = context.RequestServices.GetRequiredService<IBackupRunStore>();
-        return await store.SetPauseAsync(tenantId, runId, resume, time.GetUtcNow(), cancellationToken, user.UserId) switch
-        {
-            BackupMutationResult.Accepted => Results.Ok(),
-            BackupMutationResult.NotFound => Results.NotFound(),
-            _ => Results.Conflict(new { error = "invalid_run_state" })
-        };
-    }
 
     private static async Task<IResult> CancelAsync(Guid runId, ITenantContext tenant, BackupOrchestrator service,
         IBackupRunStore store, IAgentPushDispatcher push, ILogger<BackupOrchestrator> logger, ICurrentUser currentUser, CancellationToken cancellationToken)

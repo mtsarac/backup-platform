@@ -133,7 +133,6 @@ public sealed class FeatureFlagsApiIntegrationTests(PostgreSqlFixture fixture) :
             (HttpMethod.Get, $"{storage}/{storageId}", null),
             (HttpMethod.Put, $"{storage}/{storageId}", new { name = "changed" }),
             (HttpMethod.Post, $"{storage}/{storageId}/test", null),
-            (HttpMethod.Get, $"/api/v1/storage/connections/{storageId}/capacity", null),
             (HttpMethod.Get, $"/api/platform/storage-connections/{storageId}", null),
             (HttpMethod.Get, $"{channels}/{channelId}", null),
             (HttpMethod.Put, $"{channels}/{channelId}", new { name = "changed" }),

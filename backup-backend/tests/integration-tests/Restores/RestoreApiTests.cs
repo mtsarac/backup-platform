@@ -72,8 +72,6 @@ public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<P
         Assert.Equal("Succeeded", StatusOf(done));
         Assert.Equal("Online", done.GetProperty("targetState").GetString());
         Assert.Equal(JsonValueKind.Null, done.GetProperty("failureCode").ValueKind);
-        Assert.Equal(JsonValueKind.Null, done.GetProperty("reason").ValueKind);
-        Assert.Equal("The restored database is online.", done.GetProperty("targetStateSummary").GetString());
         Assert.False(done.GetProperty("replicaPinned").GetBoolean());
         Assert.NotEqual(JsonValueKind.Null, done.GetProperty("completedAt").ValueKind);
         Assert.Equal("ONLINE", Property(done, "result", "databaseState").GetString());
@@ -362,7 +360,7 @@ public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<P
     }
 
     [Fact]
-    public async Task AnAgentLocalBackupOfAnotherAgentIsRefusedWithAnExplicitTransferMessage()
+    public async Task AnAgentLocalBackupOfAnotherAgentIsRefusedWithAnExplicitTransferCode()
     {
         await using var scenario = await CreateAsync(fixture);
         var backup = await scenario.AcceptBackupAsync(agentLocal: true);
@@ -375,11 +373,7 @@ public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<P
         foreach (var response in new[] { automatic, named })
         {
             Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
-            var json = AgentWorld.ReadJson(response);
-            Assert.Equal("agent_transfer_required", json.GetProperty("error").GetString());
-            var message = json.GetProperty("message").GetString()!;
-            Assert.Contains("another agent", message);
-            Assert.Contains("not supported", message);
+            Assert.Equal("agent_transfer_required", AgentWorld.ReadJson(response).GetProperty("error").GetString());
         }
         Assert.Null(await scenario.PollRestoreAsync(sibling));
         Assert.Equal(HttpStatusCode.Accepted, (await scenario.StartRawAsync(backup.ArtifactId, scenario.Body(), "k3")).StatusCode);
@@ -454,9 +448,7 @@ public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<P
 
         Assert.Equal("Cancelled", StatusOf(cancelled));
         Assert.Equal("Cancelled", cancelled.GetProperty("failureCode").GetString());
-        Assert.Equal("The restore was cancelled.", cancelled.GetProperty("reason").GetString());
         Assert.Equal("NotModified", cancelled.GetProperty("targetState").GetString());
-        Assert.Equal("The target server was not modified.", cancelled.GetProperty("targetStateSummary").GetString());
         Assert.False(cancelled.GetProperty("replicaPinned").GetBoolean());
         Assert.Equal(cancelled.GetProperty("completedAt").GetDateTimeOffset(), again.GetProperty("completedAt").GetDateTimeOffset());
         Assert.Null(await scenario.PollRestoreAsync());
@@ -490,14 +482,13 @@ public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<P
         var done = await scenario.RestoreAsync(restoreId);
         Assert.Equal("Cancelled", StatusOf(done));
         Assert.Equal("PartiallyRestored", done.GetProperty("targetState").GetString());
-        Assert.False(string.IsNullOrWhiteSpace(done.GetProperty("targetStateSummary").GetString()));
         Assert.Equal("RESTORING", Property(done, "result", "databaseState").GetString());
         Assert.Contains("not usable", Property(done, "result", "targetStateNote").GetString());
         Assert.False(done.GetProperty("replicaPinned").GetBoolean());
     }
 
     [Fact]
-    public async Task AFailedRestoreShowsAFixedReasonAndTheTargetStateTheAgentReported()
+    public async Task AFailedRestoreShowsItsCodeAndTheTargetStateTheAgentReported()
     {
         await using var scenario = await CreateAsync(fixture);
         var backup = await scenario.AcceptBackupAsync();
@@ -508,7 +499,6 @@ public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<P
         var done = await scenario.RestoreAsync(created.GetProperty("id").GetGuid());
         Assert.Equal("Failed", StatusOf(done));
         Assert.Equal("ChecksumMismatch", done.GetProperty("failureCode").GetString());
-        Assert.Equal("The backup file does not match its recorded checksum; nothing was restored.", done.GetProperty("reason").GetString());
         Assert.Equal("NotModified", done.GetProperty("targetState").GetString());
         Assert.Equal("ChecksumMismatch", done.GetProperty("attempts")[0].GetProperty("failureCode").GetString());
     }
@@ -662,7 +652,6 @@ public sealed class RestoreApiTests(PostgreSqlFixture fixture) : IClassFixture<P
         var view = await scenario.RestoreAsync(lost, await scenario.SessionAsync());
         Assert.Equal("AgentLost", StatusOf(view));
         Assert.Equal("AgentLost", view.GetProperty("failureCode").GetString());
-        Assert.Equal("The agent lease expired before the restore completed.", view.GetProperty("reason").GetString());
         Assert.Equal("Unknown", view.GetProperty("targetState").GetString());
         Assert.False(view.GetProperty("replicaPinned").GetBoolean());
         using var late = await scenario.CompleteRawAsync(task, Completion(task));

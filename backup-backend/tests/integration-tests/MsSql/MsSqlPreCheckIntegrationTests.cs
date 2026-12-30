@@ -3,7 +3,6 @@ using BackupPlatform.BackupProviders.MSSQL;
 using BackupPlatform.BackupProviders.MSSQL.Capabilities;
 using BackupPlatform.BackupProviders.MSSQL.Discovery;
 using BackupPlatform.BackupProviders.MSSQL.PreChecks;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.MsSql;
 
@@ -225,46 +224,6 @@ public sealed class MsSqlPreCheckIntegrationTests(MsSqlFixture fixture)
         Assert.False(bad.CanProceed);
     }
 
-    [Fact]
-    public async Task ExtensionsRunAfterTheBuiltInChecksAndTheirItemsAreAggregated()
-    {
-        var extension = new RecordingExtension();
-        var provider = new SqlServerBackupProvider(NullLogger<SqlServerBackupProvider>.Instance, [extension]);
-        var request = new FullBackupPreCheckRequest(fixture.OnlineFull, staging: fixture.Staging);
-
-        var report = await provider.PreCheckFullBackupAsync(fixture.Settings, fixture.Admin, request, CancellationToken.None);
-
-        Assert.Equal(request, extension.Context?.Request);
-        Assert.Equal(fixture.OnlineFull, extension.Context?.Database.Name);
-        Assert.Equal("staging.path-server-writable", report.Items[^1].CheckId);
-        Assert.Equal(BackupPreCheckStatus.Warning, report.Items[^1].Status);
-    }
-
-    [Fact]
-    public async Task AnExtensionThatThrowsBecomesAFailedItemNotAnException()
-    {
-        var provider = new SqlServerBackupProvider(NullLogger<SqlServerBackupProvider>.Instance, [new ThrowingExtension()]);
-
-        var report = await provider.PreCheckFullBackupAsync(fixture.Settings, fixture.Admin, new FullBackupPreCheckRequest(fixture.OnlineFull), CancellationToken.None);
-
-        var item = report.Items[^1];
-        Assert.Equal(BackupPreCheckStatus.Failed, item.Status);
-        Assert.Equal(SqlServerPreCheckReasons.ExtensionFailed, item.ReasonCode);
-        Assert.DoesNotContain("password=hunter2", item.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task ExtensionsDoNotRunWhenTheServerCannotBeAuthenticated()
-    {
-        var extension = new RecordingExtension();
-        var provider = new SqlServerBackupProvider(NullLogger<SqlServerBackupProvider>.Instance, [extension]);
-        var wrong = new PasswordDatabaseCredential(fixture.Admin.UserName, new DatabaseSecret("nope"));
-
-        await provider.PreCheckFullBackupAsync(fixture.Settings, wrong, new FullBackupPreCheckRequest(fixture.OnlineFull), CancellationToken.None);
-
-        Assert.Null(extension.Context);
-    }
-
     private Task<BackupPreCheckReport> PreCheckAsync(DatabaseCredential credential, string database) =>
         _provider.PreCheckFullBackupAsync(fixture.Settings, credential, new FullBackupPreCheckRequest(database), CancellationToken.None);
 
@@ -273,24 +232,4 @@ public sealed class MsSqlPreCheckIntegrationTests(MsSqlFixture fixture)
 
     private static string Describe(BackupPreCheckReport report) =>
         string.Join("; ", report.Items.Select(item => $"{item.CheckId}={item.Status}:{item.ReasonCode}"));
-
-    private sealed class RecordingExtension : ISqlServerPreCheckExtension
-    {
-        public SqlServerPreCheckContext? Context { get; private set; }
-
-        public Task<IReadOnlyList<BackupPreCheckItem>> CheckAsync(SqlServerPreCheckContext context, CancellationToken cancellationToken)
-        {
-            Context = context;
-            return Task.FromResult<IReadOnlyList<BackupPreCheckItem>>(
-            [
-                new BackupPreCheckItem("staging.path-server-writable", BackupPreCheckStatus.Warning, "not-probed", "Not probed by this test extension.")
-            ]);
-        }
-    }
-
-    private sealed class ThrowingExtension : ISqlServerPreCheckExtension
-    {
-        public Task<IReadOnlyList<BackupPreCheckItem>> CheckAsync(SqlServerPreCheckContext context, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("password=hunter2");
-    }
 }

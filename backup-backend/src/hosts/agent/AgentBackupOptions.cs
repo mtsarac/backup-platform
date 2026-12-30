@@ -1,5 +1,4 @@
 using BackupPlatform.BackupProviders.Abstractions.Database;
-using BackupPlatform.BackupProviders.PostgreSql.Tools;
 
 namespace BackupPlatform.Agent.Host;
 
@@ -25,7 +24,6 @@ public sealed class AgentBackupOptions
 public sealed class AgentPostgreSqlOptions
 {
     public string? ClientToolsDirectory { get; set; }
-    public PostgreSqlBackupMode BackupMode { get; set; } = PostgreSqlBackupMode.Logical;
 
     public double StagingSpaceMultiplier { get; set; } = 2.0;
 }

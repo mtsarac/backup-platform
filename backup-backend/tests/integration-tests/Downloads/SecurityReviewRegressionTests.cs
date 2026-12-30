@@ -282,7 +282,7 @@ public sealed class SecurityReviewRegressionTests(PostgreSqlFixture fixture) : I
         var keys = scenario.World.Factory.Services.GetRequiredService<BackupPlatform.Application.Backups.ITenantWrapKeyPlatformStore>();
         var artifactId = Guid.Parse(scenario.ArtifactPath.Split('/').Last());
         var (artifact, replica, _, encrypted) = await BackupPlatform.Api.Downloads.BackupArchiveAccess.ResolveAsync(
-            scenario.TenantId, artifactId, store, storage, keys, default);
+            scenario.TenantId, artifactId, store, storage, keys, DateTimeOffset.UtcNow, default);
 
         var indexService = new BackupPlatform.Api.Downloads.BackupArchiveIndexService(
             new BackupPlatform.Api.Downloads.BackupArchiveIndexCache(),

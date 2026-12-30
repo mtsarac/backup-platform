@@ -12,7 +12,6 @@ services:
       - "${PUBLIC_HOST}:${E2E_MTLS_PORT:?set E2E_MTLS_PORT in .env.e2e}:5001"
     volumes: !override
       - api_dp_keys:/app/dp-keys
-      - api_gdrive_staging:/app/gdrive-staging
       - ./docs/test-environment/certs/ca-bundle.pem:/etc/ssl/e2e-ca-bundle.pem:ro
       - ./docs/test-environment/certs/mtls:/etc/e2e-mtls:ro
       - frontend_certs:/etc/e2e-tls:ro

@@ -32,7 +32,7 @@ DATA_DIR=/srv/backup-platform-data
 DC="docker compose -f deploy/docker-compose.traefik.yml --env-file .env"
 umask 077
 install -d -m 0700 "$DATA_DIR"
-install -d -m 0700 -o 1654 -g 1654 "$DATA_DIR"/dp-keys "$DATA_DIR"/gdrive-staging "$DATA_DIR"/agent-updates
+install -d -m 0700 -o 1654 -g 1654 "$DATA_DIR"/dp-keys "$DATA_DIR"/agent-updates
 install -d -m 0755 -o 70 -g 70 "$DATA_DIR"/postgres
 ```
 
@@ -190,7 +190,7 @@ Host directories and mounts must already exist before this step.
 
 Areas live only in the database. A new workspace is placed on the healthy enabled area with the most allocatable bytes, then by name, then by identifier. Areas on the same physical volume share one allocatable budget. A tenant never sees or chooses an area. `Backups__Storage__Central__AllTenants` is true by default and gives each tenant its own scope under its assigned area; `Backups__Storage__Central__TenantScopes__<tenant-id-without-hyphens>` pins a specific scope and overrides the derived one. With AllTenants false, a tenant without a pinned scope has no central folder and its uploads fail until the platform administrator fixes the setting. The tenant ID in the environment variable omits hyphens.
 
-Moving a workspace between areas requires an explicit maintenance confirmation for that workspace. The move takes a durable fence, drains active streams for up to `Storage__Move:DrainTimeoutSeconds` (default 60), refuses with `workspace_busy` if they do not drain, and refuses with `mount_access_active` while direct mount access is active. After a full SHA-256 verification of every copied file, one transaction switches the binding, then cleanup removes the source idempotently. A failed move leaves the workspace on its source; a restart restores the fence before serving work and resumes the move. `cleanup_failed` stays visible and can be retried from the UI while the workspace serves from the target. See [CENTRAL-STORAGE-MOUNT.md](../backup-backend/CENTRAL-STORAGE-MOUNT.md) for the optional mount guard and its limits.
+Moving a workspace between areas requires an explicit maintenance confirmation for that workspace. The move takes a durable fence, drains active streams for up to `Storage__Move:DrainTimeoutSeconds` (default 60), and refuses with `workspace_busy` if they do not drain. After a full SHA-256 verification of every copied file, one transaction switches the binding, then cleanup removes the source idempotently. A failed move leaves the workspace on its source; a restart restores the fence before serving work and resumes the move. `cleanup_failed` stays visible and can be retried from the UI while the workspace serves from the target. See [CENTRAL-STORAGE-MOUNT.md](../backup-backend/CENTRAL-STORAGE-MOUNT.md) for the optional mount guard and its limits.
 
 ## Mail
 
@@ -238,7 +238,7 @@ Signed agent updates use ECDSA P-256 release keys.
 * `migrations` fails with `relation "audit_events" already exists`: the database is a pre-v0.5 test install. There is no upgrade path; remove the old database and volumes and install from scratch.
 * Readiness fails: query `/health/ready` for the stable check code. `database` means PostgreSQL is unreachable, `migrations` means the entrypoint was skipped or failed, and `storage` means no enabled area is usable. An administrator sees the per-area reason in System status.
 * A storage area reports missing, not a mount, not writable or out of space: fix the host mount or permissions, then retry. A lost mount must never be replaced by an empty directory on the host disk. If the API container was created before the mount was remounted, recreate only the API container: `$DC up -d --no-deps --force-recreate api`.
-* A move is refused: check `workspace_busy` (active streams did not drain within `Storage__Move:DrainTimeoutSeconds`), `mount_access_active` (disable direct mount access for that workspace), or `insufficient_space` (target volume plus reserve). A `cleanup_failed` move serves from the target and its cleanup can be retried in the UI.
+* A move is refused: check `workspace_busy` (active streams did not drain within `Storage__Move:DrainTimeoutSeconds`) or `insufficient_space` (target volume plus reserve). A `cleanup_failed` move serves from the target and its cleanup can be retried in the UI.
 * Email or webhook alerts do not arrive: check `Notifications__PublicBaseUrl`, the platform transport settings under Platform settings, Notifications, the per-hour cap overflow under Platform settings, Failed deliveries, and the retry state there. Secrets are never shown in delivery records.
 * Recovery kit: see [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md).
 

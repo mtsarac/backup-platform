@@ -7,28 +7,8 @@ public interface IGoogleDriveStagingStore
     Task<GoogleDriveStagedFile> StageAsync(Stream content, long expectedLength, ContentChecksum checksum, CancellationToken token);
 }
 
-public sealed class GoogleDriveStagedFile : IAsyncDisposable
+public sealed class GoogleDriveStagedFile(string path, Action delete) : IDisposable
 {
-    private readonly Func<ValueTask> _disposeAsync;
-    private readonly object _disposeLock = new();
-    private Task? _disposeTask;
-
-    public GoogleDriveStagedFile(string path, CancellationToken cancellationToken, Func<ValueTask> disposeAsync)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        Path = path;
-        CancellationToken = cancellationToken;
-        _disposeAsync = disposeAsync ?? throw new ArgumentNullException(nameof(disposeAsync));
-    }
-
-    public string Path { get; }
-    public CancellationToken CancellationToken { get; }
-
-    public ValueTask DisposeAsync()
-    {
-        lock (_disposeLock)
-        {
-            return new ValueTask(_disposeTask ??= _disposeAsync().AsTask());
-        }
-    }
+    public string Path { get; } = path;
+    public void Dispose() => delete();
 }

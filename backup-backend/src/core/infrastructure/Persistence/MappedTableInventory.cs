@@ -86,8 +86,6 @@ public static class MappedTableInventory
             "a user notification has no tenant column; its event carries the tenant, the recipient reads and acknowledges only own rows, and server side routing writes rows inside the tenant transaction"),
         new("workspace_fences", MappedTableAccess.TenantSensitiveSpecialCase,
             WorkspacePolicyText, WorkspaceBasis),
-        new("workspace_mount_access", MappedTableAccess.TenantSensitiveSpecialCase,
-            WorkspacePolicyText, WorkspaceBasis)
     ];
 
     public static IReadOnlyList<MappedTable> Tables { get; } = Build();

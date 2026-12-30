@@ -12,7 +12,6 @@ public sealed class MsSqlCapabilityIntegrationTests(MsSqlFixture fixture)
     private const int CannotOpenDevice = 3201;
     private const int NoBaseBackupForDifferential = 3035;
     private const int NoBaseBackupForLog = 4214;
-    private const int CertificateNotFound = 15151;
 
     private readonly SqlServerBackupProvider _provider = MsSqlCollection.CreateProvider();
 
@@ -21,7 +20,7 @@ public sealed class MsSqlCapabilityIntegrationTests(MsSqlFixture fixture)
     {
         var discovery = await _provider.DiscoverAsync(fixture.Settings, fixture.Admin, CancellationToken.None);
 
-        Assert.Equal(9, discovery.Capabilities.Count);
+        Assert.Equal(6, discovery.Capabilities.Count);
         Assert.Equal(DatabaseCapabilitySupport.Supported, discovery.Capabilities.SupportOf(SqlServerCapabilityIds.FullBackup));
     }
 
@@ -32,7 +31,6 @@ public sealed class MsSqlCapabilityIntegrationTests(MsSqlFixture fixture)
         var capabilities = SqlServerCapabilityEvaluator.EvaluateInstance(instance);
         var target = $"TO DISK = N'{directory}'";
         var database = $"[{fixture.OnlineFull}]";
-        var certificate = $"bp_it_no_such_cert_{Guid.NewGuid():N}";
 
         var claims = new (DatabaseCapabilityId Id, string Statement, int AcceptedError)[]
         {
@@ -41,9 +39,7 @@ public sealed class MsSqlCapabilityIntegrationTests(MsSqlFixture fixture)
             (SqlServerCapabilityIds.CopyOnly, $"BACKUP DATABASE {database} {target} WITH COPY_ONLY", CannotOpenDevice),
             (SqlServerCapabilityIds.BackupCompression, $"BACKUP DATABASE {database} {target} WITH COMPRESSION", CannotOpenDevice),
             (SqlServerCapabilityIds.DifferentialBackup, $"BACKUP DATABASE {database} {target} WITH DIFFERENTIAL", NoBaseBackupForDifferential),
-            (SqlServerCapabilityIds.LogBackup, $"BACKUP LOG {database} {target}", NoBaseBackupForLog),
-            (SqlServerCapabilityIds.BackupEncryption,
-                $"BACKUP DATABASE {database} {target} WITH ENCRYPTION (ALGORITHM = AES_256, SERVER CERTIFICATE = [{certificate}])", CertificateNotFound)
+            (SqlServerCapabilityIds.LogBackup, $"BACKUP LOG {database} {target}", NoBaseBackupForLog)
         };
 
         foreach (var (id, statement, acceptedError) in claims)

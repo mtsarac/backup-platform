@@ -76,9 +76,7 @@ public sealed class ScheduledAdmissionIntegrationTests(PostgreSqlFixture fixture
         var occurrence = Assert.Single(await _kit.OccurrencesAsync(scheduled.Job));
         Assert.Equal((H(1), BackupOccurrenceOutcome.AdmissionDenied, code, H(1, 20)), (occurrence.ScheduledAt, occurrence.Outcome, occurrence.Reason, occurrence.DecidedAt));
         Assert.Null(occurrence.RunId);
-        var view = BackupScheduleService.ToView(occurrence);
-        Assert.Equal(("AdmissionDenied", code, 1200d), (view.Outcome, view.Reason, view.DelaySeconds));
-        Assert.Null(view.RunId);
+        Assert.Equal(("AdmissionDenied", code, 1200d), (occurrence.Outcome.ToString(), occurrence.Reason, (occurrence.DecidedAt - occurrence.ScheduledAt).TotalSeconds));
         var request = Assert.Single(scheduled.Admission.Requests);
         Assert.Equal((BackupTriggerTypes.Scheduled, tenant, scheduled.Job.Id, H(1, 20)), (request.TriggerType, request.TenantId, request.JobId, request.Now));
         Assert.Equal((false, code), (scheduled.Admission.Decisions.Single().Allowed, scheduled.Admission.Decisions.Single().DenialCode));

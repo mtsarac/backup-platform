@@ -1,70 +1,67 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ErrorNotice, Notice } from '@/components/ui/notice'
-import { Fact, Facts, Section } from '@/components/ui/section'
-import { TechnicalDetails } from '@/components/ui/technical-details'
-import { describeStartFailure, restoreModeLabel } from './presentation'
+import { Facts, Section } from '@/components/ui/section'
+import { TechnicalDetails, type TechnicalItem } from '@/components/ui/technical-details'
+import { describeStartFailure } from './presentation'
 import { PrecheckResults } from './precheck-results'
-import type { RestoreMode, RestoreTarget, RestoreTargetAgent, RestoreView } from './types'
+import type { RestoreView } from './types'
 import { ApiError } from '@/lib/api/client'
 
 interface RestoreConfirmStepProps {
-  isPg: boolean
-  mode: RestoreMode
-  targetDatabaseName: string
-  activeAgent: RestoreTargetAgent | undefined
-  selectedAgentId: string
-  effectiveTarget: RestoreTarget
+  agentId: string
+  facts: ReactNode
+  replace?: { databaseName: string; isPg: boolean }
+  extraTechnical?: readonly TechnicalItem[]
+  fileArchive?: boolean
   precheckData: RestoreView | undefined
   precheckPassed: boolean
   precheckStarting: boolean
   restoreStarting: boolean
   executionError: unknown
   executionRetryable: boolean
-  eligibleForRestore: boolean
+  eligible: boolean
+  startLabel: string
   onRecheck: () => void
   onBack: () => void
   onStart: () => void
 }
 
-export function RestoreConfirmStep({ isPg, mode, targetDatabaseName, activeAgent, selectedAgentId, effectiveTarget, precheckData, precheckPassed, precheckStarting, restoreStarting, executionError, executionRetryable, eligibleForRestore, onRecheck, onBack, onStart }: RestoreConfirmStepProps) {
+export function RestoreConfirmStep({ agentId, facts, replace, extraTechnical = [], fileArchive, precheckData, precheckPassed, precheckStarting, restoreStarting, executionError, executionRetryable, eligible, startLabel, onRecheck, onBack, onStart }: RestoreConfirmStepProps) {
   useLanguage()
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const replacing = mode === 'ReplaceExistingDatabase'
-  const databaseName = targetDatabaseName.trim()
   const retryLabel = executionRetryable ? tx('Tekrar dene') : undefined
   const failure = describeStartFailure(executionError)
+  const databaseName = replace?.databaseName.trim() ?? ''
+  const isPg = Boolean(replace?.isPg)
 
   function start() {
-    if (replacing) setConfirmOpen(true)
+    if (replace) setConfirmOpen(true)
     else onStart()
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="grid items-start gap-4 lg:grid-cols-2">
       <Section title={tx("Onay")} description={tx("Bilgileri kontrol edin. Onayınızdan sonra seçtiğiniz yedekleme bilgisayarı geri yüklemeyi başlatır.")}>
         <div className="space-y-4">
-          <Facts>
-            <Fact label={tx("Hedef sunucu")}>{effectiveTarget.host}{effectiveTarget.port ? `:${effectiveTarget.port}` : ''}</Fact>
-            <Fact label={tx("Geri yüklenecek veritabanı")}>{databaseName}</Fact>
-            <Fact label={tx("Yedekleme bilgisayarı")}>{activeAgent?.hostName ?? selectedAgentId}</Fact>
-            <Fact label={tx("Yöntem")}>{restoreModeLabel(mode)}</Fact>
-            <Fact label={tx("Ön kontrol")}>{precheckPassed ? tx('Geçti') : tx('Başarılı ön kontrol bekleniyor')}</Fact>
-          </Facts>
-          {replacing && <Notice tone="warning" title={tx("Mevcut veritabanının yerine geçilecek")}>
+          <Facts>{facts}</Facts>
+          {replace && <Notice tone="warning" title={tx("Mevcut veritabanının yerine geçilecek")}>
             <p>{isPg
               ? tx('Mevcut veritabanı silinmez; yedek olarak kenara alınır ve yerine doğrulanmış kopya konur. Eski veritabanını temizlemek sizin sorumluluğunuzdadır.')
               : tx('Seçtiğiniz veritabanındaki güncel veriler kalıcı olarak kaybolur. İşlem geri alınamaz; iptal etmek eski içeriği geri getirmez.')}</p>
             <p className="mt-1">{tx("Başlatmadan önce veritabanı adını yazarak onaylamanız istenecek.")}</p>
           </Notice>}
-          <TechnicalDetails items={[{ label: tx('Yedekleme bilgisayarı kimliği'), value: selectedAgentId }]} />
+          <TechnicalDetails items={[
+            { label: tx('Yedekleme bilgisayarı kimliği'), value: agentId },
+            ...extraTechnical,
+          ]} />
         </div>
       </Section>
       {precheckData && <Section title={tx("Ön kontrol")}>
-        <PrecheckResults data={precheckData} failed={false} passed={precheckPassed} onRecheck={onRecheck} recheckDisabled={precheckStarting || restoreStarting} />
+        <PrecheckResults data={precheckData} failed={false} passed={precheckPassed} fileArchive={fileArchive} onRecheck={onRecheck} recheckDisabled={precheckStarting || restoreStarting} />
       </Section>}
       </div>
       {failure && !confirmOpen && (failure instanceof ApiError ? <ErrorNotice error={failure} scope="restore" /> : <ErrorNotice {...failure} />)}
@@ -72,15 +69,15 @@ export function RestoreConfirmStep({ isPg, mode, targetDatabaseName, activeAgent
       <div className="flex flex-wrap justify-between gap-3">
         <Button variant="outline" onClick={() => onBack()}>{tx("← Geri")}</Button>
         <Button
-          variant={replacing ? 'destructive' : 'default'}
-          disabled={!eligibleForRestore || !precheckPassed || precheckStarting || restoreStarting}
+          variant={replace ? 'destructive' : 'default'}
+          disabled={!eligible || !precheckPassed || precheckStarting || restoreStarting}
           onClick={start}
         >
-          {restoreStarting ? tx('Geri yükleme başlatılıyor…') : retryLabel ?? tx("Geri yüklemeyi başlat")}
+          {restoreStarting ? tx('Geri yükleme başlatılıyor…') : retryLabel ?? startLabel}
         </Button>
       </div>
 
-      {replacing && <ConfirmDialog
+      {replace && <ConfirmDialog
         destructive
         open={confirmOpen}
         onClose={() => setConfirmOpen(false)}

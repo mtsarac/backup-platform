@@ -25,7 +25,7 @@ src/
   providers/
     backup/          mssql, postgresql, file-system
     storage/         central, local, sftp, google-drive, s3, smb
-    secret/          data-protection (Database / Vault / AWS Secrets Manager)
+    secret/          data-protection (encrypted in the platform database)
   agent/             core, transport, platform-windows, platform-linux
 tests/               unit, architecture, agent, integration, windows
 deploy/              Agent installers and release README files
@@ -74,9 +74,7 @@ periodically and download the displayed (up to 1,000) records as JSON.
 ### Advisory backup health
 
 Tenant members and platform administrators can read `GET /api/tenants/{tenantId}/backup-jobs/{jobId}/health`
-and `GET /api/tenants/{tenantId}/observability/health-summary`. The versioned
-equivalents are `GET /api/v1/backups/jobs/{id}/health` and
-`GET /api/v1/observability/health-summary?tenantId={tenantId}`; tenant membership
+and `GET /api/tenants/{tenantId}/observability/health-summary`; tenant membership
 or platform administrator access is checked before reading that tenant's data.
 
 The deterministic score weights freshness (40), usable verified replicas of the
@@ -242,8 +240,7 @@ existing checkpoint and staged artifact are retained, completion records
 obtains a fresh lease, and pauses again without uploading if the window is
 still active. Leaving a pause window does not automatically resume a run.
 
-Operators pause and resume a run with `POST /api/tenants/{tenantId}/backup-runs/{runId}/pause` and `/resume`
-(also `POST /api/backups/runs/{runId}/pause` and `/resume`, which resolve the tenant from the run). Each
+Operators pause and resume a run with `POST /api/tenants/{tenantId}/backup-runs/{runId}/pause` and `/resume`. Each
 request writes a `backup_run.pause_requested` or `backup_run.resumed` audit event with the acting user
 in the same transaction as the change.
 
@@ -299,7 +296,7 @@ hourly; active shares and running downloads are never pruned. The security model
 
 To enroll an agent, see "Connecting an agent" in the [root README](../README.md).
 
-The `Dockerfile` builds the API image. The image runs as the non-root `app` user (uid 1654) and has a `HEALTHCHECK` that requests `/health/live` on port 5000; `/health/ready` is the traffic and deploy gate. `/app/dp-keys` and `/app/gdrive-staging` belong to `app`; a volume created by an older root-run image keeps root ownership and must be fixed once, for example `docker run --rm -u 0 -v <volume>:/v alpine chown -R 1654:1654 /v`. `docker-compose.yml` in the repository root starts it with PostgreSQL and the frontend (nginx, TLS); the one-time first-admin step is `docker compose run --build --rm bootstrap` (see the [root README](../README.md#quick-start)).
+The `Dockerfile` builds the API image. The image runs as the non-root `app` user (uid 1654) and has a `HEALTHCHECK` that requests `/health/live` on port 5000; `/health/ready` is the traffic and deploy gate. `/app/dp-keys` belongs to `app`; a volume created by an older root-run image keeps root ownership and must be fixed once, for example `docker run --rm -u 0 -v <volume>:/v alpine chown -R 1654:1654 /v`. `docker-compose.yml` in the repository root starts it with PostgreSQL and the frontend (nginx, TLS); the one-time first-admin step is `docker compose run --build --rm bootstrap` (see the [root README](../README.md#quick-start)).
 
 ### Data Protection key ring encryption
 
@@ -338,8 +335,7 @@ A feature that can be switched off is one line in `Features` (`src/core/contract
 | `sms` | off | SMS transport, secrets and channels are hidden or rejected; queued deliveries wait until re-enabled |
 | `smb` | off | SMB connections are hidden or rejected, new backup admissions and credential issuance are blocked, and SMB is not offered as a provider |
 | `sizeAnomaly` | off | runs are not evaluated, the health summary lists none, the `backup_size_anomaly` event cannot be selected |
-| `windowsVss` / `linuxSnapshots` | off | agent-side: the agent refuses to start with a file source whose `SnapshotKind` is `Vss` / `Lvm`, `Btrfs` or `Zfs` (set `Features__windowsVss=true` in the agent's environment). Windows VSS uses the native requester API and needs `NT SERVICE\BackupAgent` in Backup Operators (`install.ps1 -BinaryDirectory .\bin -EnableVss`, see `deploy/release/README-agent-windows.txt`); a missing membership is reported as `PermissionDenied`, other snapshot errors as `SnapshotFailed` / `InvalidConfiguration`, never as `StagingInvalid` |
-| `externalSecrets` | off | `Secrets:Provider` other than `Database` (Vault, AWS Secrets Manager) stops the API from starting. When on, completing a tenant deletion lists the tenant's database credentials, so the API identity also needs `list` on the Vault KV `metadata/<prefix>/` path or `secretsmanager:ListSecrets`; without it completion, forced or not, answers `secrets_unverifiable` |
+| `windowsVss` | off | agent-side: the agent refuses to start with a file source whose `SnapshotKind` is `Vss` (set `Features__windowsVss=true` in the agent's environment). Windows VSS uses the native requester API and needs `NT SERVICE\BackupAgent` in Backup Operators (`install.ps1 -BinaryDirectory .\bin -EnableVss`, see `deploy/release/README-agent-windows.txt`); a missing membership is reported as `PermissionDenied`, other snapshot errors as `SnapshotFailed` / `InvalidConfiguration`, never as `StagingInvalid` |
 | `replicaRepair` | **on** | policy exception so multi-destination repair keeps working; off removes the manual repair routes and stops automatic repair |
 | `mountedCentral` | off | internal-network option: off means a job with a central destination is refused unless its agent reports `storage.central-upload`, and a central backup completes only with the server's own size and SHA-256 evidence; on lets agents with a mounted central share keep writing without the upload protocol |
 
@@ -496,9 +492,9 @@ To run the real-agent tests against your own disposable SQL Server instead, set 
 On Linux, from the repository root, `scripts/database/with-disposable-databases.sh --restore -- ./scripts/integration/run-mssql-tests.sh --provider --agent --restore` provisions disposable servers through the variables above; see the scripts README for image prerequisites. A Docker host-port collision during Testcontainers startup is an environment bind failure, not a SQL authentication failure; the fixtures start each server again with a fresh container up to eight times before failing, so a failure that survives that points at a process or container occupying the reported host port. A SQL Server deadlock victim (error 1205) in fixture DDL is rerun the same way.
 
 Other integration test variables:
-- `BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY`: absolute directory containing runnable PostgreSQL 18 `pg_dump` and `pg_restore`; if unset, the process `PATH` is searched. Physical tests additionally need matching-major `pg_basebackup`, `pg_verifybackup`, and `pg_waldump`.
+- `BACKUP_PLATFORM_TEST_POSTGRES_TOOLS_DIRECTORY`: absolute directory containing runnable PostgreSQL 18 `pg_dump` and `pg_restore`; if unset, the process `PATH` is searched.
 - `BACKUP_PLATFORM_TEST_POSTGRES_OLD_TOOLS_DIRECTORY`: required absolute directory containing older `pg_dump` and `pg_restore` for compatibility-refusal tests (PostgreSQL 16 clients work against the test server).
-- Physical tests also require remote replication access for the test login in `pg_hba.conf`. Limit collection parallelism on high-core hosts to avoid exhausting the database connection limit.
+- Limit collection parallelism on high-core hosts to avoid exhausting the database connection limit.
 
 CI runs the unit, architecture and a fast subset of the agent tests in the Backend job, and the whole integration project in the Integration job; Windows tests run only through the manual `windows.yml`. For the helper scripts that start disposable databases and run the integration suites, see [scripts/README.md](../scripts/README.md).
 
@@ -590,9 +586,8 @@ symbolic link without ever entering it. An invalid entry (a bad name, a relative
 root, an unknown snapshot kind, or a snapshot whose feature is off) is logged
 and skipped at startup; it never stops the agent or its database backups.
 Include/exclude wildcards and symlink Skip/Preserve apply to
-that selection. Optional root settings are `SnapshotKind`, `SnapshotSource`,
-`SnapshotRelativePath`, and `LvmSize`; snapshot sources require the native tools
-and privileges described in [scripts/README.md](../scripts/README.md).
+that selection. Optional root settings are `SnapshotKind` and `SnapshotSource`;
+VSS snapshot sources require the native tools and privileges described in [scripts/README.md](../scripts/README.md).
 Without a snapshot, locked, unreadable, or changing files fail the backup rather
 than silently producing an incomplete artifact.
 
@@ -605,7 +600,7 @@ symlink components. Link chains are rejected rather than resolved, including
 chains planned by the selected manifest and paths hidden by `.`/`..` normalization.
 All selected links are checked before replacing any destination file.
 
-## Sealed audit and backup reports
+## Sealed audit
 
 Enable new audit signatures with `Audit:SigningKeyPemPath` (absolute path to an
 operator-provisioned ECDSA P-256 private key) and `Audit:SigningKeyId`. Keep the key
@@ -618,8 +613,3 @@ optional `after` and `limit` (1–1000), to distinguish Verified, Invalid,
 UnknownKey and Unsealed records. Per-record signatures detect changed payloads,
 not deletion of whole records; export records and public keys to independently
 controlled storage for deletion-resistant audit retention.
-
-Tenant members and platform administrators can query `/api/tenants/{tenantId}/reports/backups` with optional
-`from`/`to` timestamps. The default interval is the last 30 days; the maximum is
-366 days. Results include succeeded, failed and cancelled totals plus daily and
-per-job outcomes, restricted to that tenant.

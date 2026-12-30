@@ -29,7 +29,7 @@ public sealed class SmbStorageProvider(SmbStorageOptions configuration,
     private readonly SmbUserSpaceStore _store = new(configuration, new("smb"));
     public StorageProviderId Id { get; } = new("smb");
     public StorageCapabilities Capabilities { get; } = new([StorageCapabilityIds.Read, StorageCapabilityIds.Delete,
-        StorageCapabilityIds.AtomicPublish, StorageCapabilityIds.VerifyAbsence]);
+        StorageCapabilityIds.VerifyAbsence]);
     public StorageTopology Topology => StorageTopology.AgentDirect;
 
     public Task<StorageObjectMetadata> PutAsync(StorageObjectKey key, Stream content, StoragePutOptions options, IProgress<long>? progress, CancellationToken token) =>

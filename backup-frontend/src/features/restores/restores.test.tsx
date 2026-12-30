@@ -134,7 +134,6 @@ const sampleTargets: RestoreTargetsResponse = {
       sourceEligible: true,
       sourceAccess: 'CentralStorage',
       rejectionCode: null,
-      rejectionMessage: null,
 
       readyRestorePath: '/var/lib/backup-platform-agent/restored',
     },
@@ -150,7 +149,6 @@ const sampleTargets: RestoreTargetsResponse = {
       sourceEligible: false,
       sourceAccess: null,
       rejectionCode: 'agent_transfer_required',
-      rejectionMessage: 'Replica başka bir Agent üzerinde.',
     },
   ],
   targets: [
@@ -200,9 +198,7 @@ const sampleRestore: RestoreView = {
   completedAt: null,
   cancellationRequestedAt: null,
   failureCode: null,
-  reason: null,
   targetState: null,
-  targetStateSummary: null,
   progress: { stage: 'Restoring', percent: 65.5, at: '2026-10-08T12:11:00Z' },
   replicaPinned: true,
   result: null,
@@ -216,7 +212,6 @@ const sampleRestore: RestoreView = {
       startedAt: '2026-10-08T12:10:05Z',
       completedAt: null,
       failureCode: null,
-      reason: null,
       targetState: null,
       progressStage: 'Restoring',
       progressPercent: 65.5,
@@ -578,7 +573,6 @@ describe('RestoreDetailPage', () => {
       status: 'Cancelled',
       targetState: 'PartiallyRestored',
       failureCode: 'Cancelled',
-      targetStateSummary: 'The restore was cancelled.',
     }
     vi.mocked(RestoreApi.getRestore).mockResolvedValue(failedRestore)
 
@@ -957,7 +951,7 @@ describe('RestoreWizardPage', () => {
   })
 
   it('does not reach Onay when the pre-check fails, and says why in the error pattern', async () => {
-    const failed: RestoreView = { ...sampleRestore, id: 'failed-precheck', purpose: 'Precheck', status: 'Failed', failureCode: 'StorageUnavailable', reason: null }
+    const failed: RestoreView = { ...sampleRestore, id: 'failed-precheck', purpose: 'Precheck', status: 'Failed', failureCode: 'StorageUnavailable' }
     vi.mocked(RestoreApi.startRestorePrecheck).mockResolvedValue(failed)
     vi.mocked(RestoreApi.getRestore).mockResolvedValue(failed)
     renderWithClient(wizardRoutes, wizardUrl)

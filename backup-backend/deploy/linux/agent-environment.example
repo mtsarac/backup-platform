@@ -2,10 +2,8 @@
 Agent__CredentialStoreDirectory=/var/lib/backup-platform-agent/identity
 Agent__Backup__Staging__AgentDirectory=/var/lib/backup-platform-agent/staging
 Agent__Backup__Staging__Mapping=SameHost
-# Optional PostgreSQL physical backup: Logical (default), Physical (WAL fetch), Streaming.
-Agent__Backup__PostgreSql__BackupMode=Logical
 # Free staging space required before a logical backup, as a multiple of the database size (default 2). A conservative guard, not a guarantee.
 Agent__Backup__PostgreSql__StagingSpaceMultiplier=2
 Agent__Backup__FileStagingSpaceMultiplier=2
-# PostgreSQL tools must be installed separately and match the server major for physical backups.
+# PostgreSQL tools must be installed separately and match the server major.
 # Agent__Backup__PostgreSql__ClientToolsDirectory=/usr/lib/postgresql/18/bin

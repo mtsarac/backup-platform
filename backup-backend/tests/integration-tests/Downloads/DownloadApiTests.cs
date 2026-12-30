@@ -207,9 +207,9 @@ public sealed class DownloadApiTests(PostgreSqlFixture fixture) : IClassFixture<
             scenario.Backup.Backup.Setup.Account.UserId.Value, scenario.Backup.Clock.GetUtcNow(), default);
         using var availability = await scenario.Admin.GetAsync(scenario.ArtifactPath + "/download-availability");
         Assert.Equal(HttpStatusCode.OK, availability.StatusCode);
-        Assert.False(AgentWorld.ReadJson(availability).GetProperty("available").GetBoolean());
-        using var rejected = await scenario.CreateRawAsync();
-        Assert.Equal(HttpStatusCode.Conflict, rejected.StatusCode);
+        Assert.True(AgentWorld.ReadJson(availability).GetProperty("available").GetBoolean());
+        using var created = await scenario.CreateRawAsync();
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
         using var content = await scenario.Admin.GetAsync(existing.GetProperty("downloadUrl").GetString()!);
         Assert.Equal(HttpStatusCode.OK, content.StatusCode);
         Assert.Equal(scenario.Bytes, await content.Content.ReadAsByteArrayAsync());

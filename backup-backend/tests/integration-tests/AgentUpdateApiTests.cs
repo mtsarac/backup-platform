@@ -2,7 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Infrastructure.Agents;
-using BackupPlatform.Encryption;
+using BackupPlatform.Tests.Support;
 
 namespace BackupPlatform.IntegrationTests;
 
@@ -29,10 +29,10 @@ public sealed class AgentUpdateApiTests(PostgreSqlFixture fixture) : IClassFixtu
                 PackageSha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)), PublishedAt = world.Clock.GetUtcNow(),
                 DownloadUrl = "/api/agent/updates/packages/linux-x64/2.0.0"
             };
-            var forged = AgentUpdateManifestSigner.Sign(payload, attacker, "release-key");
+            var forged = TestAgentUpdateManifestSigner.Sign(payload, attacker, "release-key");
             using var rejected = await PublishAsync(administrator, forged, bytes);
             Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
-            var manifest = AgentUpdateManifestSigner.Sign(payload, key, "release-key");
+            var manifest = TestAgentUpdateManifestSigner.Sign(payload, key, "release-key");
             using var accepted = await PublishAsync(administrator, manifest, bytes);
             Assert.Equal(HttpStatusCode.Created, accepted.StatusCode);
             using var audit = await administrator.GetAsync("/api/platform/audit?pageSize=50");
@@ -41,11 +41,11 @@ public sealed class AgentUpdateApiTests(PostgreSqlFixture fixture) : IClassFixtu
             var store = new FileAgentUpdateManifestStore(root);
             Assert.Equal(manifest, await store.GetLatestManifestAsync("linux-x64"));
             await using (var stored = store.OpenPackage("linux-x64", "2.0.0")) { using var copy = new MemoryStream(); await stored!.CopyToAsync(copy); Assert.Equal(bytes, copy.ToArray()); }
-            var changed = AgentUpdateManifestSigner.Sign(payload with { PublishedAt = payload.PublishedAt.AddSeconds(1) }, key, "release-key");
+            var changed = TestAgentUpdateManifestSigner.Sign(payload with { PublishedAt = payload.PublishedAt.AddSeconds(1) }, key, "release-key");
             using var conflict = await PublishAsync(administrator, changed, bytes);
             Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
             var wrongHash = payload with { Version = "2.0.1", DownloadUrl = "/api/agent/updates/packages/linux-x64/2.0.1", PackageSha256 = new string('a', 64) };
-            using var wrongPackage = await PublishAsync(administrator, AgentUpdateManifestSigner.Sign(wrongHash, key, "release-key"), bytes);
+            using var wrongPackage = await PublishAsync(administrator, TestAgentUpdateManifestSigner.Sign(wrongHash, key, "release-key"), bytes);
             Assert.Equal(HttpStatusCode.BadRequest, wrongPackage.StatusCode);
             Assert.Equal("package_hash_mismatch", AgentWorld.ReadJson(wrongPackage).GetProperty("error").GetString());
             Assert.Null(new FileAgentUpdateManifestStore(root).OpenPackage("linux-x64", "2.0.1"));
@@ -88,11 +88,11 @@ public sealed class AgentUpdateApiTests(PostgreSqlFixture fixture) : IClassFixtu
                 PackageSha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)), PublishedAt = world.Clock.GetUtcNow(),
                 DownloadUrl = url ?? $"/api/agent/updates/packages/linux-x64/{version}"
             };
-            using var foreignUrl = await PublishAsync(administrator, AgentUpdateManifestSigner.Sign(Payload("0.4.0", "https://elsewhere.example/package"), key, "release-key"), bytes);
+            using var foreignUrl = await PublishAsync(administrator, TestAgentUpdateManifestSigner.Sign(Payload("0.4.0", "https://elsewhere.example/package"), key, "release-key"), bytes);
             Assert.Equal(HttpStatusCode.BadRequest, foreignUrl.StatusCode);
             Assert.Equal("invalid_manifest", AgentWorld.ReadJson(foreignUrl).GetProperty("error").GetString());
             Assert.Null(await new FileAgentUpdateManifestStore(root).GetLatestManifestAsync("linux-x64"));
-            using var broken = await PublishAsync(administrator, AgentUpdateManifestSigner.Sign(Payload("0.4.0"), key, "broken-key"), bytes);
+            using var broken = await PublishAsync(administrator, TestAgentUpdateManifestSigner.Sign(Payload("0.4.0"), key, "broken-key"), bytes);
             Assert.Equal(HttpStatusCode.ServiceUnavailable, broken.StatusCode);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }

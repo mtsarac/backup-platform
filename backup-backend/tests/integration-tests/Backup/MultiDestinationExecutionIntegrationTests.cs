@@ -6,6 +6,7 @@ using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Storage;
+using BackupPlatform.Domain.Restores;
 using BackupPlatform.IntegrationTests.Quota;
 using BackupPlatform.IntegrationTests.Scheduling;
 using BackupPlatform.IntegrationTests.Storage.Connections;
@@ -272,7 +273,7 @@ public sealed class MultiDestinationExecutionIntegrationTests(PostgreSqlFixture 
         Assert.All(artifact.Replicas, replica =>
         {
             Assert.False(replica.IsUsable);
-            Assert.False(replica.IsRestorable(T0));
+            Assert.False(SoundCopy.IsSound(RestoreSource.From(artifact, replica), T0));
             Assert.Equal(multi.Agent.TenantId, replica.TenantId);
             Assert.Equal("Failed", replica.VerificationState);
             Assert.Equal(BackupReplicaStatus.DeletePending, replica.Status);

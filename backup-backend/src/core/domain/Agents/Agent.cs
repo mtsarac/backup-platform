@@ -114,17 +114,6 @@ public sealed class Agent : ITenantOwned
         CredentialGeneration = checked(CredentialGeneration + 1);
     }
 
-    public void UpdateSoftware(AgentSoftware software)
-    {
-        ArgumentNullException.ThrowIfNull(software);
-        EnsureEnrolled();
-        if (software.Platform != Software.Platform)
-        {
-            throw new InvalidOperationException("An agent cannot change its operating system identity.");
-        }
-        Software = software;
-    }
-
     public void ReplaceCapabilities(CapabilitySet capabilities)
     {
         ArgumentNullException.ThrowIfNull(capabilities);

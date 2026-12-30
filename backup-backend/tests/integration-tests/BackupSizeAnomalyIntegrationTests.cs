@@ -379,7 +379,7 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
             Assert.Equal(-0.4, stored.SizeAnomalyDeviationRatio!.Value, 8);
             Assert.Single(await db.AuditEvents.Where(entry => entry.TenantId == tenant && entry.Action == AuditActions.BackupRunSizeAnomaly).ToListAsync());
         }
-        using var summaryResponse = await scenario.Admin.GetAsync($"/api/v1/observability/health-summary?tenantId={tenant.Value}");
+        using var summaryResponse = await scenario.Admin.GetAsync(scenario.Root + "/observability/health-summary");
         Assert.Equal(HttpStatusCode.OK, summaryResponse.StatusCode);
         var summary = AgentWorld.ReadJson(summaryResponse);
         Assert.Equal(1, summary.GetProperty("totalJobs").GetInt32());
@@ -411,8 +411,8 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         }
         Assert.Empty(await _world.EventsAsync(other.Tenant.Id));
         Assert.Empty(await _world.DeliveriesAsync(other.Tenant.Id));
-        using (var hidden = await other.Admin.GetAsync($"/api/v1/observability/health-summary?tenantId={tenant.Value}"))
-            Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+        using (var hidden = await other.Admin.GetAsync(scenario.Root + "/observability/health-summary"))
+            Assert.Equal(HttpStatusCode.Forbidden, hidden.StatusCode);
         using (var replay = await scenario.CompleteRawAsync(completed.Claim, completed.Request))
             Assert.Equal(HttpStatusCode.NoContent, replay.StatusCode);
         using (var replay = await scenario.World.SendAgentAsync(HttpMethod.Post, $"/api/agent/capacity-probes/{critical.TaskId}/complete",
@@ -479,7 +479,7 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
     private static async Task<(Guid TaskId, Guid LeaseToken, CapacityProbeTaskResult Result)> MeasureCapacityHttpAsync(BackupApiScenario scenario, Guid connection, long used)
     {
         scenario.Clock.Advance(TimeSpan.FromSeconds(1));
-        using var probe = await scenario.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connection}/probe");
+        using var probe = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.Root + $"/storage-connections/{connection}/probe");
         Assert.Equal(HttpStatusCode.Accepted, probe.StatusCode);
         var taskId = AgentWorld.ReadJson(probe).GetProperty("taskId").GetGuid();
         using var poll = await scenario.World.PollAsync(scenario.Agent);
@@ -494,7 +494,7 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
         using var complete = await scenario.World.SendAgentAsync(HttpMethod.Post, $"/api/agent/capacity-probes/{taskId}/complete",
             scenario.Agent.CredentialId, scenario.Agent.Secret, body: new { leaseToken = token, result });
         Assert.Equal(HttpStatusCode.OK, complete.StatusCode);
-        using var measurement = await scenario.Admin.GetAsync($"/api/v1/storage/connections/{connection}/capacity");
+        using var measurement = await scenario.Admin.GetAsync(scenario.Root + $"/storage-connections/{connection}/capacity");
         Assert.Equal(HttpStatusCode.OK, measurement.StatusCode);
         Assert.Equal(used, AgentWorld.ReadJson(measurement).GetProperty("usedBytes").GetInt64());
         return (taskId, token, result);

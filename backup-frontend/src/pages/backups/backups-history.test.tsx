@@ -48,7 +48,7 @@ function makeRestore(patch: Partial<RestoreView> = {}): RestoreView {
     target: { host: 'sql-host', port: 1433, integratedSecurity: true, databaseCredentialReference: null, encrypt: false, trustServerCertificate: false },
     options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true },
     createdAt: '2026-10-06T12:00:00Z', startedAt: '2026-10-06T12:01:00Z', completedAt: '2026-10-06T12:04:00Z',
-    cancellationRequestedAt: null, failureCode: null, reason: null, targetState: null, targetStateSummary: null,
+    cancellationRequestedAt: null, failureCode: null, targetState: null,
     progress: { stage: null, percent: null, at: null }, replicaPinned: false, result: null, attempts: [],
     ...patch,
   }

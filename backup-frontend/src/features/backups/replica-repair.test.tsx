@@ -29,7 +29,7 @@ vi.mock('@/features/backups/hooks', () => ({
 
 const destination = (storageProvider: string, destinationState: string, isPrimary = false) => ({
   storageProvider, storageConnectionId: `${storageProvider}-conn`, isPrimary, state: destinationState,
-  failureCode: destinationState === 'Failed' ? 'StorageUnavailable' : null, failureReason: null, objectMayRemain: false,
+  failureCode: destinationState === 'Failed' ? 'StorageUnavailable' : null, objectMayRemain: false,
   replicaId: null, replicaStatus: null,
 })
 

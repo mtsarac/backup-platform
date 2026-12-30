@@ -31,7 +31,6 @@ public sealed class SqlServerFailureCausesTests
     [InlineData(SqlServerPreCheckReasons.DatabaseOffline, BackupFailureCause.Unclassified)]
     [InlineData(SqlServerPreCheckReasons.DatabaseRestoring, BackupFailureCause.Unclassified)]
     [InlineData(SqlServerPreCheckReasons.DatabaseSuspect, BackupFailureCause.Unclassified)]
-    [InlineData(SqlServerPreCheckReasons.ExtensionFailed, BackupFailureCause.Unclassified)]
     [InlineData("a-reason-nobody-knows", BackupFailureCause.Unclassified)]
     [InlineData(SqlServerPreCheckReasons.ServerCertificateUntrusted, BackupFailureCause.ServerCertificateUntrusted)]
     public void PreCheckReasonsMapToCauses(string reason, BackupFailureCause cause) =>

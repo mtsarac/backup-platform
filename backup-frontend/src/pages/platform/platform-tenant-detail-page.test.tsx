@@ -673,7 +673,6 @@ describe('workspace storage move', () => {
 
   it.each([
     ['workspace_busy', 'Çalışma alanında süren bir yedekleme, geri yükleme veya açık bir yükleme oturumu var. İşlemler bitince yeniden deneyin.'],
-    ['mount_access_active', 'Çalışma alanına doğrudan disk erişimi açık. Erişimi kapatıp yeniden deneyin.'],
     ['insufficient_space', 'Depolamada yeterli boş alan yok.'],
   ])('shows the %s refusal as its own text', async (code, message) => {
     setViewport(true)

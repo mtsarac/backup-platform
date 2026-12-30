@@ -71,7 +71,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         Target(setup).BeforePutAsync = async _ => move = await gate.AcquireAsync(setup.Agent.TenantId, default);
         var started = await StartSftpAsync(setup);
 
-        await service.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id);
+        await ExecuteAsync(service, setup.RepairStore, setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id);
 
         Assert.Equal(WorkspaceFenceOutcome.Busy, move);
     }
@@ -97,7 +97,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         var started = await StartSftpAsync(setup);
         Target(setup).BeforePutAsync = _ => SetReplicasAsync(setup.Artifact.Id, BackupDeleteReason.Manual);
 
-        var finished = await setup.RepairService.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id);
+        var finished = await setup.ExecuteAsync(setup.Artifact.Id, started.Operation!.Id);
 
         Assert.Equal(("Failed", "artifact_deleted"), (finished!.Status, finished.FailureCode));
         await using var context = fixture.CreatePlatformContext();
@@ -114,9 +114,10 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         for (var round = 0; round < 10; round++)
         {
             var started = await StartSftpAsync(setup);
-            var token = Guid.NewGuid();
             var id = started.Operation!.Id;
-            Assert.NotNull(await setup.RepairStore.ClaimOperationAsync(setup.Agent.TenantId, id, token, "test", BackupStoreHarness.T0, TimeSpan.FromMinutes(5), default));
+            var claimed = await setup.RepairStore.ClaimDueRepairAsync("test", BackupStoreHarness.T0, TimeSpan.FromMinutes(5), default, setup.Agent.TenantId);
+            Assert.NotNull(claimed);
+            var token = claimed!.LeaseToken!.Value;
 
             var renewals = Task.Run(async () =>
             {
@@ -150,7 +151,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         Target(setup).ShouldFailWrite = true;
         Target(setup).WriteFailureKind = StorageFailureKind.InsufficientSpace;
 
-        var finished = await setup.RepairService.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id);
+        var finished = await setup.ExecuteAsync(setup.Artifact.Id, started.Operation!.Id);
 
         Assert.Equal(ReplicaRepairFailureCodes.StorageInsufficientSpace, finished!.FailureCode);
     }

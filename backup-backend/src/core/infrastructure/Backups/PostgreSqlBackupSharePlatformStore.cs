@@ -71,33 +71,6 @@ public sealed class PostgreSqlBackupSharePlatformStore(DbContextOptions<Platform
             tenantNames.GetValueOrDefault(share.TenantId))).ToList();
     }
 
-    public async Task<BackupShareView?> GetPlatformAsync(
-        Guid shareId,
-        DateTimeOffset now,
-        CancellationToken cancellationToken)
-    {
-        await using var context = PlatformOperationsDbContext.Create(options);
-        var share = await context.BackupShares
-            .AsNoTracking()
-            .SingleOrDefaultAsync(s => s.Id == shareId, cancellationToken);
-
-        if (share is null)
-        {
-            return null;
-        }
-
-        var userNames = await BackupShareQueries.ResolveUserNamesAsync(context, [share.CreatedByUserId], cancellationToken);
-        var artifactNames = await BackupShareQueries.ResolveArtifactNamesAsync(context, [share.ArtifactId], cancellationToken, share.TenantId);
-        var tenantNames = await BackupShareQueries.ResolveTenantNamesAsync(context, [share.TenantId], cancellationToken);
-
-        return BackupShareQueries.ToView(
-            share,
-            now,
-            artifactNames.GetValueOrDefault(share.ArtifactId),
-            userNames.GetValueOrDefault(share.CreatedByUserId),
-            tenantNames.GetValueOrDefault(share.TenantId));
-    }
-
     private const string RetentionLock = "SELECT pg_advisory_xact_lock(hashtext('audit_retention'))";
 
     public async Task<AuditRetentionSettingsView> GetAuditRetentionAsync(CancellationToken cancellationToken)

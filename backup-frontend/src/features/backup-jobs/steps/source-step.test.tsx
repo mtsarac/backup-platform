@@ -17,11 +17,11 @@ afterEach(() => setFeatureFlags({}))
 const form = { values: { name: '', agentId: 'agent-a', selected: [], sourceMode: 'manual', sourceKind: 'database', enabled: true, configuration: { engine: 'file-system' } }, errors: {}, agents: { data: [] }, set: () => {}, setConfiguration: () => {}, job: undefined } as unknown as JobFormState
 
 describe('file source hint', () => {
-  it.each([['windowsVss'], ['linuxSnapshots']] as const)('mentions snapshot sources only while %s is on', (flag) => {
+  it('mentions snapshot sources only while windowsVss is on', () => {
     const { unmount } = render(<SourceStep form={form} />)
     expect(screen.queryByText(/anlık görüntü kaynağı/)).not.toBeInTheDocument()
     unmount()
-    setFeatureFlags({ [flag]: true })
+    setFeatureFlags({ windowsVss: true })
     render(<SourceStep form={form} />)
     expect(screen.getByText(/anlık görüntü kaynağı/)).toBeInTheDocument()
   })

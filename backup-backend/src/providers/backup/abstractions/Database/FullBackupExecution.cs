@@ -101,8 +101,6 @@ public enum BackupFailureCause
 
     AgentNotConfigured,
 
-    WalSegmentRemoved,
-
     NetworkDenied,
 
     StorageScopeNotConfigured,

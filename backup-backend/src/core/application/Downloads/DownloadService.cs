@@ -6,6 +6,7 @@ using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Downloads;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Restores;
 using BackupPlatform.StorageProviders.Abstractions;
 using Microsoft.Extensions.Logging;
 
@@ -116,15 +117,23 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
     {
         if (session.AgentId is not null || StorageProviderTypes.AgentExecuted(session.StorageProvider))
             throw new DownloadUnavailableException("DirectPathUnavailable");
-        if (!session.IsPinned(time.GetUtcNow())) throw new DownloadUnavailableException("download_interrupted");
+        var now = time.GetUtcNow();
+        if (!session.IsPinned(now)) throw new DownloadUnavailableException("download_interrupted");
         var artifact = await store.GetArtifactAsync(session.TenantId, session.ArtifactId, cancellationToken);
         if (artifact is null) throw new DownloadUnavailableException("artifact_not_found");
 
+        bool Usable(BackupReplica replica)
+        {
+            var source = RestoreSource.From(artifact, replica) with { ArtifactChecksum = session.Checksum, ArtifactSizeBytes = session.SizeBytes };
+            return replica.Id == session.ReplicaId
+                ? replica.Status is BackupReplicaStatus.Available or BackupReplicaStatus.DeletePending
+                    && SoundCopy.IsVerified(source) && SoundCopy.HasMatchingChecksum(source)
+                : SoundCopy.IsSound(source, now);
+        }
+
         var candidates = artifact.Replicas
             .Where(replica => replica.TenantId == session.TenantId && replica.ArtifactId == session.ArtifactId &&
-                (replica.Status == BackupReplicaStatus.Available ||
-                    replica.Id == session.ReplicaId && replica.Status == BackupReplicaStatus.DeletePending) &&
-                replica.VerificationState == "Verified" && replica.Checksum == session.Checksum && replica.SizeBytes == session.SizeBytes &&
+                Usable(replica) &&
                 (replica.Id == session.ReplicaId || replica.ExecutionLocation == BackupStorageExecutionLocation.Backend)
                 && (!centralOnly || replica.StorageProvider == "central"))
             .OrderBy(replica => replica.Id == session.ReplicaId ? 0 : 1)
@@ -202,9 +211,8 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
 
     private async Task<string?> GetReasonAsync(BackupArtifact artifact, BackupReplica replica, bool reportMissing, CancellationToken cancellationToken)
     {
-        if (replica.TenantId != artifact.TenantId || replica.ArtifactId != artifact.Id || replica.Status != BackupReplicaStatus.Available ||
-            replica.VerificationState != "Verified" || replica.Checksum != artifact.ArtifactChecksum || replica.SizeBytes != artifact.SizeBytes ||
-            artifact.ChecksumAlgorithm != "sha256") return "replica_unavailable";
+        if (replica.TenantId != artifact.TenantId || replica.ArtifactId != artifact.Id ||
+            !SoundCopy.IsSound(RestoreSource.From(artifact, replica), time.GetUtcNow())) return "replica_unavailable";
         if (replica.ExecutionLocation == BackupStorageExecutionLocation.Agent || StorageProviderTypes.AgentTransfer(replica.StorageProvider))
             return await agentSource.GetUnavailableReasonAsync(artifact.TenantId, replica, cancellationToken);
         var provider = storage.Resolve(artifact.TenantId, replica.StorageProvider, replica.StorageTarget);

@@ -25,6 +25,7 @@
   <ItemGroup>
     <!-- The isolated SMTP/HTTPS servers and fakes are shared with the notification unit tests. -->
     <Compile Include="../unit-tests/Notifications/Support/*.cs" Link="Notifications/Support/%(Filename)%(Extension)" />
+    <Compile Include="../unit-tests/Agents/Support/TestAgentUpdateManifestSigner.cs" Link="Agents/Support/TestAgentUpdateManifestSigner.cs" />
   </ItemGroup>
 
   <ItemGroup>

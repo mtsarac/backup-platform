@@ -11,7 +11,6 @@ public sealed class PostgreSqlReplicaRepairPlatformStore(DbContextOptions<Platfo
 {
     private readonly ReplicaRepairStoreCore core = new(_ => PlatformOperationsDbContext.Create(options));
 
-    public Task<ReplicaRepairOperation?> ClaimOperationAsync(TenantId tenantId, Guid operationId, Guid leaseToken, string leaseOwner, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken) => core.ClaimOperationAsync(tenantId, operationId, leaseToken, leaseOwner, now, leaseDuration, cancellationToken);
     public Task<ReplicaRepairOperationView?> GetOperationAsync(TenantId tenantId, Guid artifactId, Guid operationId, CancellationToken cancellationToken) => core.GetOperationAsync(tenantId, artifactId, operationId, cancellationToken);
     public Task<ReplicaRepairAdmissionResult> AdmitRepairAsync(TenantId tenantId, Guid artifactId, Guid? storageConnectionId, string? storageProvider, DateTimeOffset now, CancellationToken cancellationToken, Guid? excludeOperationId = null) => core.AdmitRepairAsync(tenantId, artifactId, storageConnectionId, storageProvider, now, cancellationToken, excludeOperationId);
     public Task<bool> PinSourceAsync(TenantId tenantId, Guid operationId, Guid leaseToken, Guid sourceReplicaId, string targetKey, DateTimeOffset now, CancellationToken cancellationToken) => core.PinSourceAsync(tenantId, operationId, leaseToken, sourceReplicaId, targetKey, now, cancellationToken);

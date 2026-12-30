@@ -162,7 +162,32 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         BackupArtifact Artifact,
         FakeResolver Resolver,
         ReplicaRepairStoreFacade RepairStore,
-        ReplicaRepairService RepairService);
+        ReplicaRepairService RepairService)
+    {
+        public Task<ReplicaRepairOperationView?> ExecuteAsync(
+            Guid artifactId,
+            Guid operationId,
+            CancellationToken externalToken = default,
+            ReplicaRepairOperation? claimed = null) =>
+            ManualReplicaRepairIntegrationTests.ExecuteAsync(RepairService, RepairStore, Agent.TenantId, artifactId, operationId, externalToken, claimed);
+    }
+
+    private static async Task<ReplicaRepairOperationView?> ExecuteAsync(
+        ReplicaRepairService service,
+        ReplicaRepairStoreFacade store,
+        TenantId tenantId,
+        Guid artifactId,
+        Guid operationId,
+        CancellationToken externalToken = default,
+        ReplicaRepairOperation? claimed = null,
+        DateTimeOffset? now = null)
+    {
+        var claimedOperation = claimed ?? await store.ClaimDueRepairAsync("test-worker", now ?? BackupStoreHarness.T0,
+            ReplicaRepairService.DefaultLeaseDuration, externalToken, tenantId);
+        return claimedOperation is null
+            ? await store.GetOperationAsync(tenantId, artifactId, operationId, externalToken)
+            : await service.ExecuteClaimedRepairAsync(claimedOperation, externalToken);
+    }
 
     private async Task<MultiSetup> SetupAsync(QuotaAccountingMode mode = QuotaAccountingMode.LogicalArtifactBytes, ISet<string>? verified = null, byte[]? content = null, string sourceMetadataJson = "{}")
     {
@@ -258,13 +283,12 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             artifact.Id,
             new StartReplicaRepairRequest(StorageConnectionId: setup.Sftp.Id),
             null,
-            default,
-            executeInBackground: false);
+            default);
 
         Assert.True(startResult.Success);
         Assert.NotNull(startResult.Operation);
 
-        var op = await setup.RepairService.ExecuteRepairAsync(setup.Agent.TenantId, artifact.Id, startResult.Operation.Id);
+        var op = await setup.ExecuteAsync(artifact.Id, startResult.Operation.Id);
         Assert.NotNull(op);
         Assert.True(op.Status == "Succeeded", $"Status: {op.Status}, Code: {op.FailureCode}, Reason: {op.FailureReason}");
         Assert.NotNull(op.TargetReplicaId);
@@ -295,11 +319,10 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             artifact.Id,
             new StartReplicaRepairRequest(StorageConnectionId: setup.Central.Id),
             null,
-            default,
-            executeInBackground: false);
+            default);
 
         Assert.True(startResult.Success);
-        var op = await setup.RepairService.ExecuteRepairAsync(setup.Agent.TenantId, artifact.Id, startResult.Operation!.Id);
+        var op = await setup.ExecuteAsync(artifact.Id, startResult.Operation!.Id);
         Assert.Equal("Succeeded", op!.Status);
 
         await using var context = fixture.CreatePlatformContext();
@@ -318,11 +341,10 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             artifact.Id,
             new StartReplicaRepairRequest(StorageConnectionId: setup.Drive.Id),
             null,
-            default,
-            executeInBackground: false);
+            default);
 
         Assert.True(startResult.Success);
-        var op = await setup.RepairService.ExecuteRepairAsync(setup.Agent.TenantId, artifact.Id, startResult.Operation!.Id);
+        var op = await setup.ExecuteAsync(artifact.Id, startResult.Operation!.Id);
         Assert.Equal("Succeeded", op!.Status);
 
         await using var context = fixture.CreatePlatformContext();
@@ -341,11 +363,10 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             artifact.Id,
             new StartReplicaRepairRequest(StorageConnectionId: setup.Central.Id),
             null,
-            default,
-            executeInBackground: false);
+            default);
 
         Assert.True(startResult.Success);
-        var op = await setup.RepairService.ExecuteRepairAsync(setup.Agent.TenantId, artifact.Id, startResult.Operation!.Id);
+        var op = await setup.ExecuteAsync(artifact.Id, startResult.Operation!.Id);
         Assert.Equal("Succeeded", op!.Status);
 
         await using var context = fixture.CreatePlatformContext();
@@ -383,11 +404,11 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var artifact = setup.Artifact;
 
         var first = await setup.RepairService.StartRepairAsync(
-            setup.Agent.TenantId, artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Sftp.Id), null, default, executeInBackground: false);
+            setup.Agent.TenantId, artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Sftp.Id), null, default);
         Assert.True(first.Success);
 
         var second = await setup.RepairService.StartRepairAsync(
-            setup.Agent.TenantId, artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Sftp.Id), null, default, executeInBackground: false);
+            setup.Agent.TenantId, artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Sftp.Id), null, default);
         Assert.False(second.Success);
         Assert.Equal("repair_already_in_progress", second.Code);
 
@@ -456,9 +477,9 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         Assert.Equal(Content.Length, usageBefore.UsedBytes);
 
         var startResult = await setup.RepairService.StartRepairAsync(
-            setup.Agent.TenantId, artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Sftp.Id), null, default, executeInBackground: false);
+            setup.Agent.TenantId, artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Sftp.Id), null, default);
 
-        var op = await setup.RepairService.ExecuteRepairAsync(setup.Agent.TenantId, artifact.Id, startResult.Operation!.Id);
+        var op = await setup.ExecuteAsync(artifact.Id, startResult.Operation!.Id);
         Assert.Equal("Succeeded", op!.Status);
 
         var usageAfter = await context.TenantStorageUsages.AsNoTracking().SingleAsync(u => u.TenantId == setup.Agent.TenantId);
@@ -527,7 +548,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
 
         var retry = await setup.RepairService.StartRepairAsync(tenantId, setup.Artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Drive.Id), null, default);
         Assert.True(retry.Success);
-        var executed = await setup.RepairService.ExecuteRepairAsync(tenantId, setup.Artifact.Id, retry.Operation!.Id);
+        var executed = await setup.ExecuteAsync(setup.Artifact.Id, retry.Operation!.Id);
         Assert.Equal("Succeeded", executed!.Status);
         var settled = await World.StoredUsageAsync(tenantId);
         Assert.Equal((Content.Length * 2L, 0L), (settled!.UsedBytes, settled.ReservedBytes));
@@ -559,9 +580,9 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         sftpProvider.ShouldFailWrite = true;
 
         var startResult = await setup.RepairService.StartRepairAsync(
-            setup.Agent.TenantId, artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Sftp.Id), null, default, executeInBackground: false);
+            setup.Agent.TenantId, artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Sftp.Id), null, default);
 
-        var op = await setup.RepairService.ExecuteRepairAsync(setup.Agent.TenantId, artifact.Id, startResult.Operation!.Id);
+        var op = await setup.ExecuteAsync(artifact.Id, startResult.Operation!.Id);
         Assert.Equal("Pending", op!.Status);
         Assert.Equal(ReplicaRepairFailureCodes.StorageWriteFailed, op.FailureCode);
         Assert.NotNull(op.NextRetryAt);
@@ -591,7 +612,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var artifact = setup.Artifact;
 
         var startResult = await setup.RepairService.StartRepairAsync(
-            setup.Agent.TenantId, artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Sftp.Id), null, default, executeInBackground: false);
+            setup.Agent.TenantId, artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Sftp.Id), null, default);
 
         Assert.True(startResult.Success);
         Assert.Equal("Pending", startResult.Operation!.Status);
@@ -653,7 +674,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var artifact = setup.Artifact;
 
         var startResult = await setup.RepairService.StartRepairAsync(
-            setup.Agent.TenantId, artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Sftp.Id), null, default, executeInBackground: false);
+            setup.Agent.TenantId, artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Sftp.Id), null, default);
 
         var store = new ReplicaRepairStoreFacade(World.Options());
         var now = BackupStoreHarness.T0;
@@ -992,8 +1013,8 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         Assert.Equal(3, recovered.MaxAttempts);
         Assert.Equal(Content.Length, recovered.ReservedQuotaBytes);
         Assert.Equal(now.AddSeconds(10), recovered.NextRetryAt);
-        var retry = await setup.RepairStore.ClaimOperationAsync(setup.Agent.TenantId, operation.Id, Guid.NewGuid(), "recovery-worker",
-            now.AddSeconds(10), TimeSpan.FromMinutes(1), default);
+        var retry = await setup.RepairStore.ClaimDueRepairAsync("recovery-worker", now.AddSeconds(10), TimeSpan.FromMinutes(1), default,
+            setup.Agent.TenantId);
         Assert.NotNull(retry);
         Assert.Equal(2, retry.AttemptCount);
     }
@@ -1022,7 +1043,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         {
             await WaitForDatabaseLockAsync(name, deadline.Token);
             var manual = Enumerable.Range(0, 8).Select(_ => setup.RepairService.StartRepairAsync(setup.Agent.TenantId,
-                setup.Artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Sftp.Id), null, deadline.Token, executeInBackground: false)).ToArray();
+                setup.Artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Sftp.Id), null, deadline.Token)).ToArray();
             foreach (var result in await Task.WhenAll(manual))
             {
                 Assert.False(result.Success);
@@ -1402,7 +1423,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     }
 
     [Fact]
-    public async Task DownloadCannotReadAlternativeWhenRetentionWinsItsPinRace()
+    public async Task DownloadFallsBackToAnAlternativeStillInGraceWhenRetentionRequestsDelete()
     {
         var setup = await SetupAsync(verified: new HashSet<string> { "central", "sftp" });
         var clock = new MutableClock();
@@ -1436,10 +1457,9 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         using var spool = new AgentDownloadSpool(NullLogger<AgentDownloadSpool>.Instance);
         await new DownloadStreamer(store, service, clock, NullLogger<DownloadStreamer>.Instance, spool).StreamAsync(http, session);
         var failed = (await store.GetAsync(session.TenantId, session.Id, default))!;
-        Assert.False(alternateOpened);
-        Assert.Equal((DownloadState.Failed, primary.Id, 0L), (failed.State, failed.ReplicaId, failed.TransferredBytes));
-        Assert.Equal(StatusCodes.Status409Conflict, http.Response.StatusCode);
-        Assert.NotNull(failed.ReleasedAt);
+        Assert.True(alternateOpened);
+        Assert.Equal((DownloadState.Completed, alternate.Id), (failed.State, failed.ReplicaId));
+        Assert.Equal(StatusCodes.Status200OK, http.Response.StatusCode);
     }
 
     [Fact]
@@ -1646,8 +1666,8 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var destination = (InMemoryStorageProvider)setup.Resolver.Resolve(setup.Agent.TenantId, provider, target)!;
         byte[] existing = [42, 43, 44];
         destination.BeforePut = key => destination.Storage[key.Value] = existing;
-        var started = await setup.RepairService.StartRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, new(StorageConnectionId: connectionId), null, default, executeInBackground: false);
-        var result = await setup.RepairService.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id);
+        var started = await setup.RepairService.StartRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, new(StorageConnectionId: connectionId), null, default);
+        var result = await setup.ExecuteAsync(setup.Artifact.Id, started.Operation!.Id);
         Assert.Equal("Failed", result!.Status);
         Assert.Equal(ReplicaRepairFailureCodes.TargetConflict, result.FailureCode);
         Assert.Equal(existing, destination.Storage[result.TargetKey!]);
@@ -1656,7 +1676,8 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var conflict = await context.BackupReplicas.SingleAsync(r => r.TenantId == setup.Agent.TenantId && r.Key == result.TargetKey);
         Assert.Equal(BackupReplicaStatus.Quarantined, conflict.Status);
         Assert.Equal(target, conflict.StorageTarget);
-        Assert.False(conflict.IsRestorable(BackupStoreHarness.T0));
+        var conflictArtifact = await context.BackupArtifacts.SingleAsync(a => a.Id == conflict.ArtifactId);
+        Assert.False(SoundCopy.IsSound(RestoreSource.From(conflictArtifact, conflict), BackupStoreHarness.T0));
         Assert.True(BackupReplicaStorage.Occupies(conflict.Status));
         var retention = new RetentionStoreFacade(World.Options());
         await retention.RequestDeleteAsync(setup.Agent.TenantId, setup.Artifact.Id, null, BackupStoreHarness.T0, default);

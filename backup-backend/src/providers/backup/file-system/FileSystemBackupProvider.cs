@@ -16,7 +16,7 @@ public enum FileSymlinkPolicy { Skip, Preserve }
 
 public sealed record FileSystemBackupSource(string RootDirectory, IReadOnlyList<string> Includes, IReadOnlyList<string> Excludes,
     FileSymlinkPolicy SymlinkPolicy = FileSymlinkPolicy.Skip, IReadOnlyList<string>? SelectedPaths = null,
-    SnapshotKind? SnapshotKind = null, string? SnapshotSource = null, string SnapshotRelativePath = ".", string? LvmSize = null,
+    SnapshotKind? SnapshotKind = null, string? SnapshotSource = null,
     string SourceReference = "default", bool Compress = true, IReadOnlyList<string>? ExcludedPaths = null);
 
 public sealed record FileManifestEntry(string RelativePath, long SizeBytes, string Sha256Checksum, DateTimeOffset LastWriteTimeUtc,
@@ -116,9 +116,9 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
             if (source.SnapshotKind is { } kind)
             {
                 var provider = snapshots.SingleOrDefault(candidate => candidate.Kind == kind) ?? throw new InvalidOperationException("The configured snapshot provider is unavailable.");
-                var nativeSource = source.SnapshotSource ?? (kind == SnapshotKind.Vss ? Path.GetPathRoot(root)! : root);
-                var relative = kind == SnapshotKind.Vss ? Path.GetRelativePath(nativeSource, root).Replace('\\', '/') : source.SnapshotRelativePath;
-                lease = await provider.CreateAsync(new SnapshotRequest(nativeSource, staging, "bp_" + Guid.NewGuid().ToString("N"), source.LvmSize), cancellationToken).ConfigureAwait(false);
+                var nativeSource = source.SnapshotSource ?? Path.GetPathRoot(root)!;
+                var relative = Path.GetRelativePath(nativeSource, root).Replace('\\', '/');
+                lease = await provider.CreateAsync(new SnapshotRequest(nativeSource, staging, "bp_" + Guid.NewGuid().ToString("N")), cancellationToken).ConfigureAwait(false);
                 root = CheckedPath(lease.Path, Normalize(relative, allowRoot: true));
                 policy = new FileSourcePolicy(RemapExclusions(excluded, originalRoot, root));
             }

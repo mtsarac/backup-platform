@@ -17,10 +17,11 @@ public sealed class GoogleDriveConnectionProviderFactory(
     IGoogleDriveFileCatalog catalog,
     ISecretStore secretStore,
     DbContextOptions<PlatformDbContext> dbOptions,
-    IGoogleDriveStagingStore? stagingStore = null,
     ILogger<GoogleDriveConnectionProviderFactory>? logger = null)
 {
     private readonly GoogleDrivePlatformOptions _platform = platformOptions?.Value ?? new();
+    private readonly Lazy<GoogleDriveStagingStore> _stagingStore = new(() =>
+        new(Directory.CreateTempSubdirectory("backup-platform-drive-probes-").FullName));
 
     public async Task<string> GetAccessTokenAsync(StorageConnection connection, ISecretProvider secrets, CancellationToken cancellationToken)
     {
@@ -67,7 +68,7 @@ public sealed class GoogleDriveConnectionProviderFactory(
                 tokenManager.GetAccessTokenAsync,
                 catalog,
                 logger is null ? null : finding => logger.LogWarning("Google Drive reliability finding: {Kind}", finding.Kind),
-                stagingStore);
+                _stagingStore.Value);
         }
         catch (StorageException)
         {
@@ -89,9 +90,6 @@ public sealed class GoogleDriveConnectionProviderFactory(
 
         var config = connection.Configuration;
         var folderId = config.GetValueOrDefault("folderId");
-        var stagingDir = !string.IsNullOrWhiteSpace(_platform.StagingDirectory)
-            ? _platform.StagingDirectory
-            : Path.Combine(Path.GetTempPath(), "backup-platform-staging");
 
         var options = new GoogleDriveStorageOptions(
             _platform.ClientId,
@@ -99,8 +97,6 @@ public sealed class GoogleDriveConnectionProviderFactory(
             connection.TenantId.Value,
             connection.Id,
             folderId,
-            stagingDir,
-            minStagingFreeBytes: _platform.MinStagingFreeBytes,
             maxRetryAttempts: _platform.RetryMaxAttempts,
             maxRetryElapsed: _platform.RetryBudget,
             requestTimeout: _platform.RequestTimeout,

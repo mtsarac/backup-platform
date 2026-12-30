@@ -10,8 +10,6 @@ public static class SqlServerCapabilityIds
     public static DatabaseCapabilityId BackupCompression { get; } = new("mssql.backup.compression");
     public static DatabaseCapabilityId BackupChecksum { get; } = new("mssql.backup.checksum");
     public static DatabaseCapabilityId CopyOnly { get; } = new("mssql.backup.copy-only");
-    public static DatabaseCapabilityId BackupEncryption { get; } = new("mssql.backup.encryption");
-    public static DatabaseCapabilityId TransparentDataEncryption { get; } = new("mssql.tde");
     public static DatabaseCapabilityId RestoreVerifyOnly { get; } = new("mssql.restore.verify-only");
 
     public static DatabaseCapabilityId RestoreDatabase { get; } = new("mssql.restore.database");

@@ -62,7 +62,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
             var destination = replica.ExecutionLocation == BackupStorageExecutionLocation.Agent
                 ? $"{replica.OwningAgentId}/{replica.StorageProvider}/{replica.StorageTarget}"
                 : null;
-            return new(replica.Id, !going && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId, revoked), going, destination,
+            return new(replica.Id, !going && BackupRetrievability.CountsAsDeletionEvidence(artifact, replica, agentId, revoked), going, destination,
                 destination is null || replica.OwningAgentId == agentId.Value && local.Contains((replica.StorageProvider, replica.StorageTarget)));
         }
 
@@ -181,15 +181,13 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
 
         IEnumerable<BackupReplica> Usable(BackupArtifact artifact, IEnumerable<BackupReplica> replicas) => replicas.Where(replica =>
             replica.Status == BackupReplicaStatus.Available
-            && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId, agentStatus == AgentStatus.Revoked));
+            && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId, agentStatus == AgentStatus.Revoked, now));
 
         var target = rows.SingleOrDefault(row => row.Artifact.Id == artifactId);
         if (target is null || !Usable(target.Artifact, target.Replicas).Any()) return new(BackupDeleteWarning.None);
-        var downloadOnly = BackupArtifactEngine.IsPhysical(target.Artifact.SourceMetadataJson);
         var others = rows.Where(row => row != target
                 && string.Equals(row.Configuration.Database, target.Configuration.Database, StringComparison.OrdinalIgnoreCase)
-                && (!target.Complete || row.Complete)
-                && (downloadOnly || !BackupArtifactEngine.IsPhysical(row.Artifact.SourceMetadataJson)))
+                && (!target.Complete || row.Complete))
             .OrderByDescending(row => row.Artifact.CreatedAt)
             .SelectMany(row => Usable(row.Artifact, row.Replicas))
             .OrderBy(replica => replica.ExecutionLocation == BackupStorageExecutionLocation.Agent ? 0
@@ -209,7 +207,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
             unconfirmed ??= BackupDeletionCheck.StorageUnreachable;
         }
         return unconfirmed is null
-            ? new(BackupDeleteWarning.LastBackup, downloadOnly ? BackupDeletionCheck.DownloadOnly : null)
+            ? new(BackupDeleteWarning.LastBackup)
             : new(BackupDeleteWarning.OthersUnconfirmed, unconfirmed);
     }
 

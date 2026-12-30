@@ -72,10 +72,14 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
         return new Area(reply.Json.GetProperty("id").GetGuid(), reply.Json.GetProperty("rootDirectory").GetString()!);
     }
 
-    private async Task BindAsync(BrowserSession admin, Guid areaId, Guid workspaceId)
+    private async Task BindAsync(AgentWorld world, Guid areaId, Guid workspaceId)
     {
-        var reply = await CallAsync(admin, HttpMethod.Put, $"{AreasPath}/{areaId}/workspaces/{workspaceId}");
-        Assert.Equal(HttpStatusCode.OK, reply.Status);
+        await using (var context = fixture.CreatePlatformContext())
+        {
+            context.WorkspaceStorageBindings.Add(new WorkspaceStorageBinding(new TenantId(workspaceId), areaId, DateTimeOffset.UtcNow));
+            await context.SaveChangesAsync();
+        }
+        await world.Factory.Services.GetRequiredService<StorageAreaCatalog>().RefreshAsync(CancellationToken.None);
     }
 
     private async Task<Scenario> CreateAsync(bool workerEnabled = false)
@@ -84,15 +88,15 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
         var adminAccount = await world.SeedUserAsync(platformAdmin: true);
         var admin = await world.SignInAsync(adminAccount);
         var tenant = await world.CreateTenantAsync();
-        var (source, target) = await CreateBoundAreasAsync(admin, tenant.Tenant.Id.Value);
+        var (source, target) = await CreateBoundAreasAsync(admin, world, tenant.Tenant.Id.Value);
         return new Scenario(world, admin, adminAccount, tenant, source, target);
     }
 
-    private async Task<(Area Source, Area Target)> CreateBoundAreasAsync(BrowserSession admin, Guid workspaceId)
+    private async Task<(Area Source, Area Target)> CreateBoundAreasAsync(BrowserSession admin, AgentWorld world, Guid workspaceId)
     {
         var source = await CreateAreaAsync(admin, "source");
         var target = await CreateAreaAsync(admin, "target");
-        await BindAsync(admin, source.Id, workspaceId);
+        await BindAsync(world, source.Id, workspaceId);
         return (source, target);
     }
 
@@ -116,7 +120,7 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
         await using var scenario = await BackupApiScenario.CreateAsync(fixture, Configuration(workerEnabled: false));
         var admin = await scenario.World.SignInAsync(await scenario.World.SeedUserAsync(platformAdmin: true));
         var workspaceId = scenario.Setup.Tenant.Id.Value;
-        var (_, target) = await CreateBoundAreasAsync(admin, workspaceId);
+        var (_, target) = await CreateBoundAreasAsync(admin, scenario.World, workspaceId);
         await scenario.StartRunAsync(await scenario.CreateJobAsync());
         var claim = await scenario.ClaimAsync();
         if (started) await scenario.StartAttemptAsync(claim);
@@ -129,7 +133,7 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
     {
         await using var scenario = await RestoreApiScenario.CreateAsync(fixture, configuration: Configuration(workerEnabled: false));
         var admin = await scenario.World.SignInAsync(await scenario.World.SeedUserAsync(platformAdmin: true));
-        var (source, target) = await CreateBoundAreasAsync(admin, scenario.TenantId);
+        var (source, target) = await CreateBoundAreasAsync(admin, scenario.World, scenario.TenantId);
         var backup = await scenario.AcceptBackupAsync();
         await PlaceArtifactAsync(scenario, source, backup);
         await scenario.StartAsync(backup.ArtifactId);
@@ -145,7 +149,7 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
         await using var scenario = await BackupApiScenario.CreateAsync(fixture, Configuration(workerEnabled: false));
         var admin = await scenario.World.SignInAsync(await scenario.World.SeedUserAsync(platformAdmin: true));
         var tenant = scenario.Setup.Tenant.Id;
-        var (_, target) = await CreateBoundAreasAsync(admin, tenant.Value);
+        var (_, target) = await CreateBoundAreasAsync(admin, scenario.World, tenant.Value);
         await scenario.StartRunAsync(await scenario.CreateJobAsync());
         var claim = await scenario.ClaimAsync();
         await scenario.StartAttemptAsync(claim);
@@ -185,7 +189,7 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
         foreach (var (key, value) in Configuration(workerEnabled: false)) configuration[key] = value;
         await using var scenario = await RestoreApiScenario.CreateAsync(fixture, configuration: configuration);
         var admin = await scenario.World.SignInAsync(await scenario.World.SeedUserAsync(platformAdmin: true));
-        var (source, target) = await CreateBoundAreasAsync(admin, scenario.TenantId);
+        var (source, target) = await CreateBoundAreasAsync(admin, scenario.World, scenario.TenantId);
         var backup = await scenario.AcceptBackupAsync();
         var stored = await PlaceArtifactAsync(scenario, source, backup);
         using (var deleted = await scenario.Admin.SendAsync(HttpMethod.Delete, $"{scenario.Root}/backup-artifacts/{backup.ArtifactId}?seenWarning=last_backup", null))
@@ -463,7 +467,7 @@ public sealed class WorkspaceMoveApiIntegrationTests(PostgreSqlFixture fixture) 
             move => StateOf(move) == "cleaning" && move.GetProperty("cleanupState").GetString() == "failed");
 
         var other = await scenario.World.CreateTenantAsync();
-        await BindAsync(scenario.Admin, scenario.Source.Id, other.Tenant.Id.Value);
+        await BindAsync(scenario.World, scenario.Source.Id, other.Tenant.Id.Value);
         var otherPath = Path.Combine(scenario.Source.Root, "tenants", other.Tenant.Id.Value.ToString("N"));
         WriteWorkspace(otherPath);
         var second = await RequestMoveAsync(scenario.Admin, other.Tenant.Id.Value, scenario.Target.Id);

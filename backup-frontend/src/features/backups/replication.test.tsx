@@ -36,7 +36,7 @@ vi.mock('@/features/agents/hooks', () => ({ useAgents: () => ({ data: [], isPend
 
 const destination = (storageProvider: string, state: string, failureCode: string | null = null, isPrimary = false) => ({
   storageProvider, storageConnectionId: `${storageProvider}-id`, isPrimary, state, failureCode,
-  failureReason: failureCode ? 'Yedek depolamaya yazılamadı.' : null, objectMayRemain: false, replicaId: state === 'Verified' ? `${storageProvider}-replica` : null, replicaStatus: state === 'Verified' ? 'Available' : null,
+  objectMayRemain: false, replicaId: state === 'Verified' ? `${storageProvider}-replica` : null, replicaStatus: state === 'Verified' ? 'Available' : null,
 })
 
 const healthOf = (status: ReplicationHealth['status'], verified: number, required = 2, destinations = [
@@ -54,12 +54,11 @@ beforeEach(() => {
 })
 
 describe('replication compliance rendering', () => {
-  it('explains quarantined conflicts without promising deletion or exposing backend exception text', () => {
-    const conflict = { ...destination('sftp', 'Failed', 'TargetConflict'), replicaStatus: 'Quarantined', objectMayRemain: true, failureReason: 'provider-secret-exception' }
+  it('explains quarantined conflicts without promising deletion', () => {
+    const conflict = { ...destination('sftp', 'Failed', 'TargetConflict'), replicaStatus: 'Quarantined', objectMayRemain: true }
     render(<ReplicationSection replication={healthOf('Degraded', 2, 2, [conflict])} />)
     expect(screen.getByText(/Sahipliği doğrulanmadan silinmez/)).toBeInTheDocument()
-    expect(screen.queryByText(/saklama süreci bu dosyayı da kaldırır/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/provider-secret-exception/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/saklama süreci bu dosyayı da kaldırır/)).not.toBeInTheDocument();
   })
 
   it.each([
