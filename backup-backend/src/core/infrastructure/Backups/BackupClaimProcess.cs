@@ -106,16 +106,21 @@ internal static class ClaimCandidates
                                       orderby attempt.EligibleAt, run.CreatedAt, run.Id
                                       select run.Id).Skip(offset).Take(BatchSize).ToListAsync(cancellationToken);
             if (candidateIds.Count == 0) return null;
+            var skippedByAdmission = false;
             foreach (var candidateId in candidateIds)
             {
                 var candidate = await BackupRunQueries.Runs(context).SingleAsync(run => run.TenantId == tenantId && run.Id == candidateId, cancellationToken);
                 if (!await rules.HasEnabledJobAsync(candidate.JobId, cancellationToken)) continue;
                 if (!await rules.EngineIsSupportedAsync(candidate, cancellationToken)) continue;
-                if (admitCandidate is not null && candidate.Configuration.EncryptionPolicy != "Off" && !await admitCandidate(candidate)) continue;
+                if (admitCandidate is not null && candidate.Configuration.EncryptionPolicy != "Off" && !await admitCandidate(candidate))
+                {
+                    skippedByAdmission = true;
+                    continue;
+                }
                 var bound = await TenantUsageEngine.ReadRunMaxArtifactBytesAsync(context, candidate, now, cancellationToken);
                 return new ClaimCandidate(candidate, bound);
             }
-            if (candidateIds.Count < BatchSize) return null;
+            if (!skippedByAdmission || candidateIds.Count < BatchSize) return null;
         }
     }
 }
