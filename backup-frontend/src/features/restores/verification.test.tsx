@@ -200,12 +200,12 @@ describe('restore verification detail', () => {
     setViewport(true)
   })
 
-  it('keeps the cleanup failure code in copyable technical details', async () => {
+  it('shows the cleanup failure sentence with its code in copyable technical details', async () => {
     vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...base, purpose: 'Execution', cleanup: cleanupOf({ kind: 'RollbackCopy', state: 'Retained', lastFailureCode: 'database-in-use' }) })
     renderDetail()
     fireEvent.click(await screen.findByRole('button', { name: 'Teknik ayrıntılar' }))
     const panel = screen.getByRole('region', { name: 'Teknik ayrıntılar' })
-    expect(panel).toHaveTextContent(/Hata kodu: database-in-use/)
+    expect(panel).toHaveTextContent('Hata kodu: Veritabanında hâlâ etkin oturumlar var. (database-in-use)')
   })
 
   it('names a differing database status beside the target state', async () => {

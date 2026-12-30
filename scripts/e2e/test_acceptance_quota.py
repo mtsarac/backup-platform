@@ -63,7 +63,7 @@ class QuotaRuns(unittest.TestCase):
         self.quota.__globals__['override'] = Mock()
         self.quota.__globals__['time'] = SimpleNamespace(sleep=Mock())
         success = {'status': 'Succeeded', 'attempts': [{}]}
-        failed = {'status': 'Failed', 'attempts': [{'reasonCode': 'StorageUnavailable', 'reason': 'offline'}]}
+        failed = {'status': 'Failed', 'attempts': [{'reasonCode': 'StorageUnavailable'}]}
         self.quota.__globals__['run_with_headroom'] = Mock(side_effect=[(None, success), (None, success), (None, failed)])
         tenant = SimpleNamespace(agents=lambda: {'fedora-e2e': {'agentId': 'agent'}},
                                  call=Mock(side_effect=[{'id': 'job'}, None, {'usedBytes': 0}, {'usedBytes': 2 * size}]))

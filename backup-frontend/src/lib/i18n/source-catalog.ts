@@ -1,4 +1,9 @@
 export const sourceCatalog: Record<string, { tr: string; en: string }> = {
+  "Yedekleme bilgisayarının veritabanı girişinin bu veritabanını kaldırma izni yok.": { tr: "Yedekleme bilgisayarının veritabanı girişinin bu veritabanını kaldırma izni yok.", en: "The agent's database login is not allowed to remove the database." },
+  "Veritabanı sunucusuna ulaşılamadı.": { tr: "Veritabanı sunucusuna ulaşılamadı.", en: "The database server could not be reached." },
+  "Veritabanında hâlâ etkin oturumlar var.": { tr: "Veritabanında hâlâ etkin oturumlar var.", en: "The database still has active sessions." },
+  "Veritabanı platformun geri alma kopyası olarak işaretli değil, bu yüzden olduğu gibi bırakıldı.": { tr: "Veritabanı platformun geri alma kopyası olarak işaretli değil, bu yüzden olduğu gibi bırakıldı.", en: "The database is not marked as a platform rollback copy, so it was left alone." },
+  "Bu veritabanı motoru bu tür bir veritabanını tutmuyor.": { tr: "Bu veritabanı motoru bu tür bir veritabanını tutmuyor.", en: "This engine does not keep this kind of database." },
   "Seçilen yedekleme bilgisayarı etkin değil; geri yükleme yapamaz.": { tr: "Seçilen yedekleme bilgisayarı etkin değil; geri yükleme yapamaz.", en: "The selected backup computer is not active, so it cannot run a restore." },
   "Seçilen yedekleme bilgisayarı bu veritabanı motorunu geri yükleyebildiğini bildirmedi.": { tr: "Seçilen yedekleme bilgisayarı bu veritabanı motorunu geri yükleyebildiğini bildirmedi.", en: "The selected backup computer has not reported that it can restore this database engine." },
   "Yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı.": { tr: "Yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı.", en: "A file or folder to back up could not be read because of missing permissions." },

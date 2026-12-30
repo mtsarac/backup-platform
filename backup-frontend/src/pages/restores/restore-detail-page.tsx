@@ -32,7 +32,7 @@ import { canCancelRestore, databaseStateLabel, isActiveRestore, precheckLabel, v
 import type { RestorePrefill, RestoreStatus, RestoreView } from '@/features/restores/types'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { formatDateTime, formatDuration, formatPercent } from '@/lib/format'
-import { actionLabel, describeFailure } from '@/lib/api/failure-messages'
+import { actionLabel, describeFailure, failureMessage } from '@/lib/api/failure-messages'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { useVisibleTab } from '@/hooks/use-visible-tab'
 import { statusLabel } from '@/lib/status'
@@ -122,7 +122,7 @@ function technicalItems(restore: RestoreView): TechnicalItem[] {
     ...(restore.cancellationRequestedAt ? [{ label: tx('İptal isteği'), value: formatDateTime(restore.cancellationRequestedAt) }] : []),
     { label: tx('Deneme sayısı'), value: String(restore.attempts.length) },
     ...(restore.purpose === 'Verification' ? (restore.result?.verification?.checks ?? []).filter(check => check.message).map(check => ({ label: verificationCheckLabel(check.checkId), value: check.message })) : []),
-    ...(restore.cleanup?.lastFailureCode && restore.cleanup.state !== 'Completed' ? [{ label: tx('Hata kodu'), value: restore.cleanup.lastFailureCode }] : []),
+    ...(restore.cleanup?.lastFailureCode && restore.cleanup.state !== 'Completed' ? [{ label: tx('Hata kodu'), value: `${failureMessage(restore.cleanup.lastFailureCode, 'restore')} (${restore.cleanup.lastFailureCode})` }] : []),
     ...(restore.result ? technicalChecks(dedupeChecks(restore.result.preCheck ?? [])) : []),
     ...(restore.result?.warnings?.map((warning, index) => ({ label: index === 0 ? warning.code : `${warning.code} (${index + 1})`, value: restoreWarningText(warning) ?? (warning.message || safeRestoreCode(warning.code)) })) ?? []),
   ]

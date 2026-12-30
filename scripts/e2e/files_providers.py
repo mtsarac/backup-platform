@@ -53,7 +53,7 @@ def run_job(t, agent, name, config, timeout=900, expect="Succeeded", tries=3):
         break
     else:
         raise AssertionError(f"run stayed Paused ({d.get('pauseReason')}) after {tries} tries")
-    assert d["status"] == expect, f"run {d['status']} (wanted {expect}): " + json.dumps({"attempts": [(a["status"], a["reasonCode"], a["reason"]) for a in d["attempts"]], "replication": d.get("replication")}, default=str)[:900]
+    assert d["status"] == expect, f"run {d['status']} (wanted {expect}): " + json.dumps({"attempts": [(a["status"], a["reasonCode"]) for a in d["attempts"]], "replication": d.get("replication")}, default=str)[:900]
     d["_reruns"] = reruns
     return job, rid, d
 
@@ -218,7 +218,7 @@ def include_exclude_all_excluded(t, host, agent):
     job = t.call("POST", "/backup-jobs", {"name": f"fp excl-all {uuid.uuid4().hex[:5]}", "agentId": agent["agentId"], "overlapPolicy": "Skip", "configuration": cfg})
     run = t.call("POST", f"/backup-jobs/{job['id']}/runs", {}); d, att = first_failure(t, run.get("id", run.get("run", {}).get("id")), timeout=240)
     assert att["status"] == "Failed" and d["status"] != "Succeeded", f"empty selection produced status {d['status']}"
-    return {"reasonCode": att["reasonCode"], "reason": att["reason"]}
+    return {"reasonCode": att["reasonCode"]}
 
 
 def subpaths(t, host, agent):
@@ -312,11 +312,11 @@ echo ok > {R2}/plain.txt; ln -s ../../../../etc/hostname {R2}/escape-link; ln -s
             host.rm(rel)
         job = t.call("POST", "/backup-jobs", {"name": f"fp symesc {policy} {rid}", "agentId": agent["agentId"], "overlapPolicy": "Skip", "configuration": fcfg([dest("local")], paths=[R2], symlinks=policy)})
         run = t.call("POST", f"/backup-jobs/{job['id']}/runs", {}); d, att = first_failure(t, run.get("id", run.get("run", {}).get("id")), timeout=240)
-        out["escapingLinks"] = {"run": d["status"], "attempt": att["status"], "reasonCode": att["reasonCode"], "reason": att["reason"]}
+        out["escapingLinks"] = {"run": d["status"], "attempt": att["status"], "reasonCode": att["reasonCode"]}
         if policy == "Skip": assert att["status"] == "Succeeded" or d["status"] == "Succeeded", f"Skip policy should ignore escaping links: {out['escapingLinks']}"
         else:
             assert att["status"] == "Failed", f"Preserve accepted links escaping the source: {out['escapingLinks']}"
-            assert att["reasonCode"] != "Unexpected" and "unexpected" not in (att.get("reason") or "").lower(), f"escape refused with an opaque failure: {out['escapingLinks']}"
+            assert att["reasonCode"] != "Unexpected", f"escape refused with an opaque failure: {out['escapingLinks']}"
         return out
     finally:
         lib.fedora(f"sudo rm -rf {root}/{R} {root}/{R2}")
@@ -433,7 +433,7 @@ def neg_provider(t, agent, provider, label, cfg=None, secret=None, wanted_codes=
         run = t.call("POST", f"/backup-jobs/{job['id']}/runs", {})
         d, att = first_failure(t, run.get("id", run.get("run", {}).get("id")))
         assert att["status"] == "Failed" and att["reasonCode"], f"attempt {att['status']} {att.get('reasonCode')}"
-        out["run"] = {"reasonCode": att["reasonCode"], "reason": att["reason"]}
+        out["run"] = {"reasonCode": att["reasonCode"]}
         blob = json.dumps(d, default=str)
         assert_no_secret(d, "run detail")
         for v in bad_values: assert v not in blob, "wrong secret value leaked into the run detail"
@@ -662,7 +662,7 @@ def required_replicas(t, host, agent, required, expect):
         else:
             ra = [a for a in d["attempts"] if a["status"] == "Failed"]
             assert ra, f"required={required}: no failed attempt, run {d['status']} {out}"
-            out["reasonCode"] = ra[0]["reasonCode"]; out["reason"] = ra[0]["reason"]
+            out["reasonCode"] = ra[0]["reasonCode"]
             assert ra[0]["reasonCode"] not in ("Unexpected",), out
             out["artifactsOfFailedRun"] = [(a["id"], a["state"]) for a in artifacts_of(d)]
         return out
@@ -702,7 +702,7 @@ def three_two_one(t, host, agent, case):
                 rid = r.json().get("id", r.json().get("run", {}).get("id"))
                 d, att = first_failure(t, rid)
                 assert att["status"] == "Failed", f"run with a broken 3-2-1 destination: {att['status']}"
-                return {"reasonCode": att["reasonCode"], "reason": att["reason"], "replication": (d.get("replication") or {}).get("status")}
+                return {"reasonCode": att["reasonCode"], "replication": (d.get("replication") or {}).get("status")}
             finally:
                 del_conn(t, bad["id"])
     finally:
@@ -791,7 +791,7 @@ def repair_missing(t, host, agent, prov):
         if cur is None or (cur["status"], cur["verificationState"]) != state0: changed = cur; break
     out["noticedWithoutUse"] = changed is not None
     d = file_restore(t, agent, art["id"], f"zz-restore-miss-{uuid.uuid4().hex[:6]}", replica_id=rep["id"], expect="Failed")
-    out["restoreFromMissingCopy"] = {"failureCode": d.get("failureCode") or d.get("reasonCode"), "message": (d.get("failureMessage") or d.get("reason") or "")[:140]}
+    out["restoreFromMissingCopy"] = {"failureCode": d.get("failureCode") or d.get("reasonCode"), "message": (d.get("failureMessage") or "")[:140]}
     after = next(r for r in artifact(t, art["id"])["replicas"] if r["id"] == rep["id"])
     out["replicaAfterRestoreAttempt"] = (after["status"], after["verificationState"], after.get("usable"))
     body = {"storageConnectionId": rep["storageConnectionId"]}
@@ -825,7 +825,7 @@ def tamper(t, host, agent, prov):
     rel = f"zz-restore-tamper-{uuid.uuid4().hex[:6]}"
     try:
         d = file_restore(t, agent, art["id"], rel, replica_id=rep["id"], expect="Failed")
-        out["restoreTamperedCopy"] = {"failureCode": d.get("failureCode") or d.get("reasonCode"), "message": (d.get("failureMessage") or d.get("reason") or "")[:160]}
+        out["restoreTamperedCopy"] = {"failureCode": d.get("failureCode") or d.get("reasonCode"), "message": (d.get("failureMessage") or "")[:160]}
         assert not host.exists(rel) or host.tree(f"{host.root}/{rel}" if host.name == "fedora" else f"{host.root}\\{rel}") == "", "tampered restore left files behind"
     finally:
         host.rm(rel)

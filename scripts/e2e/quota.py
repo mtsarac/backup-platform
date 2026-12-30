@@ -32,7 +32,7 @@ def quota(t):
             assert len(d["attempts"]) == 1, f"unexpected retry: {d['status']}"
             a = d["attempts"][-1]
             if d["status"] == "Succeeded": arts.append(ops.artifacts_of(d)[0]); outcomes.append((i, "Succeeded"))
-            else: outcomes.append((i, d["status"], a["reasonCode"], a["reason"])); break
+            else: outcomes.append((i, d["status"], a["reasonCode"])); break
         used = t.call("GET", "/storage-quota")
         refused = [o for o in outcomes if o[1] != "Succeeded"]
         assert refused, f"no run was refused with a 150 MiB headroom and 64 MiB artifacts: {outcomes} {used}"
@@ -52,7 +52,7 @@ def quota(t):
         r, d = run_with_headroom(t, job)
         assert d is not None, f"run after release refused at admission: {r.status_code} {r.text}"
         assert len(d["attempts"]) == 1, f"unexpected retry after release: {d['status']}"
-        assert d["status"] == "Succeeded", f"run after release: {d['status']} {d['attempts'][-1]['reasonCode']} {d['attempts'][-1]['reason']}"
+        assert d["status"] == "Succeeded", f"run after release: {d['status']} {d['attempts'][-1]['reasonCode']}"
         return {"outcomes": outcomes, "seedSize": seed["sizeBytes"], "artifactSizes": [a["sizeBytes"] for a in arts],
                 "used0": used0, "limit": limit, "usedAtBlock": used["usedBytes"], "released": released}
     finally:
