@@ -33,10 +33,12 @@ const SetupPage = lazy(() => import('./pages/setup/setup-page').then((m) => ({ d
 export function AppRoutes() {
   useLanguage()
   const { isAuthenticated, isLoading, error, refresh } = useAuth()
-  const setup = useQuery({ queryKey: setupStatusKey, queryFn: ({ signal }) => getSetupStatus(signal), retry: false })
-  if (isLoading || setup.isPending) return <div className="mx-auto max-w-lg p-6"><QueryState isPending error={null} /></div>
-  if (error || setup.error) return <div className="mx-auto max-w-lg space-y-4 p-6"><QueryState isPending={false} error={error ?? setup.error} /><Button onClick={() => { refresh(); void setup.refetch() }}>{tx("Tekrar dene")}</Button></div>
-  if (setup.data.required) return <Suspense fallback={<div className="mx-auto max-w-lg p-6"><QueryState isPending error={null} /></div>}><Routes>
+  const setup = useQuery({ queryKey: setupStatusKey, queryFn: ({ signal }) => getSetupStatus(signal), retry: false, enabled: !isLoading && !error && !isAuthenticated })
+  if (isLoading) return <div className="mx-auto max-w-lg p-6"><QueryState isPending error={null} /></div>
+  if (error) return <div className="mx-auto max-w-lg space-y-4 p-6"><QueryState isPending={false} error={error} /><Button onClick={refresh}>{tx("Tekrar dene")}</Button></div>
+  if (!isAuthenticated && setup.isPending) return <div className="mx-auto max-w-lg p-6"><QueryState isPending error={null} /></div>
+  if (!isAuthenticated && setup.error) return <div className="mx-auto max-w-lg space-y-4 p-6"><QueryState isPending={false} error={setup.error} /><Button onClick={() => void setup.refetch()}>{tx("Tekrar dene")}</Button></div>
+  if (!isAuthenticated && setup.data?.required) return <Suspense fallback={<div className="mx-auto max-w-lg p-6"><QueryState isPending error={null} /></div>}><Routes>
     <Route path="/setup" element={<SetupPage />} />
     <Route path="*" element={<Navigate to="/setup" replace />} />
   </Routes></Suspense>

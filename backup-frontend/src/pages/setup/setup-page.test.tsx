@@ -120,9 +120,11 @@ describe('Setup page', () => {
     }
   })
 
-  it('returns to the first step with the server password rule message', async () => {
+  it('returns to the first step with the server password rule message and keeps the attempt', async () => {
     vi.mocked(api.startPlatformSetup).mockResolvedValue(started)
-    vi.mocked(api.finishPlatformSetup).mockRejectedValueOnce(new ApiError(400, { error: 'password_common_or_breached', code: 'password_common_or_breached', field: 'password' }))
+    vi.mocked(api.finishPlatformSetup)
+      .mockRejectedValueOnce(new ApiError(400, { error: 'password_common_or_breached', code: 'password_common_or_breached', field: 'password' }))
+      .mockResolvedValueOnce(undefined)
     const download = configureDownload()
     try {
       renderPlatform(<SetupPage />, { path: '/setup', user: null })
@@ -132,9 +134,35 @@ describe('Setup page', () => {
 
       expect(await screen.findByRole('heading', { name: 'Yönetici hesabı' })).toBeInTheDocument()
       expect(screen.getByText('Bu parola çok yaygın veya sızdırılmış listelerde yer alıyor. Farklı bir parola seçin.')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'İleri' }))
+
+      expect(await screen.findByRole('heading', { name: 'Kurtarma dosyası' })).toBeInTheDocument()
+      expect(screen.getByText(started.code)).toBeInTheDocument()
+      expect(api.startPlatformSetup).toHaveBeenCalledTimes(1)
+      await user.click(screen.getByRole('button', { name: 'Kurulumu tamamla' }))
+      await waitFor(() => expect(api.finishPlatformSetup).toHaveBeenCalledTimes(2))
+      expect(vi.mocked(api.finishPlatformSetup).mock.calls[1]?.[0]).toMatchObject({ attemptId: started.attemptId })
     } finally {
       download.restore()
     }
+  })
+
+  it('returns to the recovery step with the same attempt after Geri', async () => {
+    vi.mocked(api.startPlatformSetup).mockResolvedValue(started)
+    renderPlatform(<SetupPage />, { path: '/setup', user: null })
+    const user = userEvent.setup()
+    await fillPerson(user)
+    await user.click(screen.getByRole('button', { name: 'İleri' }))
+    await screen.findByRole('heading', { name: 'Kurtarma dosyası' })
+
+    await user.click(screen.getByRole('button', { name: 'Geri' }))
+
+    expect(await screen.findByRole('heading', { name: 'Yönetici hesabı' })).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Görünen ad/)).toHaveValue('Setup Admin')
+    await user.click(screen.getByRole('button', { name: 'İleri' }))
+    expect(await screen.findByRole('heading', { name: 'Kurtarma dosyası' })).toBeInTheDocument()
+    expect(screen.getByText(started.code)).toBeInTheDocument()
+    expect(api.startPlatformSetup).toHaveBeenCalledOnce()
   })
 
   it('resets an expired attempt and sends an already completed setup to sign-in', async () => {
@@ -152,6 +180,7 @@ describe('Setup page', () => {
       vi.mocked(api.finishPlatformSetup).mockRejectedValueOnce(new ApiError(409, { error: 'setup_already_completed' }))
       await user.click(screen.getByRole('button', { name: 'İleri' }))
       await screen.findByRole('heading', { name: 'Kurtarma dosyası' })
+      expect(api.startPlatformSetup).toHaveBeenCalledTimes(2)
       await user.click(screen.getByRole('button', { name: 'Kurtarma dosyasını indir' }))
       await user.click(screen.getByRole('checkbox', { name: 'Kurtarma dosyasını indirdim ve kodu kaydettim.' }))
       await user.click(screen.getByRole('button', { name: 'Kurulumu tamamla' }))

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using BackupPlatform.Api.Backups;
 using BackupPlatform.Api.Security;
+using BackupPlatform.Api.Setup;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Identity;
@@ -230,10 +231,10 @@ public sealed class PlatformSetupIntegrationTests
     {
         await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
         {
-            await using var world = await AgentWorld.CreateAsync(harness.Database);
+            await using var world = await AgentWorld.CreateAsync(harness.Database, limits: new AgentRateLimitOptions { SetupStartPerClient = PlatformSetupService.MaxOpenAttempts + 1 });
             var visitor = Visitor(world);
             var attempts = new List<JsonElement>();
-            for (var index = 0; index < 6; index++) attempts.Add(await StartAsync(visitor));
+            for (var index = 0; index < PlatformSetupService.MaxOpenAttempts + 1; index++) attempts.Add(await StartAsync(visitor));
             using (var evicted = await visitor.SendAsync(HttpMethod.Post, FinishRoute, FinishBody(attempts[0].GetProperty("attemptId").GetGuid())))
             {
                 Assert.Equal(HttpStatusCode.Gone, evicted.StatusCode);

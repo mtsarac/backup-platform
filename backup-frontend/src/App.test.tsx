@@ -13,6 +13,8 @@ vi.mock('./pages/product/product-page', () => ({ ProductPage: () => <h1>Product 
 let sessionStatus = 200
 let authenticated = false
 let setupRequired = false
+let setupStatus = 200
+let requestedPaths: string[] = []
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 function renderAt(path: string) {
@@ -25,11 +27,14 @@ beforeEach(() => {
   sessionStatus = 200
   authenticated = false
   setupRequired = false
+  setupStatus = 200
+  requestedPaths = []
   resetAntiforgery()
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(new Request(input, init).url).pathname
+    requestedPaths.push(path)
     if (path === '/api/auth/antiforgery') return json({ requestToken: 't', headerName: 'X-CSRF-TOKEN' })
-    if (path === '/api/setup/status') return json({ required: setupRequired })
+    if (path === '/api/setup/status') return setupStatus === 200 ? json({ required: setupRequired }) : json({ error: 'unavailable' }, setupStatus)
     if (path === '/api/auth/session') {
       if (sessionStatus !== 200) return json({}, sessionStatus)
       return authenticated ? json({ authenticated: true, restricted: null, user: { userId: '11111111-1111-4111-8111-111111111111', displayName: 'Real Owner', role: 'UserAdmin', isPlatformAdmin: false } }) : json({ authenticated: false, restricted: null, user: null })
@@ -58,6 +63,22 @@ describe('root route', () => {
     authenticated = true
     const cache = renderAt('/')
     expect(await screen.findByText('Tenant A')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Product page' })).not.toBeInTheDocument()
+    cache.clear()
+  })
+  it.each([429, 500])('opens for a signed-in user when setup/status answers %i without asking for it', async status => {
+    authenticated = true
+    setupStatus = status
+    const cache = renderAt('/')
+    expect(await screen.findByText('Tenant A')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Tekrar dene' })).not.toBeInTheDocument()
+    expect(requestedPaths).not.toContain('/api/setup/status')
+    cache.clear()
+  })
+  it('keeps the retry screen for a visitor when setup/status fails', async () => {
+    setupStatus = 500
+    const cache = renderAt('/')
+    expect(await screen.findByRole('button', { name: 'Tekrar dene' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Product page' })).not.toBeInTheDocument()
     cache.clear()
   })

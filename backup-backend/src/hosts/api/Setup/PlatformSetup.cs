@@ -30,7 +30,7 @@ internal sealed record SetupFinishResult(SetupFinishStatus Status, string? Code 
 
 public sealed class PlatformSetupService(DbContextOptions<PlatformDbContext> options, PlatformMasterKeyService masterKey, PasswordHashService hasher, TimeProvider time)
 {
-    private const int MaxOpenAttempts = 5;
+    public const int MaxOpenAttempts = 20;
     private const long SetupAdvisoryLockKey = 731429850126;
     private static readonly TimeSpan AttemptLifetime = TimeSpan.FromMinutes(15);
     private readonly object gate = new();

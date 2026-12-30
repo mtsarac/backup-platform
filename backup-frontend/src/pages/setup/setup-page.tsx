@@ -46,6 +46,9 @@ export function SetupPage() {
   const resetAttempt = () => {
     setStep('person'); setAttempt(null); setDownloaded(false); setConfirmed(false)
   }
+  const backToPerson = () => {
+    setError(null); setFieldErrors({}); setStep('person')
+  }
 
   async function start(event: FormEvent) {
     event.preventDefault()
@@ -56,6 +59,7 @@ export function SetupPage() {
     if (!email.trim()) errors.email = tx('Zorunlu bir alan boş bırakıldı.')
     if (password.trim().length < MIN_PASSWORD_LENGTH) errors.password = tx('Parola en az 8 karakter olmalıdır.')
     if (Object.values(errors).some(Boolean)) return setFieldErrors(errors)
+    if (attempt) { setError(null); setFieldErrors({}); setStep('recovery'); return }
     setPending(true); setError(null)
     try {
       setAttempt(await startPlatformSetup()); setDownloaded(false); setConfirmed(false); setStep('recovery')
@@ -76,8 +80,8 @@ export function SetupPage() {
       if (caught instanceof ApiError && caught.code === 'setup_already_completed') finishOnLogin()
       else if (caught instanceof ApiError && caught.status === 410) { resetAttempt(); setError(describeError(caught)) }
       else if (caught instanceof ApiError && caught.field && fieldNames.includes(caught.field as FieldName)) {
+        backToPerson()
         setFieldErrors({ [caught.field]: failureMessage(caught.code) })
-        resetAttempt()
       } else setError(describeError(caught))
     } finally { setPending(false) }
   }
@@ -116,6 +120,7 @@ export function SetupPage() {
           </Button>
           <CheckField label={tx('Kurtarma dosyasını indirdim ve kodu kaydettim.')} checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />
           {error && <ErrorNotice {...error} />}
+          <Button type="button" variant="outline" className="w-full" onClick={backToPerson}>{tx('Geri')}</Button>
           <Button type="submit" className="w-full" disabled={pending || !downloaded || !confirmed}>
             {pending ? tx('Tamamlanıyor') : tx('Kurulumu tamamla')}
           </Button>
