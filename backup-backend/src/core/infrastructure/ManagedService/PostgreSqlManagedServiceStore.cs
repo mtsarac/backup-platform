@@ -367,17 +367,16 @@ public sealed class PostgreSqlManagedServiceStore(DbContextOptions<PlatformDbCon
             .Where(a => a.TenantId == tenantId && a.Replicas.Any(r => r.Status == BackupReplicaStatus.DeletePending && r.DeleteReason == BackupDeleteReason.PlanExpired))
             .AsSplitQuery().OrderByDescending(a => a.CreatedAt).ThenByDescending(a => a.Id).ToListAsync(cancellationToken);
         if (artifacts.Count == 0) return 0;
-        var policy = await TenantUsageEngine.ResolvePolicyAsync(context, tenantId, cancellationToken);
-        if (limit is not { IsUnlimited: false, Bytes: { } cap } || policy.EnforcementMode != QuotaEnforcementMode.BlockNewBackups)
+        if (limit is not { IsUnlimited: false, Bytes: { } cap })
             return artifacts.Count(a => a.CancelDelete(now, null, BackupDeleteReason.PlanExpired) > 0);
-        var connections = await TenantUsageEngine.LoadConnectionFactsAsync(context, tenantId, cancellationToken);
+        var policy = await TenantUsageEngine.ResolvePolicyAsync(context, tenantId, cancellationToken);
         var used = QuotaStateResolver.Committed(
             await TenantUsageEngine.ComputeUsedAsync(context, tenantId, policy, cancellationToken),
             await TenantUsageEngine.ComputeReservedAsync(context, tenantId, cancellationToken));
         var restored = 0;
         foreach (var artifact in artifacts)
         {
-            ReplicaFact Fact(BackupReplica replica, bool restore) => new(artifact.Id, artifact.SizeBytes, replica.SizeBytes, connections[replica.StorageConnectionId],
+            ReplicaFact Fact(BackupReplica replica, bool restore) => new(artifact.Id, artifact.SizeBytes, replica.SizeBytes,
                 restore && replica.Status == BackupReplicaStatus.DeletePending && replica.DeleteReason == BackupDeleteReason.PlanExpired ? BackupReplicaStatus.Available : replica.Status,
                 replica.VerificationState == "Verified");
             var added = QuotaAccounting.Contribution(policy, artifact.Replicas.Select(replica => Fact(replica, true)))

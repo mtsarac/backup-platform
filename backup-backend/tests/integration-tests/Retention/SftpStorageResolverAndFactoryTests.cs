@@ -57,7 +57,7 @@ public sealed class SftpStorageResolverAndFactoryTests
     {
         var connectionId = Guid.NewGuid();
         var connection = new StorageConnection(connectionId, TenantA, "Test S3", StorageProviderTypes.S3, StorageOwnership.TenantManaged,
-            StorageQuotaScopes.Tenant, new Dictionary<string, string>
+            new Dictionary<string, string>
             {
                 ["endpoint"] = "https://s3.example.test", ["bucket"] = "backups", ["region"] = "eu-test-1"
             }, isDefault: false, DateTimeOffset.UtcNow);
@@ -137,7 +137,7 @@ public sealed class SftpStorageResolverAndFactoryTests
         };
         var connection = new StorageConnection(
             connectionId, tenantId, "Test SFTP", StorageProviderTypes.Sftp, StorageOwnership.TenantManaged,
-            StorageQuotaScopes.Tenant, configuration, isDefault: false, DateTimeOffset.UtcNow);
+            configuration, isDefault: false, DateTimeOffset.UtcNow);
         connection.AttachSecret($"sc-{connectionId:N}-1234567890ab", [authType == "password" ? "password" : "privateKey"], DateTimeOffset.UtcNow);
         if (!enabled)
         {

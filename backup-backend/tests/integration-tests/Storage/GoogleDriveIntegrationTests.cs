@@ -276,7 +276,6 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
             var connection = await db.StorageConnections.SingleAsync(c => c.Id == connIdA);
             Assert.Equal(StorageProviderTypes.GoogleDrive, connection.ProviderType);
             Assert.Equal(StorageOwnership.TenantManaged, connection.Ownership);
-            Assert.Equal("tenant", connection.QuotaScope);
         }
     }
 
@@ -305,7 +304,7 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
             db.Tenants.Add(tenant);
             var conn = new StorageConnection(
                 connectionId, tenantId, "Drive Target", StorageProviderTypes.GoogleDrive,
-                StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string>(), isDefault: false, DateTimeOffset.UtcNow);
+                StorageOwnership.TenantManaged, new Dictionary<string, string>(), isDefault: false, DateTimeOffset.UtcNow);
             conn.AttachSecret($"sc-{connectionId:N}-123", ["refreshToken"], DateTimeOffset.UtcNow);
             db.StorageConnections.Add(conn);
             await db.SaveChangesAsync();
@@ -398,7 +397,7 @@ public sealed class GoogleDriveIntegrationTests(PostgreSqlFixture fixture) : ICl
         {
             db.Tenants.AddRange(tenant, foreign);
             var connection = new StorageConnection(connectionId, tenant.Id, "Drive Reconciliation",
-                StorageProviderTypes.GoogleDrive, StorageOwnership.TenantManaged, "tenant",
+                StorageProviderTypes.GoogleDrive, StorageOwnership.TenantManaged,
                 new Dictionary<string, string>(), false, DateTimeOffset.UtcNow);
             connection.AttachSecret(secretReference, ["refreshToken"], DateTimeOffset.UtcNow);
             db.StorageConnections.Add(connection);

@@ -146,7 +146,7 @@ public sealed class S3NetworkPolicyTests
         _ => ValueTask.FromResult(new S3Credential("access", "secret")));
 
     private static StorageConnection Connection() =>
-        new(Guid.NewGuid(), TenantId.New(), "S3", StorageProviderTypes.S3, StorageOwnership.TenantManaged, null, null, true, DateTimeOffset.UnixEpoch);
+        new(Guid.NewGuid(), TenantId.New(), "S3", StorageProviderTypes.S3, StorageOwnership.TenantManaged, null, true, DateTimeOffset.UnixEpoch);
 
     private sealed class HangingHandler : HttpMessageHandler
     {

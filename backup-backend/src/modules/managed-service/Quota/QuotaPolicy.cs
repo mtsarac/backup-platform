@@ -13,12 +13,11 @@ public sealed class QuotaPolicy
         Key = null!;
         Name = null!;
         NormalizedName = null!;
-        IncludedStorageScopes = null!;
     }
 
     public QuotaPolicy(
-        QuotaPolicyId id, string key, string name, QuotaAccountingMode accountingMode, QuotaScopeRule includedStorageScopes,
-        QuotaEnforcementMode enforcementMode, int warningThresholdPercent, int criticalThresholdPercent, bool enabled, DateTimeOffset now)
+        QuotaPolicyId id, string key, string name, QuotaAccountingMode accountingMode,
+        int warningThresholdPercent, int criticalThresholdPercent, bool enabled, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(id);
         Id = id;
@@ -27,8 +26,6 @@ public sealed class QuotaPolicy
         Name = display;
         NormalizedName = normalized;
         AccountingMode = Defined(accountingMode, "accountingMode");
-        IncludedStorageScopes = includedStorageScopes ?? throw new InvalidManagedServiceRequestException(QuotaScopeRule.Field, "required");
-        EnforcementMode = Defined(enforcementMode, "enforcementMode");
         (WarningThresholdPercent, CriticalThresholdPercent) = Thresholds(warningThresholdPercent, criticalThresholdPercent);
         Enabled = enabled;
         Version = 1;
@@ -42,8 +39,6 @@ public sealed class QuotaPolicy
     public string NormalizedName { get; private set; }
     public int Version { get; private set; }
     public QuotaAccountingMode AccountingMode { get; private set; }
-    public QuotaScopeRule IncludedStorageScopes { get; private set; }
-    public QuotaEnforcementMode EnforcementMode { get; private set; }
     public int WarningThresholdPercent { get; private set; }
     public int CriticalThresholdPercent { get; private set; }
     public bool Enabled { get; private set; }
@@ -51,42 +46,25 @@ public sealed class QuotaPolicy
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
-    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
-    public bool PackageEnforced { get; private set; }
-
-    public QuotaPolicy ForPackage(bool finite)
-    {
-        if (!finite) return this;
-        var effective = (QuotaPolicy)MemberwiseClone();
-        effective.IncludedStorageScopes = QuotaScopeRule.All;
-        effective.EnforcementMode = QuotaEnforcementMode.BlockNewBackups;
-        effective.PackageEnforced = true;
-        return effective;
-    }
-
     public bool Update(
-        string name, QuotaAccountingMode accountingMode, QuotaScopeRule includedStorageScopes, QuotaEnforcementMode enforcementMode,
+        string name, QuotaAccountingMode accountingMode,
         int warningThresholdPercent, int criticalThresholdPercent, bool enabled, DateTimeOffset now)
     {
         var (display, normalized) = ManagedServiceValidation.PolicyName(name);
         Defined(accountingMode, "accountingMode");
-        Defined(enforcementMode, "enforcementMode");
-        ArgumentNullException.ThrowIfNull(includedStorageScopes);
         var (warning, critical) = Thresholds(warningThresholdPercent, criticalThresholdPercent);
         if (IsDefault && !enabled)
         {
             throw new InvalidManagedServiceRequestException("enabled", "default_policy_required");
         }
-        if (string.Equals(Name, display, StringComparison.Ordinal) && AccountingMode == accountingMode && IncludedStorageScopes.Equals(includedStorageScopes)
-            && EnforcementMode == enforcementMode && WarningThresholdPercent == warning && CriticalThresholdPercent == critical && Enabled == enabled)
+        if (string.Equals(Name, display, StringComparison.Ordinal) && AccountingMode == accountingMode
+            && WarningThresholdPercent == warning && CriticalThresholdPercent == critical && Enabled == enabled)
         {
             return false;
         }
         Name = display;
         NormalizedName = normalized;
         AccountingMode = accountingMode;
-        IncludedStorageScopes = includedStorageScopes;
-        EnforcementMode = enforcementMode;
         WarningThresholdPercent = warning;
         CriticalThresholdPercent = critical;
         Enabled = enabled;

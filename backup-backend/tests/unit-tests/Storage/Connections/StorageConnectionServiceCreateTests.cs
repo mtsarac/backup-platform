@@ -19,8 +19,8 @@ public sealed class StorageConnectionServiceCreateTests
 
     private static CreateStorageConnectionCommand Command(
         string? providerType, string? name = "Archive", IReadOnlyDictionary<string, string>? configuration = null,
-        IReadOnlyDictionary<string, string>? secret = null, string? quotaScope = null, string? ownership = null) =>
-        new(providerType, name, ownership, quotaScope, configuration, secret);
+        IReadOnlyDictionary<string, string>? secret = null, string? ownership = null) =>
+        new(providerType, name, ownership, configuration, secret);
 
     private static IReadOnlyDictionary<string, string> Map(params (string Key, string Value)[] pairs) => pairs.ToDictionary(pair => pair.Key, pair => pair.Value);
 
@@ -36,7 +36,7 @@ public sealed class StorageConnectionServiceCreateTests
 
 
     [Fact]
-    public async Task TenantCreatesATenantManagedConnectionWithTheTenantDefaultQuotaScope()
+    public async Task TenantCreatesATenantManagedConnection()
     {
         var result = await TenantCreate(Command(TestProviders.Fake, "  Offsite  ", Map(("host", "backup.example"), ("port", "2222")), Map(("password", DistinctivePlaintext))));
 
@@ -45,14 +45,13 @@ public sealed class StorageConnectionServiceCreateTests
         Assert.Equal("Offsite", view.Name);
         Assert.Equal(TestProviders.Fake, view.ProviderType);
         Assert.Equal(StorageOwnership.TenantManaged, view.Ownership);
-        Assert.Equal("tenant", view.QuotaScope);
         Assert.True(view.Enabled);
         Assert.False(view.IsDefault);
         Assert.Equal(_h.Tenant.Value, view.TenantId);
         Assert.Equal(new Dictionary<string, string> { ["host"] = "backup.example", ["port"] = "2222" }, view.Configuration);
         Assert.True(view.HasSecret);
         Assert.Equal(["password"], view.SecretFieldNames);
-        Assert.Equal(new StorageConnectionPermissions(true, false, true, true, true, true), view.Permissions);
+        Assert.Equal(new StorageConnectionPermissions(true, true, true, true, true), view.Permissions);
         var stored = Assert.Single(_h.Store.All);
         Assert.Equal(_h.Tenant, stored.TenantId);
     }
@@ -78,34 +77,14 @@ public sealed class StorageConnectionServiceCreateTests
     }
 
     [Fact]
-    public async Task PlatformCreatesAPlatformManagedConnectionWithTheManagedDefaultQuotaScope()
+    public async Task PlatformCreatesAPlatformManagedConnection()
     {
         var result = await PlatformCreate(Command(TestProviders.PlatformOnly, "Central 1", secret: Map(("apiKey", "k"))));
 
         Assert.Equal(StorageConnectionOutcome.Changed, result.Outcome);
         Assert.Equal(StorageOwnership.PlatformManaged, result.Value!.Ownership);
-        Assert.Equal("managed", result.Value.QuotaScope);
         var audit = Assert.Single(_h.Store.Audit);
         Assert.Equal(AuditActorKind.PlatformAdmin, audit.ActorKind);
-    }
-
-    [Fact]
-    public async Task PlatformMayChooseAQuotaScopeOnCreateAndItIsValidated()
-    {
-        var created = await PlatformCreate(Command(TestProviders.PlatformOnly, "Gold", secret: Map(("apiKey", "k")), quotaScope: "gold-tier"));
-        var invalid = await Invalid(PlatformCreate(Command(TestProviders.PlatformOnly, "Bad", secret: Map(("apiKey", "k")), quotaScope: "Not Valid")));
-
-        Assert.Equal("gold-tier", created.Value!.QuotaScope);
-        Assert.Equal(("quotaScope", "invalid_value"), (invalid.Field, invalid.Code));
-    }
-
-    [Fact]
-    public async Task TenantSendingAQuotaScopeIsRefusedAsNotAllowed()
-    {
-        var exception = await Invalid(TenantCreate(Command(TestProviders.Plain, quotaScope: "managed")));
-
-        Assert.Equal(("quotaScope", "not_allowed"), (exception.Field, exception.Code));
-        AssertNothingLeftBehind();
     }
 
     [Fact]
@@ -455,6 +434,6 @@ public sealed class StorageConnectionServiceCreateTests
 
         var view = (await _h.Service.GetAsync(_h.TenantScope(canManage: false), seeded.Id, CancellationToken.None))!;
 
-        Assert.Equal(new StorageConnectionPermissions(false, false, false, false, false, false), view.Permissions);
+        Assert.Equal(new StorageConnectionPermissions(false, false, false, false, false), view.Permissions);
     }
 }

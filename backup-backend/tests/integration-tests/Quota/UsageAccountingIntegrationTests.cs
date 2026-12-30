@@ -24,7 +24,7 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
         await _world.AssertUsedAsync(agent.TenantId, 2 * Gb);
         await _world.AssertOracleAsync(agent.TenantId, 2 * Gb, 6 * Gb);
 
-        var physical = await _world.CreatePolicyAsync(QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeRule.All);
+        var physical = await _world.CreatePolicyAsync(QuotaAccountingMode.PhysicalReplicaBytes);
         await _world.AssignAsync(agent.TenantId, await _world.PlanAsync(10 * Gb, physical.Key));
 
         var stored = await _world.StoredUsageAsync(agent.TenantId);
@@ -43,7 +43,7 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
     [Fact]
     public async Task ChangingThePolicyOfAPlanRecomputesItsTenantsWithoutAnyCodeChange()
     {
-        var (agent, policy) = await _world.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, null);
+        var (agent, policy) = await _world.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, null);
         var job = await _world.JobAsync(agent);
         await _world.PublishCopiesAsync(agent, job, 2 * Gb, UsageTestKit.AllThree);
         await _world.PublishCopiesAsync(agent, job, Gb, ReplicaSpec.SftpLike);
@@ -51,20 +51,19 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
         var actor = await _world.ActorAsync();
 
         var change = await _world.PolicyStore().UpdateAsync(policy.Id, new QuotaPolicyValues(
-            $"Usage policy {policy.Key}", QuotaAccountingMode.LogicalArtifactBytes, UsageTestKit.Ownership(StorageOwnership.PlatformManaged),
-            QuotaEnforcementMode.BlockNewBackups, 80, 90, true), actor, DateTimeOffset.UtcNow, default);
+            $"Usage policy {policy.Key}", QuotaAccountingMode.PhysicalReplicaBytes, 80, 90, true), actor, DateTimeOffset.UtcNow, default);
 
         Assert.Equal(ManagedServiceOutcome.Changed, change.Outcome);
         Assert.Equal(2, change.Value!.Policy.Version);
         Assert.Equal(1, change.Value.TenantsRecalculated);
         var stored = await _world.StoredUsageAsync(agent.TenantId);
         Assert.Equal(2, stored!.PolicyVersion);
-        Assert.Equal(2 * Gb, stored.UsedBytes);
+        Assert.Equal(7 * Gb, stored.UsedBytes);
 
         var rebuilt = await _world.Usage().RebuildAsync(agent.TenantId, actor, DateTimeOffset.UtcNow, default);
-        Assert.Equal(2 * Gb, rebuilt!.UsedBytes);
+        Assert.Equal(7 * Gb, rebuilt!.UsedBytes);
         Assert.Equal(2, rebuilt.PolicyVersion);
-        await _world.AssertUsedAsync(agent.TenantId, 2 * Gb);
+        await _world.AssertUsedAsync(agent.TenantId, 7 * Gb);
         await _world.AssertOracleAsync(agent.TenantId, 2 * Gb, 2 * Gb, "central");
         await _world.AssertOracleAsync(agent.TenantId, 3 * Gb, 7 * Gb);
 
@@ -72,16 +71,16 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
         var details = UsageTestKit.DetailsOf(audit);
         Assert.Equal(1, details.GetProperty("previousVersion").GetInt32());
         Assert.Equal(2, details.GetProperty("version").GetInt32());
-        Assert.Equal("""[{"kind":"all"}]""", details.GetProperty("previousIncludedStorageScopes").GetString());
-        Assert.Equal("""[{"kind":"ownershipType","values":["PlatformManaged"]}]""", details.GetProperty("includedStorageScopes").GetString());
+        Assert.Equal("LogicalArtifactBytes", details.GetProperty("previousAccountingMode").GetString());
+        Assert.Equal("PhysicalReplicaBytes", details.GetProperty("accountingMode").GetString());
         Assert.Empty(await _world.AuditOfTenantUsageAsync("tenant_storage_usage.reconcile_corrected", agent.TenantId));
     }
 
     [Fact]
     public async Task ChangingThePolicyReferenceOfAPlanRecomputesTheTenantsSubscribedToIt()
     {
-        var logical = await _world.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
-        var physical = await _world.CreatePolicyAsync(QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeRule.All);
+        var logical = await _world.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes);
+        var physical = await _world.CreatePolicyAsync(QuotaAccountingMode.PhysicalReplicaBytes);
         var plan = new Plan(
             PlanId.New(), $"Reference plan {Guid.NewGuid():N}", 10 * Gb, logical.Key, true, DateTimeOffset.UtcNow);
         var actor = await _world.ActorAsync();
@@ -102,85 +101,11 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
     }
 
     [Theory]
-    [InlineData("platform", "all3", QuotaAccountingMode.LogicalArtifactBytes, 2)]
-    [InlineData("platform", "all3", QuotaAccountingMode.PhysicalReplicaBytes, 2)]
-    [InlineData("tenant", "all3", QuotaAccountingMode.LogicalArtifactBytes, 2)]
-    [InlineData("tenant", "all3", QuotaAccountingMode.PhysicalReplicaBytes, 4)]
-    [InlineData("providers", "all3", QuotaAccountingMode.LogicalArtifactBytes, 2)]
-    [InlineData("providers", "all3", QuotaAccountingMode.PhysicalReplicaBytes, 4)]
-    [InlineData("platform", "sftp", QuotaAccountingMode.LogicalArtifactBytes, 0)]
-    [InlineData("platform", "sftp", QuotaAccountingMode.PhysicalReplicaBytes, 0)]
-    [InlineData("providers", "sftp", QuotaAccountingMode.PhysicalReplicaBytes, 0)]
-    [InlineData("tenant", "sftp", QuotaAccountingMode.LogicalArtifactBytes, 2)]
-    [InlineData("all", "sftp", QuotaAccountingMode.LogicalArtifactBytes, 2)]
-    [InlineData("all", "sftp", QuotaAccountingMode.PhysicalReplicaBytes, 2)]
-    [InlineData("all", "all3", QuotaAccountingMode.LogicalArtifactBytes, 2)]
-    [InlineData("all", "all3", QuotaAccountingMode.PhysicalReplicaBytes, 6)]
-    public async Task OnlyReplicasInTheScopeOfThePolicyAreCounted(string scopeName, string layout, QuotaAccountingMode mode, long expectedGb)
-    {
-        var (scope, providers) = scopeName switch
-        {
-            "all" => (QuotaScopeRule.All, (string[]?)null),
-            "platform" => (UsageTestKit.Ownership(StorageOwnership.PlatformManaged), new[] { "central" }),
-            "tenant" => (UsageTestKit.Ownership(StorageOwnership.TenantManaged), new[] { "googledrive", "sftp" }),
-            _ => (UsageTestKit.Providers("central", "googledrive"), new[] { "central", "googledrive" })
-        };
-        var replicas = layout == "sftp" ? new[] { ReplicaSpec.SftpLike } : UsageTestKit.AllThree;
-        var (agent, _) = await _world.TenantOnPolicyAsync(mode, scope, null);
-        var job = await _world.JobAsync(agent);
-
-        await _world.PublishCopiesAsync(agent, job, 2 * Gb, replicas);
-
-        await _world.AssertUsedAsync(agent.TenantId, expectedGb * Gb);
-        long oracle;
-        if (providers is null)
-        {
-            var (logical, physical) = await _world.SourceUsageAsync(agent.TenantId);
-            oracle = mode == QuotaAccountingMode.LogicalArtifactBytes ? logical : physical;
-        }
-        else
-        {
-            var perProvider = new List<(long Logical, long Physical)>();
-            foreach (var provider in providers)
-            {
-                perProvider.Add(await _world.SourceUsageAsync(agent.TenantId, provider));
-            }
-            oracle = mode == QuotaAccountingMode.LogicalArtifactBytes ? perProvider.Max(figure => figure.Logical) : perProvider.Sum(figure => figure.Physical);
-        }
-        Assert.Equal(expectedGb * Gb, oracle);
-        await _world.AssertNoDriftAsync(agent.TenantId);
-    }
-
-    [Theory]
-    [InlineData("platform", QuotaAccountingMode.LogicalArtifactBytes, 0)]
-    [InlineData("platform", QuotaAccountingMode.PhysicalReplicaBytes, 0)]
-    [InlineData("tenant", QuotaAccountingMode.LogicalArtifactBytes, 1)]
-    [InlineData("tenant", QuotaAccountingMode.PhysicalReplicaBytes, 1)]
-    [InlineData("providers", QuotaAccountingMode.PhysicalReplicaBytes, 1)]
-    public async Task AnAgentLocalReplicaIsTenantManagedStorage(string scopeName, QuotaAccountingMode mode, long expectedGb)
-    {
-        var scope = scopeName switch
-        {
-            "platform" => UsageTestKit.Ownership(StorageOwnership.PlatformManaged),
-            "tenant" => UsageTestKit.Ownership(StorageOwnership.TenantManaged),
-            _ => UsageTestKit.Providers("local")
-        };
-        var (agent, _) = await _world.TenantOnPolicyAsync(mode, scope, null);
-        var job = await _world.JobAsync(agent, location: BackupStorageExecutionLocation.Agent);
-
-        await _world.PublishCopiesAsync(agent, job, Gb, UsageTestKit.AgentLocal);
-
-        await _world.AssertUsedAsync(agent.TenantId, expectedGb * Gb);
-        await _world.AssertOracleAsync(agent.TenantId, Gb, Gb, "local");
-        await _world.AssertNoDriftAsync(agent.TenantId);
-    }
-
-    [Theory]
     [InlineData(QuotaAccountingMode.LogicalArtifactBytes)]
     [InlineData(QuotaAccountingMode.PhysicalReplicaBytes)]
     public async Task ASoftDeleteReleasesAtOnceAndAPhysicalDeleteCountsUntilItsAbsenceIsVerified(QuotaAccountingMode mode)
     {
-        var (agent, _) = await _world.TenantOnPolicyAsync(mode, QuotaScopeRule.All);
+        var (agent, _) = await _world.TenantOnPolicyAsync(mode);
         var tenant = agent.TenantId;
         var job = await _world.JobAsync(agent);
         var (_, artifactId) = await _world.PublishCopiesAsync(agent, job, 2 * Gb, UsageTestKit.AllThree);
@@ -231,7 +156,7 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
     [Fact]
     public async Task CancellingASoftDeleteCountsTheBytesAgainAndAReplicaAlreadyBeingDeletedIsNotRestored()
     {
-        var (agent, _) = await _world.TenantOnPolicyAsync(QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeRule.All);
+        var (agent, _) = await _world.TenantOnPolicyAsync(QuotaAccountingMode.PhysicalReplicaBytes);
         var job = await _world.JobAsync(agent);
         var (_, artifactId) = await _world.PublishCopiesAsync(agent, job, 2 * Gb, ReplicaSpec.Central, ReplicaSpec.SftpLike);
 
@@ -256,7 +181,7 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
     [Fact]
     public async Task AnAgentLocalReplicaBeingDeletedCountsUntilTheAgentVerifiesAbsence()
     {
-        var (agent, _) = await _world.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
+        var (agent, _) = await _world.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes);
         var tenant = agent.TenantId;
         var job = await _world.JobAsync(agent, location: BackupStorageExecutionLocation.Agent);
         var (_, artifactId) = await _world.PublishCopiesAsync(agent, job, Gb, UsageTestKit.AgentLocal);
@@ -379,7 +304,7 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
     [InlineData(QuotaAccountingMode.PhysicalReplicaBytes, 12)]
     public async Task ConcurrentPublishesOfOneTenantLeaveTheProjectionEqualToTheSources(QuotaAccountingMode mode, long expectedGb)
     {
-        var (first, _) = await _world.TenantOnPolicyAsync(mode, QuotaScopeRule.All);
+        var (first, _) = await _world.TenantOnPolicyAsync(mode);
         var agents = new List<StoreAgent> { first };
         for (var index = 1; index < 6; index++)
         {
@@ -402,7 +327,7 @@ public sealed class UsageAccountingIntegrationTests(PostgreSqlFixture database) 
     [Fact]
     public async Task ConcurrentDeletionsOfTheReplicasOfOneArtifactRemoveTheArtifactExactlyOnce()
     {
-        var (agent, _) = await _world.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
+        var (agent, _) = await _world.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes);
         var job = await _world.JobAsync(agent);
         var (_, artifactId) = await _world.PublishCopiesAsync(agent, job, 2 * Gb, UsageTestKit.AllThree);
         await _world.PublishCopiesAsync(agent, job, Gb, ReplicaSpec.Central);

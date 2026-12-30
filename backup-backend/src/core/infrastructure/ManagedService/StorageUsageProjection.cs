@@ -30,7 +30,7 @@ internal sealed class StorageUsageProjection
                     projection ??= new StorageUsageProjection();
                     StoredReplica? original = entry.State == EntityState.Added
                         ? null
-                        : new StoredReplica(replica.Id, replica.SizeBytes, replica.StorageConnectionId, (BackupReplicaStatus)entry.Property(nameof(BackupReplica.Status)).OriginalValue!,
+                        : new StoredReplica(replica.Id, replica.SizeBytes, (BackupReplicaStatus)entry.Property(nameof(BackupReplica.Status)).OriginalValue!,
                             (string)entry.Property(nameof(BackupReplica.VerificationState)).OriginalValue! == "Verified");
                     projection.Tenant(replica.TenantId).Artifact(replica.ArtifactId).Reverts[replica.Id] = original;
                     break;
@@ -97,7 +97,7 @@ internal sealed class StorageUsageProjection
         if (saved is null)
         {
             if (artifact.DeletedSize is not { } size) return 0;
-            saved = new StoredArtifact(artifactId, size, [], await TenantUsageEngine.LoadConnectionFactsAsync(context, tenantId, cancellationToken));
+            saved = new StoredArtifact(artifactId, size, []);
         }
         var reverted = saved.Replicas.ToDictionary(replica => replica.Id);
         foreach (var (replicaId, original) in artifact.Reverts)

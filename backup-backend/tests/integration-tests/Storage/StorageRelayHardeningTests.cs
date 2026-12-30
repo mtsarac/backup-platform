@@ -71,7 +71,7 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
         await using (var db = fixture.CreatePlatformContext())
         {
             var connection = new StorageConnection(connectionId, scenario.Setup.Tenant.Id, "Relay validation", "google-drive",
-                StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string> { ["folderId"] = "test-folder" }, false, DateTimeOffset.UtcNow);
+                StorageOwnership.TenantManaged, new Dictionary<string, string> { ["folderId"] = "test-folder" }, false, DateTimeOffset.UtcNow);
             connection.AttachSecret($"sc-{connectionId:N}-validation", ["refreshToken"], DateTimeOffset.UtcNow);
             db.StorageConnections.Add(connection);
             await db.SaveChangesAsync();
@@ -132,7 +132,7 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
         await using (var db = fixture.CreatePlatformContext())
         {
             var connection = new StorageConnection(connectionId, scenario.Setup.Tenant.Id, "Relay validation", "google-drive",
-                StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string> { ["folderId"] = "test-folder" }, false, DateTimeOffset.UtcNow);
+                StorageOwnership.TenantManaged, new Dictionary<string, string> { ["folderId"] = "test-folder" }, false, DateTimeOffset.UtcNow);
             connection.AttachSecret($"sc-{connectionId:N}-validation", ["refreshToken"], DateTimeOffset.UtcNow);
             db.StorageConnections.Add(connection);
             await db.SaveChangesAsync();
@@ -163,7 +163,7 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
         await using (var db = fixture.CreatePlatformContext())
         {
             var connection = new StorageConnection(connectionId, scenario.Setup.Tenant.Id, "Direct SFTP", "sftp",
-                StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string>
+                StorageOwnership.TenantManaged, new Dictionary<string, string>
                 {
                     ["host"] = "sftp.example.internal",
                     ["port"] = "22",
@@ -232,7 +232,7 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
         await using (var db = fixture.CreatePlatformContext())
         {
             var connection = new StorageConnection(connectionId, scenario.Setup.Tenant.Id, "Direct Drive", "google-drive",
-                StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string> { ["folderId"] = "folder-1" }, false, DateTimeOffset.UtcNow);
+                StorageOwnership.TenantManaged, new Dictionary<string, string> { ["folderId"] = "folder-1" }, false, DateTimeOffset.UtcNow);
             connection.AttachSecret($"sc-{connectionId:N}-drive", ["refreshToken"], DateTimeOffset.UtcNow);
             db.StorageConnections.Add(connection);
             await db.SaveChangesAsync();
@@ -281,7 +281,7 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
         await using (var db = fixture.CreatePlatformContext())
         {
             var connection = new StorageConnection(connectionId, scenario.Setup.Tenant.Id, "Direct Key SFTP", "sftp",
-                StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string>
+                StorageOwnership.TenantManaged, new Dictionary<string, string>
                 {
                     ["host"] = "sftp.key.internal",
                     ["port"] = "2222",
@@ -341,7 +341,7 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
         await using (var db = fixture.CreatePlatformContext())
         {
             var connection = new StorageConnection(connectionId, scenario.Setup.Tenant.Id, "Direct Drive", "google-drive",
-                StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string>
+                StorageOwnership.TenantManaged, new Dictionary<string, string>
                 {
                     ["folderId"] = "fld-1"
                 }, false, DateTimeOffset.UtcNow);

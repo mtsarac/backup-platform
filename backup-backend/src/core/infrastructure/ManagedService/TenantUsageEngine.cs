@@ -10,10 +10,10 @@ using Microsoft.EntityFrameworkCore;
 namespace BackupPlatform.Infrastructure.ManagedService;
 
 internal sealed record UsageRow(
-    long UsedBytes, long ReservedBytes, QuotaPolicyId PolicyId, int PolicyVersion, QuotaAccountingMode AccountingMode, DateTimeOffset CalculatedAt, long Revision, bool PackageEnforced)
+    long UsedBytes, long ReservedBytes, QuotaPolicyId PolicyId, int PolicyVersion, QuotaAccountingMode AccountingMode, DateTimeOffset CalculatedAt, long Revision)
 {
     public bool IsComputedUnder(QuotaPolicy policy) =>
-        PolicyId == policy.Id && PolicyVersion == policy.Version && AccountingMode == policy.AccountingMode && PackageEnforced == policy.PackageEnforced;
+        PolicyId == policy.Id && PolicyVersion == policy.Version && AccountingMode == policy.AccountingMode;
 }
 
 internal static class TenantUsageEngine
@@ -38,8 +38,7 @@ internal static class TenantUsageEngine
         var candidates = await context.QuotaPolicies.AsNoTracking()
             .Where(policy => policy.Enabled && (policy.IsDefault || (reference != null && policy.Key == reference)))
             .ToListAsync(cancellationToken);
-        var entitlement = await PostgreSqlTenantEntitlementReader.ResolveAsync(context, tenantId, DateTimeOffset.UtcNow, cancellationToken);
-        return ChoosePolicy(candidates, reference).ForPackage(entitlement.StorageLimit is { IsUnlimited: false });
+        return ChoosePolicy(candidates, reference);
     }
 
     public static QuotaPolicy ChoosePolicy(IReadOnlyCollection<QuotaPolicy> enabledPolicies, string? reference) =>
@@ -52,7 +51,7 @@ internal static class TenantUsageEngine
         var usage = await context.TenantStorageUsages.AsNoTracking().SingleOrDefaultAsync(row => row.TenantId == tenantId, cancellationToken);
         return usage is null
             ? null
-            : new UsageRow(usage.UsedBytes, usage.ReservedBytes, usage.PolicyId, usage.PolicyVersion, usage.AccountingMode, usage.CalculatedAt, usage.Revision, usage.PackageEnforced);
+            : new UsageRow(usage.UsedBytes, usage.ReservedBytes, usage.PolicyId, usage.PolicyVersion, usage.AccountingMode, usage.CalculatedAt, usage.Revision);
     }
 
     public static async Task<long> ComputeUsedAsync(PlatformDbContext context, TenantId tenantId, QuotaPolicy policy, CancellationToken cancellationToken, Guid? runId = null, Guid? excludeAttemptId = null)
@@ -64,15 +63,13 @@ internal static class TenantUsageEngine
                    join artifact in context.BackupArtifacts.AsNoTracking() on new { replica.ArtifactId, replica.TenantId } equals new { ArtifactId = artifact.Id, artifact.TenantId }
                    where runId == null || context.BackupRunAttempts.Any(attempt => attempt.TenantId == tenantId && attempt.Id == artifact.AttemptId && attempt.RunId == runId)
                    where excludeAttemptId == null || artifact.AttemptId != excludeAttemptId
-                   join connection in context.StorageConnections.AsNoTracking() on new { replica.StorageConnectionId, replica.TenantId } equals new { StorageConnectionId = connection.Id, connection.TenantId }
                    select new
                    {
-                       replica.ArtifactId, ArtifactSize = artifact.SizeBytes, ReplicaSize = replica.SizeBytes, replica.Status, replica.VerificationState,
-                       connection.ProviderType, connection.Ownership, connection.QuotaScope, ConnectionId = connection.Id
+                       replica.ArtifactId, ArtifactSize = artifact.SizeBytes, ReplicaSize = replica.SizeBytes, replica.Status, replica.VerificationState
                    };
         await foreach (var row in rows.AsAsyncEnumerable().WithCancellation(cancellationToken))
         {
-            accumulator.Add(new ReplicaFact(row.ArtifactId, row.ArtifactSize, row.ReplicaSize, new ReplicaStorageFacts(row.ProviderType, row.Ownership, row.QuotaScope, row.ConnectionId), row.Status, row.VerificationState == "Verified"));
+            accumulator.Add(new ReplicaFact(row.ArtifactId, row.ArtifactSize, row.ReplicaSize, row.Status, row.VerificationState == "Verified"));
         }
         return accumulator.TotalBytes;
     }
@@ -107,12 +104,12 @@ internal static class TenantUsageEngine
         var policyId = policy.Id.Value;
         var calculatedAt = now.ToUniversalTime();
         return context.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO tenant_storage_usage ("TenantId", "UsedBytes", "ReservedBytes", "CalculatedAt", "AccountingMode", "PolicyId", "PolicyVersion", "Revision", "PackageEnforced")
-            VALUES ({tenantId.Value}, {usedBytes}, {reservedBytes}, {calculatedAt}, {accounting}, {policyId}, {policy.Version}, 0, {policy.PackageEnforced})
+            INSERT INTO tenant_storage_usage ("TenantId", "UsedBytes", "ReservedBytes", "CalculatedAt", "AccountingMode", "PolicyId", "PolicyVersion", "Revision")
+            VALUES ({tenantId.Value}, {usedBytes}, {reservedBytes}, {calculatedAt}, {accounting}, {policyId}, {policy.Version}, 0)
             ON CONFLICT ("TenantId") DO UPDATE SET
                 "UsedBytes" = EXCLUDED."UsedBytes", "ReservedBytes" = EXCLUDED."ReservedBytes", "CalculatedAt" = EXCLUDED."CalculatedAt",
                 "AccountingMode" = EXCLUDED."AccountingMode", "PolicyId" = EXCLUDED."PolicyId", "PolicyVersion" = EXCLUDED."PolicyVersion",
-                "PackageEnforced" = EXCLUDED."PackageEnforced", "Revision" = tenant_storage_usage."Revision" + 1
+                "Revision" = tenant_storage_usage."Revision" + 1
             """, cancellationToken);
     }
 
@@ -220,8 +217,6 @@ internal static class TenantUsageEngine
                 ? await context.StorageConnections.AsNoTracking().SingleOrDefaultAsync(row => row.TenantId == tenantId && row.Id == id, cancellationToken)
                 : await StorageConnectionProvisioner.ResolveDefaultAsync(context, tenantId, destination.StorageProvider, now, cancellationToken);
             if (connection is null) return null;
-            if (!policy.IncludedStorageScopes.Matches(
-                new ReplicaStorageFacts(connection.ProviderType, connection.Ownership, connection.QuotaScope, connection.Id))) continue;
             if (policy.AccountingMode == QuotaAccountingMode.LogicalArtifactBytes) copies = 1;
             else copies++;
         }
@@ -233,7 +228,7 @@ internal static class TenantUsageEngine
     {
         var policy = await ResolvePolicyAsync(context, run.TenantId, cancellationToken);
         var entitlement = await PostgreSqlTenantEntitlementReader.ResolveAsync(context, run.TenantId, now, cancellationToken);
-        if (policy.EnforcementMode != QuotaEnforcementMode.BlockNewBackups || entitlement.StorageLimit is not { IsUnlimited: false }) return null;
+        if (entitlement.StorageLimit is not { IsUnlimited: false }) return null;
         var copies = await CountCopiesAsync(context, run.TenantId, run.Configuration, policy, now, cancellationToken);
         if (copies == 0) return null;
         if (copies is null) return 0;
@@ -249,7 +244,7 @@ internal static class TenantUsageEngine
     {
         var policy = await ResolvePolicyAsync(context, run.TenantId, cancellationToken);
         var entitlement = await PostgreSqlTenantEntitlementReader.ResolveAsync(context, run.TenantId, now, cancellationToken);
-        if (policy.EnforcementMode != QuotaEnforcementMode.BlockNewBackups || entitlement.StorageLimit is not { IsUnlimited: false }) return false;
+        if (entitlement.StorageLimit is not { IsUnlimited: false }) return false;
         if (await CountCopiesAsync(context, run.TenantId, run.Configuration, policy, now, cancellationToken) is not > 0) return false;
         return !await context.QuotaReservations.AsNoTracking().AnyAsync(row => row.TenantId == run.TenantId && row.RunId == run.Id, cancellationToken);
     }
@@ -261,11 +256,6 @@ internal static class TenantUsageEngine
             && record.Identifier == capability
             && record.Support == BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, cancellationToken);
 
-    public static async Task<Dictionary<Guid, ReplicaStorageFacts>> LoadConnectionFactsAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken) =>
-        await context.StorageConnections.AsNoTracking().Where(connection => connection.TenantId == tenantId)
-            .Select(connection => new { connection.Id, connection.ProviderType, connection.Ownership, connection.QuotaScope })
-            .ToDictionaryAsync(connection => connection.Id, connection => new ReplicaStorageFacts(connection.ProviderType, connection.Ownership, connection.QuotaScope, connection.Id), cancellationToken);
-
     public static async Task<StoredArtifact?> ReadArtifactAsync(
         PlatformDbContext context, TenantId tenantId, Guid artifactId, CancellationToken cancellationToken)
     {
@@ -276,20 +266,15 @@ internal static class TenantUsageEngine
             return null;
         }
         var replicas = await context.BackupReplicas.AsNoTracking().Where(replica => replica.TenantId == tenantId && replica.ArtifactId == artifactId)
-            .Select(replica => new StoredReplica(replica.Id, replica.SizeBytes, replica.StorageConnectionId, replica.Status, replica.VerificationState == "Verified"))
+            .Select(replica => new StoredReplica(replica.Id, replica.SizeBytes, replica.Status, replica.VerificationState == "Verified"))
             .ToListAsync(cancellationToken);
-        return new StoredArtifact(artifactId, size.Value, replicas, await LoadConnectionFactsAsync(context, tenantId, cancellationToken));
+        return new StoredArtifact(artifactId, size.Value, replicas);
     }
 }
 
-internal sealed record StoredReplica(Guid Id, long SizeBytes, Guid StorageConnectionId, BackupReplicaStatus Status, bool Verified);
+internal sealed record StoredReplica(Guid Id, long SizeBytes, BackupReplicaStatus Status, bool Verified);
 
-internal sealed record StoredArtifact(Guid ArtifactId, long ArtifactSize, List<StoredReplica> Replicas, IReadOnlyDictionary<Guid, ReplicaStorageFacts> ConnectionFacts)
+internal sealed record StoredArtifact(Guid ArtifactId, long ArtifactSize, List<StoredReplica> Replicas)
 {
-    public ReplicaFact ToFact(StoredReplica replica) => new(
-        ArtifactId, ArtifactSize, replica.SizeBytes,
-        ConnectionFacts.TryGetValue(replica.StorageConnectionId, out var facts)
-            ? facts
-            : new ReplicaStorageFacts(string.Empty, StorageOwnership.TenantManaged, string.Empty, replica.StorageConnectionId),
-        replica.Status, replica.Verified);
+    public ReplicaFact ToFact(StoredReplica replica) => new(ArtifactId, ArtifactSize, replica.SizeBytes, replica.Status, replica.Verified);
 }

@@ -91,42 +91,6 @@ public sealed class AdmissionIntegrationTests(PostgreSqlFixture fixture) : IClas
         Assert.Equal(2, await _world.Harness.CountRunsAsync(history.Id));
     }
 
-    [Theory]
-    [InlineData(QuotaEnforcementMode.None)]
-    [InlineData(QuotaEnforcementMode.WarnOnly)]
-    [InlineData(QuotaEnforcementMode.BlockNewBackups)]
-    public async Task FinitePackageCountsExcludedDestinationsAndRefusesAtLimit(QuotaEnforcementMode enforcement)
-    {
-        var scopes = QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.ProviderType, ["sftp"])]);
-        var key = await CreatePolicyAsync(_world, enforcement, scopes: scopes);
-        var agent = await _world.AgentAsync(5 * Gb, key);
-        var history = await _world.JobAsync(agent);
-        var fresh = await _world.JobAsync(agent);
-        var store = _world.RunStore();
-        await _world.PublishAsync(store, agent, history, 5 * Gb, Central, T0);
-        await using (var context = fixture.CreatePlatformContext())
-            await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE tenant_storage_usage SET \"PackageEnforced\" = FALSE, \"UsedBytes\" = 0 WHERE \"TenantId\" = {agent.TenantId.Value}");
-        var status = await StatusAsync(agent.TenantId);
-        Assert.Equal((5 * Gb, QuotaState.OverQuota, QuotaEnforcementMode.BlockNewBackups), (status.UsedBytes, status.State, status.EnforcementMode));
-        var denied = await store.StartRunAsync(agent.TenantId, fresh.Id, "hard", T0.AddMinutes(1), default);
-        Assert.Equal((BackupStartOutcome.AdmissionDenied, BackupAdmissionDenialCodes.QuotaExceeded), (denied.Outcome, denied.DenialCode));
-    }
-
-    [Fact]
-    public async Task UnlimitedPackageRetainsSavedPolicyScopeAndAllowsBackups()
-    {
-        var scopes = QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.ProviderType, ["sftp"])]);
-        var key = await CreatePolicyAsync(_world, QuotaEnforcementMode.None, scopes: scopes);
-        var agent = await _world.AgentAsync(null, key);
-        var job = await _world.JobAsync(agent);
-        var store = _world.RunStore();
-        await _world.PublishAsync(store, agent, job, 5 * Gb, Central, T0);
-        var status = await StatusAsync(agent.TenantId);
-        Assert.Equal((0, QuotaState.Unlimited, QuotaEnforcementMode.None), (status.UsedBytes, status.State, status.EnforcementMode));
-        Assert.True(status.IncludedStorageScopes.Equals(scopes));
-        Assert.Equal(BackupStartOutcome.Started, (await store.StartRunAsync(agent.TenantId, job.Id, "unlimited", T0.AddMinutes(1), default)).Outcome);
-    }
-
     [Fact]
     public async Task AnUnlimitedPlanAdmitsWithoutReservingAnything()
     {
@@ -488,9 +452,7 @@ public sealed class AdmissionIntegrationTests(PostgreSqlFixture fixture) : IClas
     [InlineData(8, 550_000_000)]
     public async Task ParallelAdmissionsNeverBookMoreThanTheRemainingSpace(int racers, long previousBytes)
     {
-        var scope = QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.ProviderType, ["sftp"])]);
-        var key = await CreatePolicyAsync(_world, QuotaEnforcementMode.None, scopes: scope);
-        var first = await _world.AgentAsync(5 * Gb, key);
+        var first = await _world.AgentAsync(5 * Gb);
         var agents = new List<StoreAgent> { first };
         for (var index = 1; index < racers; index++)
         {

@@ -1109,7 +1109,7 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
         if (missingProvider is not null)
         {
             var missing = new StorageConnection(Guid.NewGuid(), agent.TenantId, $"Missing {missingProvider}", missingProvider,
-                StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, T0);
+                StorageOwnership.TenantManaged, new Dictionary<string, string>(), false, T0);
             await using var seeding = harness.Database.CreatePlatformContext();
             seeding.StorageConnections.Add(missing);
             await seeding.SaveChangesAsync();

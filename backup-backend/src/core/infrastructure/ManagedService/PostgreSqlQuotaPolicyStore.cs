@@ -15,6 +15,8 @@ public sealed class PostgreSqlQuotaPolicyStore(
     DbContextOptions<PlatformDbContext> options, IStorageUsageService usage, TimeProvider time, ILogger<PostgreSqlQuotaPolicyStore> logger) : IQuotaPolicyStore
 {
     private const int RecalculationLimit = 5_000;
+    private const string LegacyAllStorageScopes = """[{"kind":"all"}]""";
+    private const int LegacyBlockNewBackupsEnforcementMode = 1;
 
     public async Task<IReadOnlyList<QuotaPolicyView>> ListAsync(CancellationToken cancellationToken)
     {
@@ -31,6 +33,9 @@ public sealed class PostgreSqlQuotaPolicyStore(
             return new(ManagedServiceOutcome.QuotaPolicyKeyTaken);
         }
         context.QuotaPolicies.Add(policy);
+        var entry = context.Entry(policy);
+        entry.Property<string>("IncludedStorageScopes").CurrentValue = LegacyAllStorageScopes;
+        entry.Property<int>("EnforcementMode").CurrentValue = LegacyBlockNewBackupsEnforcementMode;
         context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, ManagedServiceAuditActions.QuotaPolicyCreated, null,
             ManagedServiceAuditActions.QuotaPolicyTargetType, policy.Id.Value.ToString("D"), Details(policy)));
         try
@@ -60,7 +65,7 @@ public sealed class PostgreSqlQuotaPolicyStore(
             bool changed;
             try
             {
-                changed = policy.Update(values.Name, values.AccountingMode, values.IncludedStorageScopes, values.EnforcementMode,
+                changed = policy.Update(values.Name, values.AccountingMode,
                     values.WarningThresholdPercent, values.CriticalThresholdPercent, values.Enabled, now);
             }
             catch (InvalidManagedServiceRequestException exception) when (exception.Code == "default_policy_required")
@@ -127,8 +132,6 @@ public sealed class PostgreSqlQuotaPolicyStore(
         ["name"] = policy.Name,
         ["version"] = policy.Version,
         ["accountingMode"] = policy.AccountingMode.ToString(),
-        ["includedStorageScopes"] = policy.IncludedStorageScopes.ToJson(),
-        ["enforcementMode"] = policy.EnforcementMode.ToString(),
         ["warningThresholdPercent"] = policy.WarningThresholdPercent,
         ["criticalThresholdPercent"] = policy.CriticalThresholdPercent,
         ["enabled"] = policy.Enabled

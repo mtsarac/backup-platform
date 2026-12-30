@@ -6,12 +6,12 @@ using BackupPlatform.ManagedService.Entitlement;
 namespace BackupPlatform.ManagedService.Quota;
 
 public sealed record QuotaPolicyView(
-    QuotaPolicyId Id, string Key, string Name, int Version, QuotaAccountingMode AccountingMode, QuotaScopeRule IncludedStorageScopes,
-    QuotaEnforcementMode EnforcementMode, int WarningThresholdPercent, int CriticalThresholdPercent, bool Enabled, bool IsDefault,
+    QuotaPolicyId Id, string Key, string Name, int Version, QuotaAccountingMode AccountingMode,
+    int WarningThresholdPercent, int CriticalThresholdPercent, bool Enabled, bool IsDefault,
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt)
 {
     public static QuotaPolicyView From(QuotaPolicy policy) => new(
-        policy.Id, policy.Key, policy.Name, policy.Version, policy.AccountingMode, policy.IncludedStorageScopes, policy.EnforcementMode,
+        policy.Id, policy.Key, policy.Name, policy.Version, policy.AccountingMode,
         policy.WarningThresholdPercent, policy.CriticalThresholdPercent, policy.Enabled, policy.IsDefault, policy.CreatedAt, policy.UpdatedAt);
 }
 
@@ -63,30 +63,27 @@ public interface IQuotaPolicyStore
 }
 
 public sealed record QuotaPolicyValues(
-    string Name, QuotaAccountingMode AccountingMode, QuotaScopeRule IncludedStorageScopes, QuotaEnforcementMode EnforcementMode,
+    string Name, QuotaAccountingMode AccountingMode,
     int WarningThresholdPercent, int CriticalThresholdPercent, bool Enabled);
-
-public sealed record QuotaScopeSelectorRequest(string? Kind, IReadOnlyList<string>? Values);
 
 public sealed class QuotaPolicyAdministrationService(IQuotaPolicyStore store, TimeProvider timeProvider)
 {
     public Task<IReadOnlyList<QuotaPolicyView>> ListAsync(CancellationToken cancellationToken) => store.ListAsync(cancellationToken);
 
     public Task<Administration.ManagedServiceChange<QuotaPolicyChange>> CreateAsync(
-        string? key, string? name, string? accountingMode, IReadOnlyList<QuotaScopeSelectorRequest>? scopes, string? enforcementMode,
+        string? key, string? name, string? accountingMode,
         int? warningThresholdPercent, int? criticalThresholdPercent, bool? enabled, UserId actor, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(actor);
         var now = timeProvider.GetUtcNow();
         var policy = new QuotaPolicy(
             QuotaPolicyId.New(), key ?? string.Empty, name ?? string.Empty, ParseEnum<QuotaAccountingMode>(accountingMode, "accountingMode"),
-            ParseScopes(scopes), ParseEnum<QuotaEnforcementMode>(enforcementMode, "enforcementMode"),
             Required(warningThresholdPercent, "warningThresholdPercent"), Required(criticalThresholdPercent, "criticalThresholdPercent"), enabled ?? true, now);
         return store.CreateAsync(policy, actor, now, cancellationToken);
     }
 
     public Task<Administration.ManagedServiceChange<QuotaPolicyChange>> UpdateAsync(
-        QuotaPolicyId id, string? name, string? accountingMode, IReadOnlyList<QuotaScopeSelectorRequest>? scopes, string? enforcementMode,
+        QuotaPolicyId id, string? name, string? accountingMode,
         int? warningThresholdPercent, int? criticalThresholdPercent, bool? enabled, UserId actor, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(id);
@@ -94,13 +91,9 @@ public sealed class QuotaPolicyAdministrationService(IQuotaPolicyStore store, Ti
         var (display, _) = ManagedServiceValidation.PolicyName(name);
         var (warning, critical) = QuotaPolicy.Thresholds(Required(warningThresholdPercent, "warningThresholdPercent"), Required(criticalThresholdPercent, "criticalThresholdPercent"));
         var values = new QuotaPolicyValues(
-            display, ParseEnum<QuotaAccountingMode>(accountingMode, "accountingMode"), ParseScopes(scopes),
-            ParseEnum<QuotaEnforcementMode>(enforcementMode, "enforcementMode"), warning, critical, Required(enabled, "enabled"));
+            display, ParseEnum<QuotaAccountingMode>(accountingMode, "accountingMode"), warning, critical, Required(enabled, "enabled"));
         return store.UpdateAsync(id, values, actor, timeProvider.GetUtcNow(), cancellationToken);
     }
-
-    private static QuotaScopeRule ParseScopes(IReadOnlyList<QuotaScopeSelectorRequest>? scopes) =>
-        QuotaScopeRule.Create((scopes ?? []).Select(scope => new QuotaScopeSelector(QuotaScopeRule.ParseKind(scope?.Kind), scope?.Values ?? [])));
 
     private static T Required<T>(T? value, string field) where T : struct =>
         value ?? throw new InvalidManagedServiceRequestException(field, "required");

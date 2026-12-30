@@ -34,7 +34,7 @@ internal sealed class BackupStoreHarness(PostgreSqlFixture database)
         var isCentral = provider == StorageProviderTypes.Central;
         var connection = new StorageConnection(Guid.NewGuid(), tenantId, isCentral ? "Managed Storage" : "Local disk", provider,
             isCentral ? StorageOwnership.PlatformManaged : StorageOwnership.TenantManaged,
-            isCentral ? StorageQuotaScopes.Managed : StorageQuotaScopes.Tenant, new Dictionary<string, string>(), isDefault: true, T0);
+            new Dictionary<string, string>(), isDefault: true, T0);
         context.StorageConnections.Add(connection);
         await context.SaveChangesAsync();
         return connection;

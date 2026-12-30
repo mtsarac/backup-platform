@@ -122,9 +122,9 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
         var scope = StorageScope.Tenant(connection.TenantId, canManage: true);
         var actor = UserId.New();
         await Assert.ThrowsAsync<InvalidStorageConnectionException>(() => service.UpdateAsync(scope, connection.Id,
-            new UpdateStorageConnectionCommand(null, null, new Dictionary<string, string> { ["reauthorizationRequired"] = "false" }), actor, default));
+            new UpdateStorageConnectionCommand(null, new Dictionary<string, string> { ["reauthorizationRequired"] = "false" }), actor, default));
         var result = await service.UpdateAsync(scope, connection.Id,
-            new UpdateStorageConnectionCommand(null, null, new Dictionary<string, string> { ["folderId"] = "another-folder" }), actor, default);
+            new UpdateStorageConnectionCommand(null, new Dictionary<string, string> { ["folderId"] = "another-folder" }), actor, default);
         Assert.True(result.Succeeded);
         Assert.Equal("true", result.Value!.Configuration["reauthorizationRequired"]);
 
@@ -260,7 +260,7 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
         try
         {
             var result = await Service(secrets, []).UpdateAsync(StorageScope.Tenant(connection.TenantId, canManage: true), connection.Id,
-                new UpdateStorageConnectionCommand("Renamed while refreshing", null, null), UserId.New(), default).WaitAsync(TimeSpan.FromSeconds(5));
+                new UpdateStorageConnectionCommand("Renamed while refreshing", null), UserId.New(), default).WaitAsync(TimeSpan.FromSeconds(5));
             Assert.True(result.Succeeded);
             Assert.False(refresh.IsCompleted);
         }
@@ -411,7 +411,7 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
         try
         {
             var mutation = await Service(secrets, []).UpdateAsync(StorageScope.Tenant(connection.TenantId, canManage: true), connection.Id,
-                new UpdateStorageConnectionCommand("Renamed while revoking", null, null), UserId.New(), default).WaitAsync(TimeSpan.FromSeconds(5));
+                new UpdateStorageConnectionCommand("Renamed while revoking", null), UserId.New(), default).WaitAsync(TimeSpan.FromSeconds(5));
             Assert.True(mutation.Succeeded);
             Assert.False(mutation.Value!.HasSecret);
             Assert.False(disconnect.IsCompleted);
@@ -492,7 +492,7 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
     {
         var tenant = new Tenant(TenantId.New(), $"OAuth Hardening {Guid.NewGuid():N}");
         var connection = new StorageConnection(Guid.NewGuid(), tenant.Id, "Drive", StorageProviderTypes.GoogleDrive,
-            StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string>
+            StorageOwnership.TenantManaged, new Dictionary<string, string>
             {
                 ["folderId"] = "test-folder", ["reauthorizationRequired"] = reauthorizationRequired
             }, isDefault: false, DateTimeOffset.UtcNow);
