@@ -110,7 +110,7 @@ const messages: Record<string, string> = {
   get 'external-full'() { return tx('Başka bir araçtan alınan tam yedek zinciri kesti; kesintisiz geri yükleme yapılamaz.') },
   get 'external-log'() { return tx('Başka bir araçtan alınan işlem günlüğü yedeği zinciri kesti; kesintisiz geri yükleme yapılamaz.') },
   get 'reset-fork'() { return tx('Veritabanı kurtarma geçmişi sıfırlandı; bu zincir artık kesintisiz geri yüklenemez.') },
-  get 'permission-denied'() { return tx('Yedekleme bilgisayarının veritabanı girişinin bu veritabanını kaldırma izni yok.') },
+  get 'permission-denied'() { return tx('Yedekleme bilgisayarının veritabanı girişinin bu işlem için izni yok.') },
   get 'connection-failed'() { return tx('Veritabanı sunucusuna ulaşılamadı.') },
   get 'server-unreachable'() { return tx('Veritabanı sunucusuna ulaşılamadı.') },
   get 'database-in-use'() { return tx('Veritabanında hâlâ etkin oturumlar var.') },

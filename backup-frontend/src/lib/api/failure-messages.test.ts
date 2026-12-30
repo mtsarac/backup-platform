@@ -401,6 +401,7 @@ describe('file backup and restore failure messages', () => {
     ['file-target-exists', 'Hedefte aynı adda dosya zaten var; mevcut dosyaların üzerine yazma kapalı.', 'A file with the same name already exists at the target, and overwriting existing files is turned off.'],
     ['FileRestoreFailed', 'Dosya geri yükleme işlemi tamamlanamadı.', 'The file restore could not be completed.'],
     ['file-restore-failed', 'Dosya geri yükleme işlemi tamamlanamadı.', 'The file restore could not be completed.'],
+    ['permission-denied', 'Yedekleme bilgisayarının veritabanı girişinin bu işlem için izni yok.', "The agent's database login is not allowed to perform this operation."],
   ])('maps restore code %s in Turkish and English', (code, expectedTr, expectedEn) => {
     expect(failureMessage(code, 'restore')).toBe(expectedTr)
     changeLanguage('en')

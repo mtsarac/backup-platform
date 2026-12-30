@@ -21400,10 +21400,6 @@
             "items": {
               "type": "string"
             }
-          },
-          "relativeDirectory": {
-            "type": "string",
-            "default": ""
           }
         }
       },
