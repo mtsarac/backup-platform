@@ -252,6 +252,22 @@ public sealed class SmtpDeliverySmokeTests
         Assert.Contains("Auto-Submitted: auto-generated", message);
     }
 
+    [Fact]
+    public async Task A_message_uses_the_tenant_language()
+    {
+        await using var server = new TestSmtpServer();
+        var (sender, _) = Create(server, SmtpSecurity.None);
+        var work = Mail() with { Language = NotificationLanguage.English };
+
+        var outcome = await sender.SendAsync(work, CancellationToken.None);
+
+        Assert.Equal(SendStatus.Sent, outcome.Status);
+        var message = Parse(Assert.Single(server.Messages));
+        Assert.Equal("[Backup Platform] Backup failed: nightly", message.Subject);
+        Assert.Contains("there is not enough free space in storage", message.TextBody);
+        Assert.Contains("To stop receiving these emails, open:", message.TextBody);
+    }
+
     private static MimeMessage Parse(string raw) => MimeMessage.Load(new MemoryStream(Encoding.UTF8.GetBytes(raw)));
 
     private static RecipientClaim ClaimOf(string url) => new FakeRecipientTokens().Read(Uri.UnescapeDataString(url[(url.IndexOf("token=", StringComparison.Ordinal) + 6)..].TrimEnd('>')))!;
@@ -396,5 +412,41 @@ public sealed class SmtpDeliverySmokeTests
 
         Assert.Equal((SendStatus.Failed, "transport_unavailable"), (outcome.Status, outcome.Code));
         Assert.Equal(0, server.Connections);
+    }
+}
+
+public sealed class SmsDeliverySmokeTests
+{
+    private sealed class RecordingSmsProvider : ISmsProvider
+    {
+        public SmsRequest? Request { get; private set; }
+        public string Key => NotificationTransportRules.GenericHttpProvider;
+
+        public Task<SendOutcome> SendAsync(SmsRequest request, CancellationToken cancellationToken)
+        {
+            Request = request;
+            return Task.FromResult(SendOutcome.Sent);
+        }
+    }
+
+    [Fact]
+    public async Task An_sms_uses_the_tenant_language()
+    {
+        var store = new FakeNotificationStore();
+        var settings = new NotificationTransportSettings(NotificationTransports.Sms, Start);
+        settings.Apply(true, new Dictionary<string, string>
+        {
+            ["provider"] = NotificationTransportRules.GenericHttpProvider, ["endpoint"] = "https://sms.example.com/send"
+        }, Start);
+        store.Transports[NotificationTransports.Sms] = settings;
+        var provider = new RecordingSmsProvider();
+        var sender = new SmsNotificationSender(store, new InMemorySecrets(), [provider]);
+        var work = Work(NotificationChannelKind.Sms, "+905551112233", type: NotificationEventTypes.BackupFailed,
+            facts: new Dictionary<string, string> { ["code"] = "disk_full" }) with { Language = NotificationLanguage.English };
+
+        var outcome = await sender.SendAsync(work, CancellationToken.None);
+
+        Assert.Equal(SendStatus.Sent, outcome.Status);
+        Assert.Contains("Backup failed: build-01", provider.Request!.Text);
     }
 }

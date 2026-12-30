@@ -2,6 +2,7 @@ using BackupPlatform.Application.Backups;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.IntegrationTests.Quota;
+using BackupPlatform.ManagedService.Quota;
 using BackupPlatform.ManagedService.Subscriptions;
 using BackupPlatform.Notifications;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +18,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await _database.InitializeAsync();
-        _world = new NotificationWorld(_database);
+        _world = new NotificationWorld(_database, new DateTimeOffset(2026, 12, 4, 2, 30, 0, TimeSpan.Zero));
     }
 
     public Task DisposeAsync() => _database.DisposeAsync();
@@ -25,14 +26,46 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     private BackupStoreHarness Kit => _world.Quota.Harness;
     private DateTimeOffset Now => _world.Clock.GetUtcNow();
 
-    private async Task<(StoreAgent Agent, BackupJob Job)> AgentWithJobAsync(bool stale = false)
+    private async Task<(StoreAgent Agent, BackupJob Job)> AgentWithJobAsync(IEnumerable<BackupPlanEntry>? plan = null, DateTimeOffset? createdAt = null)
     {
         var agent = await Kit.AddAgentAsync();
-        var job = await Kit.AddJobAsync(agent, retry: new BackupRetryPolicy { MaxAttempts = 1 }, createdAt: stale ? T0 : Now);
+        var job = await Kit.AddJobAsync(agent, retry: new BackupRetryPolicy { MaxAttempts = 1 }, createdAt: createdAt ?? Now, plan: plan);
         await _world.AddEmailAsync(agent.TenantId);
         await _world.EnableAsync(agent.TenantId);
         return (agent, job);
     }
+
+    private BackupPlanEntry WeeklySchedule() =>
+        BackupPlanEntry.Create(BackupTypes.Full, BackupSchedule.Create(true, "0 2 * * 0", "UTC", null, Now.AddDays(-30)));
+
+    private static BackupPlanEntry DailySchedule(DateTimeOffset from) =>
+        BackupPlanEntry.Create(BackupTypes.Full, BackupSchedule.Create(true, "0 2 * * *", "UTC", null, from));
+
+    private static BackupPlanEntry WeekdaySchedule(DateTimeOffset from) =>
+        BackupPlanEntry.Create(BackupTypes.Full, BackupSchedule.Create(true, "0 2 * * 1-5", "UTC", null, from));
+
+    private async Task SucceedAsync(StoreAgent agent, BackupJob job, DateTimeOffset at)
+    {
+        var store = Kit.Store();
+        await Kit.StartRunAsync(store, job, $"ok-{Guid.NewGuid():N}", at);
+        var claim = await ClaimAsync(store, agent, at);
+        await StartAttemptAsync(store, claim!, at);
+        await CompleteAsync(store, claim!, Success(at), at);
+    }
+
+    private async Task PauseRunAsync(StoreAgent agent, BackupJob job, DateTimeOffset at)
+    {
+        var store = Kit.Store();
+        var run = await Kit.StartRunAsync(store, job, $"pause-{Guid.NewGuid():N}", at);
+        var claim = await ClaimAsync(store, agent, at);
+        await StartAttemptAsync(store, claim!, at);
+        await CompleteAsync(store, claim!, Paused(), at);
+        await using var context = _database.CreatePlatformContext();
+        Assert.Equal(BackupStatus.Paused, (await context.BackupRuns.AsNoTracking().SingleAsync(row => row.Id == run.Id)).Status);
+    }
+
+    private async Task<List<NotificationEvent>> StaleEventsAsync(StoreAgent agent) =>
+        (await _world.EventsAsync(agent.TenantId)).Where(item => item.Type == NotificationEventTypes.BackupStale).ToList();
 
     private async Task FailRunAsync(StoreAgent agent, BackupJob job, DateTimeOffset at)
     {
@@ -146,7 +179,9 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task A_stale_job_that_is_disabled_ends_its_condition_silently_and_one_that_succeeds_again_is_announced()
     {
-        var (agent, job) = await AgentWithJobAsync(stale: true);
+        var (agent, job) = await AgentWithJobAsync([WeeklySchedule()]);
+        await SucceedAsync(agent, job, Now);
+        _world.Clock.Advance(TimeSpan.FromDays(8));
         Assert.Equal(1, await SweepAsync());
 
         await using (var context = _database.CreatePlatformContext())
@@ -161,11 +196,7 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
             await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE backup_jobs SET \"Enabled\" = true WHERE \"Id\" = {job.Id}");
         _world.Clock.Advance(TimeSpan.FromMinutes(20));
         Assert.Equal(1, await SweepAsync());
-        var store = Kit.Store();
-        await Kit.StartRunAsync(store, job, "ok", Now);
-        var claim = await ClaimAsync(store, agent, Now);
-        await StartAttemptAsync(store, claim!, Now);
-        await CompleteAsync(store, claim!, Success(Now), Now);
+        await SucceedAsync(agent, job, Now);
         _world.Clock.Advance(TimeSpan.FromMinutes(1));
         Assert.Equal(1, await SweepAsync());
 
@@ -175,45 +206,181 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task The_retired_check_never_reports_a_subject_that_is_still_in_service_and_reports_unknown_ones()
     {
-        var (agent, job) = await AgentWithJobAsync();
+        var (agent, job) = await AgentWithJobAsync([WeeklySchedule()]);
+        await SucceedAsync(agent, job, Now);
+        var manualJob = await Kit.AddJobAsync(agent);
         var source = _world.Source();
         var ghost = Guid.NewGuid();
 
         var agents = await source.RetiredSubjectsAsync(agent.TenantId, NotificationEventTypes.AgentOffline, [agent.AgentId.Value, ghost], default);
-        var jobs = await source.RetiredSubjectsAsync(agent.TenantId, NotificationEventTypes.BackupStale, [job.Id, ghost], default);
+        var jobs = await source.RetiredSubjectsAsync(agent.TenantId, NotificationEventTypes.BackupStale, [job.Id, manualJob.Id, ghost], default);
         var otherTenant = await source.RetiredSubjectsAsync(await Kit.AddTenantAsync(), NotificationEventTypes.AgentOffline, [agent.AgentId.Value], default);
         var quota = await source.RetiredSubjectsAsync(agent.TenantId, NotificationEventTypes.QuotaCritical, [agent.TenantId.Value], default);
 
         Assert.Equal([ghost], agents);
-        Assert.Equal([ghost], jobs);
+        Assert.Equal([manualJob.Id, ghost], jobs);
         Assert.Equal([agent.AgentId.Value], otherTenant);
         Assert.Empty(quota);
     }
 
     [Fact]
-    public async Task A_job_without_a_recent_success_is_reported_stale_and_a_new_success_resolves_it()
+    public async Task A_stale_job_whose_backup_time_changed_ends_its_warning_without_a_recovered_mail()
     {
-        var (agent, job) = await AgentWithJobAsync(stale: true);
+        var (agent, job) = await AgentWithJobAsync([DailySchedule(Now.AddDays(-30))]);
+        await SucceedAsync(agent, job, Now);
+        _world.Clock.Advance(TimeSpan.FromDays(3));
         Assert.Equal(1, await SweepAsync());
+
+        await _world.Quota.ScheduleStore().ModifyJobAsync(agent.TenantId, job.Id,
+            target => target.ChangeEntry(BackupTypes.Full, target.FullEntry.Schedule.Change(true, "0 3 * * *", "UTC", null, Now)),
+            default, null, Now);
+        _world.Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(0, await SweepAsync());
         Assert.Equal(0, await SweepAsync());
 
-        var store = Kit.Store();
-        await Kit.StartRunAsync(store, job, "ok", Now);
-        var claim = await ClaimAsync(store, agent, Now);
-        await StartAttemptAsync(store, claim!, Now);
-        await CompleteAsync(store, claim!, Success(Now), Now);
+        Assert.Equal([NotificationPhase.Raised], (await StaleEventsAsync(agent)).Select(item => item.Phase));
+    }
+
+    [Fact]
+    public async Task A_stale_job_with_its_schedule_switched_off_ends_its_warning_without_a_recovered_mail()
+    {
+        var (agent, job) = await AgentWithJobAsync([DailySchedule(Now.AddDays(-30))]);
+        await SucceedAsync(agent, job, Now);
+        _world.Clock.Advance(TimeSpan.FromDays(3));
+        Assert.Equal(1, await SweepAsync());
+
+        await _world.Quota.ScheduleStore().ModifyJobAsync(agent.TenantId, job.Id,
+            target => target.ChangeEntry(BackupTypes.Full, target.FullEntry.Schedule.Change(false, target.FullEntry.Schedule.CronExpression,
+                target.FullEntry.Schedule.TimeZoneId, target.FullEntry.Schedule.MissedRunGracePeriod, Now)),
+            default, null, Now);
+        _world.Clock.Advance(TimeSpan.FromMinutes(1));
+        Assert.Equal(0, await SweepAsync());
+        Assert.Equal(0, await SweepAsync());
+
+        Assert.Equal([NotificationPhase.Raised], (await StaleEventsAsync(agent)).Select(item => item.Phase));
+    }
+
+    [Fact]
+    public async Task A_nightly_job_that_fails_every_night_gets_one_stale_warning_and_no_resolved_mail()
+    {
+        var (agent, job) = await AgentWithJobAsync([DailySchedule(Now.AddDays(-30))], Now.AddDays(-3));
+        await FailRunAsync(agent, job, Now.AddDays(-2).AddMinutes(5));
+        await FailRunAsync(agent, job, Now.AddDays(-1).AddMinutes(5));
+        await FailRunAsync(agent, job, Now);
+        await SweepAsync();
+        await SweepAsync();
+
+        var stale = Assert.Single(await StaleEventsAsync(agent));
+        Assert.Equal(NotificationPhase.Raised, stale.Phase);
+        Assert.DoesNotContain(await _world.EventsAsync(agent.TenantId), item => item.Phase == NotificationPhase.Recovered);
+
+        _world.Clock.Advance(TimeSpan.FromHours(1));
+        await FailRunAsync(agent, job, Now);
+        await SweepAsync();
+
+        var afterFailure = Assert.Single(await StaleEventsAsync(agent));
+        Assert.Equal(NotificationPhase.Raised, afterFailure.Phase);
+        Assert.DoesNotContain(await _world.EventsAsync(agent.TenantId), item => item.Phase == NotificationPhase.Recovered);
+    }
+
+    [Fact]
+    public async Task A_job_with_a_paused_run_is_warned_after_twenty_four_hours()
+    {
+        var (agent, job) = await AgentWithJobAsync([DailySchedule(Now.AddDays(-30))]);
+        await SucceedAsync(agent, job, Now);
+        await PauseRunAsync(agent, job, Now);
+
+        _world.Clock.Advance(TimeSpan.FromHours(46).Add(TimeSpan.FromMinutes(30)));
+        Assert.Equal(0, await SweepAsync());
+        _world.Clock.Advance(TimeSpan.FromHours(2));
+        Assert.Equal(1, await SweepAsync());
+        Assert.Equal([NotificationPhase.Raised], (await StaleEventsAsync(agent)).Select(item => item.Phase));
+    }
+
+    [Fact]
+    public async Task A_weekly_job_is_not_warned_between_its_runs_and_is_stale_after_a_missed_run()
+    {
+        var (agent, job) = await AgentWithJobAsync([WeeklySchedule()]);
+        await SucceedAsync(agent, job, Now);
+
+        _world.Clock.Advance(TimeSpan.FromDays(1));
+        Assert.Equal(0, await SweepAsync());
+        _world.Clock.Advance(TimeSpan.FromDays(1).Add(TimeSpan.FromMinutes(30)));
+        Assert.Equal(0, await SweepAsync());
+        _world.Clock.Advance(TimeSpan.FromDays(1));
+        Assert.Equal(1, await SweepAsync());
+        Assert.Equal([NotificationPhase.Raised], (await StaleEventsAsync(agent)).Select(item => item.Phase));
+    }
+
+    [Fact]
+    public async Task A_new_success_resolves_the_stale_warning()
+    {
+        var (agent, job) = await AgentWithJobAsync([WeeklySchedule()]);
+        await SucceedAsync(agent, job, Now.AddDays(-3));
+        Assert.Equal(0, await SweepAsync());
+        _world.Clock.Advance(TimeSpan.FromDays(5));
+        Assert.Equal(1, await SweepAsync());
+
+        await SucceedAsync(agent, job, Now);
         _world.Clock.Advance(TimeSpan.FromMinutes(1));
         Assert.Equal(1, await SweepAsync());
 
-        var events = await _world.EventsAsync(agent.TenantId);
-        Assert.Equal([NotificationPhase.Raised, NotificationPhase.Recovered], events.Select(e => e.Phase));
-        Assert.True(long.Parse(events[0].Facts["hours"]) >= 48);
+        var events = await StaleEventsAsync(agent);
+        Assert.Equal([NotificationPhase.Raised, NotificationPhase.Recovered], events.Select(item => item.Phase));
+        Assert.True(long.Parse(events[0].Facts["hours"]) >= 168);
+    }
+
+    [Fact]
+    public async Task A_job_is_not_stale_until_more_than_twenty_four_hours_after_the_first_due_run()
+    {
+        var (agent, job) = await AgentWithJobAsync([DailySchedule(Now.AddDays(-30))]);
+        await SucceedAsync(agent, job, Now);
+
+        _world.Clock.Advance(TimeSpan.FromHours(46).Add(TimeSpan.FromMinutes(30)));
+        Assert.Equal(0, await SweepAsync());
+        _world.Clock.Advance(TimeSpan.FromHours(2));
+        Assert.Equal(1, await SweepAsync());
+        var stale = Assert.Single(await StaleEventsAsync(agent));
+        Assert.True(long.Parse(stale.Facts["hours"]) >= 48);
+    }
+
+    [Fact]
+    public async Task A_weekday_schedule_stays_fresh_over_the_weekend_and_turns_stale_after_a_missed_run_plus_a_day()
+    {
+        var (agent, job) = await AgentWithJobAsync([WeekdaySchedule(Now.AddDays(-30))]);
+        await SucceedAsync(agent, job, Now);
+
+        _world.Clock.Advance(TimeSpan.FromHours(24));
+        Assert.Equal(0, await SweepAsync());
+        _world.Clock.Advance(TimeSpan.FromHours(24));
+        Assert.Equal(0, await SweepAsync());
+        _world.Clock.Advance(TimeSpan.FromHours(24).Add(TimeSpan.FromMinutes(35)));
+        Assert.Equal(0, await SweepAsync());
+        _world.Clock.Advance(TimeSpan.FromHours(24));
+        Assert.Equal(1, await SweepAsync());
+        Assert.Single(await StaleEventsAsync(agent));
+    }
+
+    [Fact]
+    public async Task A_manual_job_is_never_called_stale_and_a_scheduled_job_that_never_succeeded_is_stale_after_its_first_due_run_plus_a_day()
+    {
+        var (manualAgent, _) = await AgentWithJobAsync();
+        var (oldAgent, _) = await AgentWithJobAsync([DailySchedule(Now.AddDays(-30))], Now.AddDays(-3));
+        var (newAgent, _) = await AgentWithJobAsync([DailySchedule(Now.AddDays(-30))], Now.AddHours(-1));
+
+        Assert.Equal(1, await SweepAsync());
+        Assert.Empty(await StaleEventsAsync(manualAgent));
+        Assert.Empty(await StaleEventsAsync(newAgent));
+        var events = await StaleEventsAsync(oldAgent);
+        Assert.Equal([NotificationPhase.Raised], events.Select(e => e.Phase));
+        Assert.True(long.Parse(events[0].Facts["hours"]) >= 72);
     }
 
     [Fact]
     public async Task A_disabled_job_is_never_called_stale()
     {
-        var (agent, job) = await AgentWithJobAsync(stale: true);
+        var (agent, job) = await AgentWithJobAsync([WeeklySchedule()]);
+        await SucceedAsync(agent, job, Now.AddDays(-8));
         await using (var context = _database.CreatePlatformContext())
             await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE backup_jobs SET \"Enabled\" = false WHERE \"Id\" = {job.Id}");
 
@@ -385,6 +552,29 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
         await AdmissionTestKit.SetOverrideAsync(quota, agent.TenantId, StorageLimitOverride.Limited(10 * QuotaWorld.Gb));
         Assert.Equal(3, await SweepAsync());
         Assert.Equal(6, (await StatesAsync()).Count);
+    }
+
+    [Fact]
+    public async Task Quota_notifications_follow_the_policy_thresholds_and_count_reserved_space()
+    {
+        var quota = _world.Quota;
+        var policyKey = await AdmissionTestKit.CreatePolicyAsync(quota, QuotaAccountingMode.LogicalArtifactBytes, warning: 50, critical: 70);
+        var agent = await quota.AgentAsync(limitBytes: 10 * QuotaWorld.Gb, policyKey: policyKey);
+        await _world.AddEmailAsync(agent.TenantId);
+        await _world.EnableAsync(agent.TenantId);
+        await quota.Usage().GetQuotaStatusAsync(agent.TenantId, Now, default);
+
+        await quota.CorruptUsageAsync(agent.TenantId, 4 * QuotaWorld.Gb, QuotaWorld.Gb / 2);
+        Assert.Equal(0, await SweepAsync());
+
+        await quota.CorruptUsageAsync(agent.TenantId, 4 * QuotaWorld.Gb, 1 * QuotaWorld.Gb);
+        Assert.Equal(1, await SweepAsync());
+        Assert.Equal([("warning", "50")], (await _world.EventsAsync(agent.TenantId)).Select(e => (State: e.Facts["state"], Percent: e.Facts["percent"])).ToArray());
+
+        await quota.CorruptUsageAsync(agent.TenantId, 6 * QuotaWorld.Gb, 1 * QuotaWorld.Gb);
+        Assert.Equal(1, await SweepAsync());
+        Assert.Equal([("critical", "70"), ("warning", "50")],
+            (await _world.EventsAsync(agent.TenantId)).Select(e => (State: e.Facts["state"], Percent: e.Facts["percent"])).OrderBy(x => x.State).ToArray());
     }
 
     [Fact]

@@ -8,6 +8,7 @@ namespace BackupPlatform.Application.Backups;
 public sealed class BackupHealthEvaluator(IBackupHealthStore store, TimeProvider time)
 {
     public static readonly TimeSpan CapacityMaximumAge = TimeSpan.FromDays(1);
+    public static readonly TimeSpan StaleAfter = TimeSpan.FromHours(24);
 
     public async Task<BackupJobHealth?> GetJobAsync(TenantId tenantId, Guid jobId, CancellationToken cancellationToken)
     {
@@ -33,7 +34,7 @@ public sealed class BackupHealthEvaluator(IBackupHealthStore store, TimeProvider
     {
         var freshness = evidence.ChainState == BackupChainAdmissionState.Broken
             ? new BackupHealthFactor(0, 40, "Unavailable", "chain_broken")
-            : Freshness(evidence, now);
+            : Freshness(evidence.Job, evidence.LastSucceededAt, now).Factor;
         var required = Math.Max(1, evidence.Job.Configuration.RequiredVerifiedReplicaCount);
         var replicas = Math.Min(required, evidence.VerifiedReplicas);
         var replication = new BackupHealthFactor((int)Math.Floor(30d * replicas / required), 30, replicas >= required ? "Available" : "Degraded",
@@ -49,17 +50,21 @@ public sealed class BackupHealthEvaluator(IBackupHealthStore store, TimeProvider
         return new(evidence.Job.Id, evidence.Job.Name, score, Classify(score), now, new(freshness, replication, restore, capacity));
     }
 
-    private static BackupHealthFactor Freshness(BackupHealthEvidence evidence, DateTimeOffset now)
+    private const string StaleReason = "backup_stale";
+
+    public static DateTimeOffset? StaleSince(BackupJob job, DateTimeOffset? lastSucceededAt, DateTimeOffset now) =>
+        Freshness(job, lastSucceededAt, now).StaleSince;
+
+    private static (BackupHealthFactor Factor, DateTimeOffset? StaleSince) Freshness(BackupJob job, DateTimeOffset? lastSucceededAt, DateTimeOffset now)
     {
-        var schedule = evidence.Job.FullEntry.Schedule;
-        if (!schedule.Enabled || evidence.LastSucceededAt is not { } last || last > now) return new(0, 40, "Unavailable", schedule.Enabled ? "backup_missing" : "schedule_unavailable");
-        var first = schedule.NextOccurrenceAfter(last);
-        var second = first is { } occurrence ? schedule.NextOccurrenceAfter(occurrence) : null;
-        if (first is null || second is null || second <= first) return new(0, 40, "Unavailable", "schedule_unavailable");
-        var period = (second.Value - first.Value).TotalSeconds;
-        var age = Math.Max(0, (now - last).TotalSeconds);
-        var score = (int)Math.Floor(40 * Math.Clamp(2 - age / period, 0, 1));
-        return new(score, 40, score == 40 ? "Available" : "Degraded", score == 40 ? "backup_fresh" : "backup_stale");
+        var schedule = job.FullEntry.Schedule;
+        if (!schedule.Enabled) return (new(0, 40, "Unavailable", "schedule_unavailable"), null);
+        var due = schedule.NextOccurrenceAfter(lastSucceededAt ?? job.CreatedAt);
+        if (due is null) return (new(0, 40, "Unavailable", "schedule_unavailable"), null);
+        if (now - due.Value > StaleAfter) return (new(0, 40, "Degraded", StaleReason), due);
+        return lastSucceededAt is null
+            ? (new(0, 40, "Unavailable", "backup_missing"), null)
+            : (new(40, 40, "Available", "backup_fresh"), null);
     }
 
     private static BackupHealthFactor Capacity(IReadOnlyList<StorageCapacitySnapshot?> snapshots, DateTimeOffset now)

@@ -29,7 +29,7 @@ public sealed class EmailNotificationSender(
             catch (SecretUnavailableException) { return SendOutcome.Permanent("secret_unavailable"); }
         }
 
-        var language = NotificationLanguages.Default;
+        var language = work.Language;
         var rendered = NotificationMessageFormatter.Render(work.Event, language);
         var fingerprint = RecipientLinks.Fingerprint(work.Target);
         string Token(RecipientAction action) => tokens.Issue(new RecipientClaim(work.TenantId, work.ChannelId, action, fingerprint));

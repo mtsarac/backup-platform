@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BackupPlatform.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(PlatformDbContext))]
-    [Migration("20261230092322_AllowFtpAgentDeletionAndDownload")]
+    [Migration("20261230102957_AllowFtpAgentDeletionAndDownload")]
     partial class AllowFtpAgentDeletionAndDownload
     {
         /// <inheritdoc />
@@ -3565,6 +3565,11 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("EventTypesJson");
 
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<int>("MaxNotificationsPerHour")
                         .HasColumnType("integer");
 
@@ -3577,9 +3582,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean");
 
                     b.Property<int>("ReminderIntervalHours")
-                        .HasColumnType("integer");
-
-                    b.Property<int>("StaleAfterHours")
                         .HasColumnType("integer");
 
                     b.Property<Guid>("TenantId")
@@ -3611,11 +3613,13 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_notification_policies_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
 
+                            t.HasCheckConstraint("ck_notification_policies_language", "\"Language\" IN ('Turkish','English')");
+
                             t.HasCheckConstraint("ck_notification_policies_severity", "\"MinimumSeverity\" IN ('Info','Warning','Critical')");
 
                             t.HasCheckConstraint("ck_notification_policies_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
 
-                            t.HasCheckConstraint("ck_notification_policies_thresholds", "\"StaleAfterHours\" BETWEEN 1 AND 720 AND \"AgentOfflineAfterMinutes\" BETWEEN 5 AND 1440 AND \"ReminderIntervalHours\" BETWEEN 0 AND 168 AND \"MaxNotificationsPerHour\" BETWEEN 1 AND 200");
+                            t.HasCheckConstraint("ck_notification_policies_thresholds", "\"AgentOfflineAfterMinutes\" BETWEEN 5 AND 1440 AND \"ReminderIntervalHours\" BETWEEN 0 AND 168 AND \"MaxNotificationsPerHour\" BETWEEN 1 AND 200");
                         });
                 });
 

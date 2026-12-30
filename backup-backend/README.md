@@ -79,13 +79,21 @@ or platform administrator access is checked before reading that tenant's data.
 
 The deterministic score weights freshness (40), usable verified replicas of the
 latest successful backup (30), latest isolated restore verification (20), and
-the fullest configured destination (10). Freshness uses consecutive UTC
-occurrences of the saved cron schedule, including its time zone. Jobs without a
-schedule get an explicit unavailable freshness factor, not an assumed daily
-schedule. Missing, failed, unknown-quota, future-dated, or over-24-hour-old
-capacity observations earn no capacity points. Capacity probes and health share
-the same thresholds: below 80% earns ten points, 80% up to (but excluding) 90%
-earns five, and 90% or above is Critical and earns zero.
+the fullest configured destination (10). Freshness takes the first scheduled
+occurrence after the latest successful backup, or after job creation when the
+job has never succeeded, using the saved cron schedule and its time zone. A job
+that has succeeded earns 40 points until 24 hours after that occurrence and
+zero with reason `backup_stale` after that; a scheduled job that has never
+succeeded reports `backup_missing` until 24 hours after its first occurrence
+and `backup_stale` after that. Jobs without a schedule get an explicit
+unavailable freshness factor, not an assumed daily schedule. Editing a schedule
+starts its first occurrence from the new effective time, so an earlier success
+does not immediately mark the edited schedule stale. Queued, running,
+paused, failed and other non-successful runs do not change freshness. Missing, failed,
+unknown-quota, future-dated, or over-24-hour-old capacity observations earn no
+capacity points. Capacity probes and health share the same thresholds: below
+80% earns ten points, 80% up to (but excluding) 90% earns five, and 90% or above
+is Critical and earns zero.
 If the job's latest backup chain is Broken, the freshness factor is zero with reason `chain_broken`; a new conventional full backup opens an active chain and restores full freshness evaluation.
 
 Scores of at least 80 are Healthy, 50–79 Degraded, and below 50 Critical.
@@ -179,7 +187,7 @@ usable statvfs falls back to the server's own `df -Pk` over an SSH exec channel
 (same pinned host key); if that fails too it reports CapacityUnavailable. The
 Agent never substitutes its own host filesystem's capacity.
 
-SFTP login and host-key failures are reported apart, in the connection test and in a run. The client sends no credentials until the server's key matches the pinned `hostKeyFingerprint`. A key that does not match gives the test code `host_key_mismatch` and the run failure code `StorageHostKeyMismatch` (reason `storage-host-key-mismatch`); a server that refuses the user, password or key gives `authentication_failed` and `StorageAuthenticationFailed` (reason `storage-authentication-failed`). Neither is retried, and neither message carries a credential, the fingerprint or the library's exception text. `PermissionDenied` stays for a missing permission (for example on the remote directory). `AuthenticationFailed` is the database login only.
+SFTP login and host-key failures are reported apart, in the connection test and in a run. The client sends no credentials until the server's key matches the pinned `hostKeyFingerprint`. A key that does not match gives the test code `host_key_mismatch` and the run failure code `StorageHostKeyMismatch` (reason `storage-host-key-mismatch`); a server that refuses the user, password or key gives `authentication_failed` and `StorageAuthenticationFailed` (reason `storage-authentication-failed`). Neither is retried, and neither message carries a credential, the fingerprint or the library's exception text. `PermissionDenied` stays for a missing permission (for example on the remote directory). `AuthenticationFailed` is the database login only. An SFTP upload is written to a temporary `.partial` file and renamed on success; a `.partial` file can stay on the target when an upload is aborted while the server cannot reach it.
 
 S3 and FTP expose no capacity or quota to the platform, so their probe and GET return
 `status: "NotMeasurable"` immediately: nothing is queued to an Agent and no
@@ -316,9 +324,11 @@ Rotation: mount the new certificate, set it as `CertificatePath` and move the ol
 
 Email notifications stay off until three things are set. `Notifications:PublicBaseUrl` (environment `Notifications__PublicBaseUrl`) is the absolute http(s) URL recipients reach the API at; confirmation and unsubscribe links are built from it, and without it the policy reports `transports.email.available=false`, channel tests answer `409 transport_not_configured` and deliveries fail with `public_url_not_configured`. The platform email transport (SMTP host, port, security, sender and optional login) must be saved by a PlatformAdmin under `/platform/notification-transports`; credentials require TLS (plain SMTP is accepted only without them). `Notifications:AllowedPrivateNetworks` (array of CIDR ranges, for example `Notifications__AllowedPrivateNetworks__0=192.168.0.0/16`) is needed whenever the SMTP relay or a webhook/SMS target sits on a private, loopback or link-local address: such addresses are refused with `network_denied` before any connection, and the list is empty by default.
 
+The alert language is one setting in the tenant's notification policy: `language` is `turkish` (default) or `english` and applies to every alert to that tenant (mail, SMS and the test message). Platform alerts to the platform administrator stay Turkish; account mail keeps its own language rule.
+
 Platform administrators can list failed deliveries at `GET /api/platform/notifications/deliveries/failed` and retry one with `POST /api/platform/notifications/deliveries/{id}/retry`. Notification history retention is independent of audit retention; `GET` and `PUT /api/platform/notifications/history-retention` read or update `{ "retentionDays": 90 }` (1–36500 days, default 90). Pruning runs hourly and preserves events with pending or in-progress deliveries.
 
-User-addressed events are written with `UserNotificationWriter.RecordAsync` in the business transaction. The inbox infrastructure does not itself produce events; future business event producers must invoke the writer in their deciding transaction. Users list their inbox at `GET /api/notifications/in-app` and mark an item read with `POST /api/notifications/in-app/{id}/read`. The browser hub at `/hubs/notifications` uses PostgreSQL notifications as hints and reconciles against the database. External channel delivery remains at-least-once: a transport can accept a message before a worker crashes, so a retry can send it again. Lease fencing prevents stale database updates, but cannot stop an already-running external send after the lease expires.
+The `backup_stale` warning uses the same freshness rule as the panel: a scheduled job is stale once the first scheduled occurrence after its last successful backup, or after job creation when it has never succeeded, is more than 24 hours in the past. Queued, running, paused, failed and other non-successful runs do not clear it; only a later successful backup resolves the warning and sends the recovery notification. Editing the schedule's backup time reanchors its effective time, and editing or disabling the schedule retires the old warning silently without a recovery notification. User-addressed events are written with `UserNotificationWriter.RecordAsync` in the business transaction. The inbox infrastructure does not itself produce events; future business event producers must invoke the writer in their deciding transaction. Users list their inbox at `GET /api/notifications/in-app` and mark an item read with `POST /api/notifications/in-app/{id}/read`. The browser hub at `/hubs/notifications` uses PostgreSQL notifications as hints and reconciles against the database. External channel delivery remains at-least-once: a transport can accept a message before a worker crashes, so a retry can send it again. Lease fencing prevents stale database updates, but cannot stop an already-running external send after the lease expires.
 
 ### Feature flags
 

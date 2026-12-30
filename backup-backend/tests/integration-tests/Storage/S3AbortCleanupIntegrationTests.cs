@@ -146,7 +146,7 @@ public sealed class S3AbortCleanupIntegrationTests(PostgreSqlFixture fixture) : 
     }
 
     [Fact]
-    public async Task Abort_cleanup_removes_the_partial_of_a_direct_sftp_upload_and_fails_while_the_server_cannot_be_entered()
+    public async Task Abort_cleanup_removes_the_partial_of_a_direct_sftp_upload_and_accepts_a_cleanup_failure()
     {
         var sftp = SftpServer.Current;
         var configuration = new Dictionary<string, string?> { ["Backups:Sftp:AllowedPrivateNetworks:0"] = "127.0.0.0/8", ["Backups:Sftp:AllowedPrivateNetworks:1"] = "::1/128" };
@@ -184,7 +184,7 @@ public sealed class S3AbortCleanupIntegrationTests(PostgreSqlFixture fixture) : 
         var aborter = Aborter(scenario, http);
         var upload = new RetainedUpload("sftp", connectionId, $"{scope}/{fileName}", "sftp-v1");
 
-        await Assert.ThrowsAsync<StorageException>(() => aborter.AbortAsync(claim.AttemptId, upload with { ProviderState = "not-a-state" }, default));
+        await aborter.AbortAsync(claim.AttemptId, upload with { ProviderState = "not-a-state" }, default);
         Assert.True(await storage.ExistsAsync(partial, default));
 
         await aborter.AbortAsync(claim.AttemptId, upload, default);
@@ -192,10 +192,14 @@ public sealed class S3AbortCleanupIntegrationTests(PostgreSqlFixture fixture) : 
         Assert.False(await storage.ExistsAsync(partial, default));
     }
 
-    [Fact]
-    public async Task Abort_cleanup_releases_agent_staging_when_the_server_cannot_reach_the_smb_share()
+    [Theory]
+    [InlineData(StorageProviderTypes.Sftp)]
+    [InlineData(StorageProviderTypes.Smb)]
+    public async Task Abort_cleanup_releases_agent_staging_when_the_server_cannot_reach_the_target(string provider)
     {
-        var configuration = new Dictionary<string, string?> { ["Backups:Smb:AllowedPrivateNetworks:0"] = "127.0.0.0/8" };
+        var configuration = provider == StorageProviderTypes.Smb
+            ? new Dictionary<string, string?> { ["Backups:Smb:AllowedPrivateNetworks:0"] = "127.0.0.0/8" }
+            : new Dictionary<string, string?>();
         await using var scenario = await BackupApiScenario.CreateAsync(fixture, configuration: configuration, kestrel: true);
         var tenant = scenario.Setup.Tenant.Id;
         var connectionId = Guid.NewGuid();
@@ -204,15 +208,22 @@ public sealed class S3AbortCleanupIntegrationTests(PostgreSqlFixture fixture) : 
             new SecretValue(JsonSerializer.Serialize(new Dictionary<string, string> { ["password"] = "unused" })), default);
         await using (var db = fixture.CreatePlatformContext())
         {
-            var connection = new StorageConnection(connectionId, tenant, "Abort SMB", StorageProviderTypes.Smb, StorageOwnership.TenantManaged,
-                new Dictionary<string, string> { ["host"] = "127.0.0.254", ["share"] = "backups", ["username"] = "backup" }, false, DateTimeOffset.UtcNow);
+            var connection = provider == StorageProviderTypes.Smb
+                ? new StorageConnection(connectionId, tenant, "Abort SMB", StorageProviderTypes.Smb, StorageOwnership.TenantManaged,
+                    new Dictionary<string, string> { ["host"] = "127.0.0.254", ["share"] = "backups", ["username"] = "backup" }, false, DateTimeOffset.UtcNow)
+                : new StorageConnection(connectionId, tenant, "Abort SFTP", StorageProviderTypes.Sftp, StorageOwnership.TenantManaged,
+                    new Dictionary<string, string>
+                    {
+                        ["host"] = "192.168.50.1", ["port"] = "22", ["username"] = "backup", ["authenticationType"] = "password",
+                        ["remoteBaseDirectory"] = "/backups", ["hostKeyFingerprint"] = Convert.ToBase64String(new byte[32])
+                    }, false, DateTimeOffset.UtcNow);
             connection.AttachSecret(reference, ["password"], DateTimeOffset.UtcNow);
             db.StorageConnections.Add(connection);
             await db.SaveChangesAsync();
         }
-        var (jobId, claim) = await StartAndFailDirectAsync(scenario, StorageProviderTypes.Smb, connectionId);
+        var (jobId, claim) = await StartAndFailDirectAsync(scenario, provider, connectionId);
         await ReleaseLeaseAsync(claim);
-        var staging = Directory.CreateTempSubdirectory("bp-smb-abort-");
+        var staging = Directory.CreateTempSubdirectory("bp-abort-");
         try
         {
             var artifactName = ManagedBackupLayout.StagedFileName("Sales", DateTimeOffset.UtcNow, Guid.NewGuid());
@@ -221,12 +232,13 @@ public sealed class S3AbortCleanupIntegrationTests(PostgreSqlFixture fixture) : 
             File.SetLastWriteTimeUtc(stagedPath, DateTime.UtcNow.AddDays(-1));
             var scope = ManagedBackupLayout.AttemptScope(tenant.Value, jobId, claim.RunId, claim.AttemptId);
             var key = $"{scope}/{artifactName}";
+            var providerState = provider == StorageProviderTypes.Smb ? TemporaryObjectName.Unique(artifactName) : "sftp-v1";
             var journal = Path.Combine(staging.FullName, $"transfer-{claim.AttemptId:N}.json");
             await File.WriteAllTextAsync(journal, JsonSerializer.Serialize(new
             {
                 Artifact = new { FileName = artifactName },
                 SourceFile = new { FileName = artifactName },
-                Uploads = new[] { new RetainedUpload(StorageProviderTypes.Smb, connectionId, key, TemporaryObjectName.Unique(artifactName)) }
+                Uploads = new[] { new RetainedUpload(provider, connectionId, key, providerState) }
             }));
             using var http = AbortHttpClient();
             var aborter = Aborter(scenario, http);

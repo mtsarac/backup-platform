@@ -14656,10 +14656,12 @@ export interface components {
         NotificationPolicyRequest: {
             enabled?: null | boolean;
             recoveryNotifications?: null | boolean;
+            language?: null | string;
         };
         NotificationPolicyResponse: {
             enabled: boolean;
             recoveryNotifications: boolean;
+            language: string;
             /** Format: date-time */
             updatedAt: null | string;
             transports: components["schemas"]["NotificationTransportsAvailability"];

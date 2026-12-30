@@ -6,8 +6,6 @@ namespace BackupPlatform.Notifications;
 
 public sealed record RenderedMessage(string Subject, string Text, string Short);
 
-public enum NotificationLanguage { Turkish, English }
-
 public static class NotificationLanguages
 {
     public const NotificationLanguage Default = NotificationLanguage.Turkish;
@@ -191,6 +189,11 @@ public static class NotificationMessageFormatter
         BackupFailureCodes.FileBackupFailed => tr ? "dosya yedekleme işlemi tamamlanamadı" : "the file backup could not be completed",
         BackupFailureCodes.StagingDiskFull => tr ? "yedekleme bilgisayarının geçici klasöründe yer kalmadı" : "there is no space left in the backup computer's temporary folder",
         BackupFailureCodes.StagingInvalid => tr ? "yedekleme programının geçici klasörüne yazılamadı" : "could not write to the backup program's temporary folder",
+        BackupFailureCodes.StorageFolderNotFound => tr ? "FTP klasörü sunucuda bulunamadı" : "the FTP folder was not found on the server",
+        BackupFailureCodes.StorageTlsNotOffered => tr ? "FTP sunucusu TLS sunmuyor" : "the FTP server does not offer TLS",
+        BackupFailureCodes.StorageCertificateUntrusted => tr ? "FTP sunucusunun sertifikası güvenilir değil" : "the FTP server certificate is not trusted",
+        BackupFailureCodes.StorageCertificateMismatch => tr ? "FTP sunucusunun sertifikası kayıtlı parmak iziyle eşleşmiyor" : "the FTP server certificate does not match the saved fingerprint",
+        BackupFailureCodes.StorageTlsSessionReuseRequired => tr ? "FTPS sunucusu veri bağlantısında TLS oturumu yeniden kullanımı istiyor" : "the FTPS server requires TLS session reuse on the data connection",
         _ => tr ? "ayrıntılar için web konsoluna bakın" : "see the web console for details"
     };
 

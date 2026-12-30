@@ -34,7 +34,7 @@ public sealed class HttpRetainedUploadAborter(HttpClient http, AgentBackendEndpo
             using var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                if (upload.StorageProvider is AgentStorageProviders.Smb or AgentStorageProviders.Ftp && response.StatusCode == HttpStatusCode.Conflict
+                if (AgentStorageProviders.AgentExecuted(upload.StorageProvider) && response.StatusCode == HttpStatusCode.Conflict
                     && await IsCleanupFailureAsync(response, cancellationToken).ConfigureAwait(false)) return;
                 throw new StorageException(StorageFailureKind.AccessDenied, "The backend refused abort access.");
             }

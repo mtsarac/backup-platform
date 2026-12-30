@@ -85,9 +85,11 @@ public sealed class RetainedUploadAborterTests
     }
 
     [Theory]
-    [InlineData("sftp")]
-    [InlineData("smb")]
-    public async Task A_removal_the_backend_could_not_do_keeps_the_journal_until_a_later_cleaner_pass_succeeds(string provider)
+    [InlineData("sftp", HttpStatusCode.Conflict, """{"error":"attempt_not_terminal"}""")]
+    [InlineData("sftp", HttpStatusCode.InternalServerError, "")]
+    [InlineData("smb", HttpStatusCode.Conflict, """{"error":"attempt_not_terminal"}""")]
+    [InlineData("s3", HttpStatusCode.Conflict, """{"error":"cleanup_failed"}""")]
+    public async Task A_refusal_or_cleanup_error_keeps_the_journal_until_a_later_cleaner_pass_succeeds(string provider, HttpStatusCode failureStatus, string failureBody)
     {
         var staging = Directory.CreateTempSubdirectory("bp-retained-");
         try
@@ -100,9 +102,9 @@ public sealed class RetainedUploadAborterTests
                 SourceFile = new { FileName = artifact },
                 Uploads = new[] { new RetainedUpload(provider, Connection, Key, "state") }
             }));
-            var answer = HttpStatusCode.Conflict;
+            var answer = FakeHttpHandler.Json(failureStatus, failureBody);
             using var handler = new FakeHttpHandler();
-            handler.Respond = (_, _) => Task.FromResult(new HttpResponseMessage(answer));
+            handler.Respond = (_, _) => Task.FromResult(answer);
             var aborter = Aborter(handler, out var http);
             using var client = http;
             var cleaner = new StagingCleaner(new AgentStagingDirectory(new AgentPath(staging.FullName)), new StagingUsageRegistry(), TimeProvider.System,
@@ -111,7 +113,7 @@ public sealed class RetainedUploadAborterTests
 
             await cleaner.RunAsync(options, default);
             Assert.True(File.Exists(journal));
-            answer = HttpStatusCode.OK;
+            answer = new HttpResponseMessage(HttpStatusCode.OK);
             await cleaner.RunAsync(options, default);
 
             Assert.False(File.Exists(journal));

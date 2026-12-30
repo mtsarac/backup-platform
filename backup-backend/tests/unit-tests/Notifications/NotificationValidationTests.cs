@@ -19,6 +19,19 @@ public sealed class NotificationValidationTests
         var policy = NotificationPolicy.Defaults(Tenant, DateTimeOffset.UtcNow);
         Assert.True(policy.Enabled);
         Assert.NotNull(policy.ActiveSince);
+        Assert.Equal(NotificationLanguage.Turkish, policy.Language);
+    }
+
+    [Fact]
+    public void A_policy_language_change_updates_the_policy_and_a_repeat_is_ignored()
+    {
+        var now = Start;
+        var policy = NotificationPolicy.Defaults(Tenant, now);
+
+        Assert.True(policy.Update(true, true, NotificationLanguage.English, now.AddMinutes(1)));
+        Assert.Equal(NotificationLanguage.English, policy.Language);
+        Assert.Equal(now.AddMinutes(1), policy.UpdatedAt);
+        Assert.False(policy.Update(true, true, NotificationLanguage.English, now.AddMinutes(2)));
     }
 
     [Theory]
