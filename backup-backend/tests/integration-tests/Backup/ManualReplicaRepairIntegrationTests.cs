@@ -1404,12 +1404,12 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var created = Assert.Single(await setup.RepairStore.DiscoverEligibleRepairsAsync(now, 10, default, setup.Agent.TenantId));
         var claimed = (await setup.RepairStore.ClaimDueRepairAsync("source-switch", now, TimeSpan.FromMinutes(5), default, setup.Agent.TenantId))!;
         var alternate = setup.Artifact.Replicas.Single(replica => replica.StorageProvider == "google-drive");
-        Assert.False(await setup.RepairStore.PinSourceAsync(setup.Agent.TenantId, created.Id, Guid.NewGuid(), alternate.Id, now, default));
-        Assert.False(await setup.RepairStore.PinSourceAsync(setup.Agent.TenantId, created.Id, claimed.LeaseToken!.Value, other.Artifact.Replicas.Single().Id, now, default));
-        Assert.True(await setup.RepairStore.PinSourceAsync(setup.Agent.TenantId, created.Id, claimed.LeaseToken.Value, alternate.Id, now, default));
+        Assert.False(await setup.RepairStore.PinSourceAsync(setup.Agent.TenantId, created.Id, Guid.NewGuid(), alternate.Id, "default.bak", now, default));
+        Assert.False(await setup.RepairStore.PinSourceAsync(setup.Agent.TenantId, created.Id, claimed.LeaseToken!.Value, other.Artifact.Replicas.Single().Id, "default.bak", now, default));
+        Assert.True(await setup.RepairStore.PinSourceAsync(setup.Agent.TenantId, created.Id, claimed.LeaseToken.Value, alternate.Id, "default.bak", now, default));
         await using var context = fixture.CreatePlatformContext();
         Assert.Equal(alternate.Id, (await context.ReplicaRepairOperations.AsNoTracking().SingleAsync(entity => entity.Id == created.Id)).SourceReplicaId);
-        Assert.False(await setup.RepairStore.PinSourceAsync(setup.Agent.TenantId, created.Id, claimed.LeaseToken.Value, alternate.Id, now.AddMinutes(5), default));
+        Assert.False(await setup.RepairStore.PinSourceAsync(setup.Agent.TenantId, created.Id, claimed.LeaseToken.Value, alternate.Id, "default.bak", now.AddMinutes(5), default));
     }
 
     [Fact]

@@ -313,7 +313,7 @@ public static class BackupEndpoints
             ? Results.NotFound()
             : await ListRunsAsync(jobId, agentId, status, trigger, from, to, list, tenant, views, cancellationToken);
 
-    private static async Task<IResult> GetRunAsync(Guid runId, ITenantContext tenant, IBackupUiStore store, IReplicaRepairPlatformStore repairs, CancellationToken cancellationToken)
+    private static async Task<IResult> GetRunAsync(Guid runId, ITenantContext tenant, IBackupUiStore store, IReplicaRepairStore repairs, CancellationToken cancellationToken)
     {
         var run = await store.GetRunAsync(tenant.TenantId!, runId, cancellationToken);
         if (run is null) return Results.NotFound();

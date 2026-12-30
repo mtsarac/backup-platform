@@ -45,7 +45,7 @@ public static class BackupArtifactEndpoints
         return Results.Ok(await service.QueryAsync(tenant.TenantId!, query, cancellationToken));
     }
 
-    private static async Task<IResult> GetAsync(Guid artifactId, ITenantContext tenant, BackupArtifactService service, IReplicaRepairPlatformStore repairs, CancellationToken cancellationToken)
+    private static async Task<IResult> GetAsync(Guid artifactId, ITenantContext tenant, BackupArtifactService service, IReplicaRepairStore repairs, CancellationToken cancellationToken)
     {
         var artifact = await service.GetAsync(tenant.TenantId!, artifactId, cancellationToken);
         if (artifact is null) return Results.NotFound();

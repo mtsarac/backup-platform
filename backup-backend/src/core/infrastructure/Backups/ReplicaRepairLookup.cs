@@ -44,6 +44,14 @@ internal sealed class ReplicaRepairLookup(Func<TenantId?, PlatformDbContext> ope
             .SingleOrDefaultAsync(r => r.TenantId == tenantId && r.Id == operationId, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<ReplicaRepairRefusalView>> ListRefusalsAsync(TenantId tenantId, IReadOnlyList<Guid> artifactIds, CancellationToken cancellationToken)
+    {
+        await using var context = open(tenantId);
+        var rows = await context.ReplicaRepairRefusals.AsNoTracking()
+            .Where(r => r.TenantId == tenantId && artifactIds.Contains(r.ArtifactId)).ToListAsync(cancellationToken);
+        return [.. rows.Select(r => new ReplicaRepairRefusalView(r.ArtifactId, r.StorageConnectionId, r.StorageProvider, r.Code, r.RefusedAt))];
+    }
+
     public async Task<BackupArtifact?> FindArtifactAsync(TenantId tenantId, Guid artifactId, CancellationToken cancellationToken)
     {
         await using var context = open(tenantId);
