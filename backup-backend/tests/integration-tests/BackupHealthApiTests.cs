@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using BackupPlatform.Domain.Agents;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Restores;
@@ -294,9 +295,11 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
         await scenario.SucceedNextAsync();
         await AddEvidenceAsync(scenario, job, restorePassed: false);
         scenario.Clock.Advance(TimeSpan.FromMinutes(119));
+        await HeartbeatWithCapabilitiesAsync(scenario);
         var fresh = await HealthAsync(scenario, job);
         Assert.Equal((80, "Healthy"), (fresh.GetProperty("score").GetInt32(), fresh.GetProperty("state").GetString()));
         scenario.Clock.Advance(TimeSpan.FromMinutes(2));
+        await HeartbeatWithCapabilitiesAsync(scenario);
         var stale = await HealthAsync(scenario, job);
         Assert.Equal((40, "Critical"), (stale.GetProperty("score").GetInt32(), stale.GetProperty("state").GetString()));
         Assert.Equal("backup_stale", stale.GetProperty("factors").GetProperty("freshness").GetProperty("reason").GetString());
@@ -511,6 +514,14 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
             restorePassed ? null : "VerificationFailed", RestoreTargetState.NotModified, null, true));
         db.RestoreOperations.Add(restore);
         await db.SaveChangesAsync();
+    }
+
+    private async Task HeartbeatWithCapabilitiesAsync(BackupApiScenario scenario)
+    {
+        await using var db = fixture.CreatePlatformContext();
+        var revision = await db.AgentConnectivity.AsNoTracking().Where(row => row.AgentId == new AgentId(scenario.Agent.AgentId)).Select(row => row.CapabilityRevision).SingleAsync();
+        using var beat = await scenario.World.HeartbeatAsync(scenario.Agent, AgentWorld.Heartbeat(capabilityRevision: revision));
+        Assert.Equal(HttpStatusCode.OK, beat.StatusCode);
     }
 
     private static async Task<JsonElement> HealthAsync(BackupApiScenario scenario, Guid job)
