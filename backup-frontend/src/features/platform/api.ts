@@ -20,6 +20,7 @@ export function query(params: object) {
 }
 
 type PlatformEncryptionStatus = components['schemas']['PlatformEncryptionStatusResponse']
+export type RecoveryFileHandover = components['schemas']['RecoveryFileResponse']
 
 const tenantUrl = (tenantId: string) => `platform/tenants/${encodeURIComponent(tenantId)}`
 
@@ -29,6 +30,10 @@ export function getSummary(signal?: AbortSignal) {
 
 export function getPlatformEncryptionStatus(signal?: AbortSignal) {
   return apiRequest<PlatformEncryptionStatus>('platform/encryption/status', { signal })
+}
+
+export function issueRecoveryFile(currentPassword: string) {
+  return apiRequest<RecoveryFileHandover>('platform/encryption/recovery-file', { method: 'POST', json: { currentPassword } })
 }
 
 export function getSystemStatus(signal?: AbortSignal) {

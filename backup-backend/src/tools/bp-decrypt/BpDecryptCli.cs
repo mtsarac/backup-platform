@@ -6,18 +6,18 @@ namespace BackupPlatform.Tools;
 internal static class BpDecryptCli
 {
     private const string Usage =
-        "usage: bp-decrypt --in <artifact.bpe> --out <plaintext> (--key <private-key.pem> | --share <file> [--share <file> ...])";
+        "usage: bp-decrypt --in <artifact.bpe> --out <plaintext> (--key <private-key.pem> | --recovery-file <recovery-file.pem>)";
 
-    private static readonly HashSet<string> Options = ["--in", "--out", "--key", "--share"];
+    private static readonly HashSet<string> Options = ["--in", "--out", "--key", "--recovery-file"];
 
-    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error)
+    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, TextReader? input = null)
     {
         var parsed = CliArguments.Parse(args, Options, out var parseError);
         var inPath = parsed?.Single("--in");
         var outPath = parsed?.Single("--out");
         var keyPath = parsed?.Single("--key");
-        var sharePaths = parsed?.All("--share") ?? [];
-        var exactlyOneKeySource = parsed is not null && (parsed.Has("--key") ? keyPath is not null && sharePaths.Count == 0 : sharePaths.Count > 0);
+        var recoveryPath = parsed?.Single("--recovery-file");
+        var exactlyOneKeySource = parsed is not null && (parsed.Has("--key") ? keyPath is not null && !parsed.Has("--recovery-file") : recoveryPath is not null);
         if (parsed is null || inPath is null || outPath is null || !exactlyOneKeySource)
         {
             await error.WriteLineAsync(parseError is null ? Usage : $"bp-decrypt: {parseError}\n{Usage}");
@@ -27,7 +27,9 @@ internal static class BpDecryptCli
         var temp = outPath + "." + Guid.NewGuid().ToString("N") + ".partial";
         try
         {
-            using var rsa = keyPath is not null ? ImportKey(await File.ReadAllTextAsync(keyPath)) : await BpeRecoveryKey.FromShareFilesAsync(sharePaths);
+            using var rsa = keyPath is not null
+                ? ImportKey(await File.ReadAllTextAsync(keyPath))
+                : RecoveryFile.Import(await File.ReadAllTextAsync(recoveryPath!), await ReadRecoveryCodeAsync(input, error));
             var keyId = BpeKeyId.FromSpki(rsa.ExportSubjectPublicKeyInfo());
             IReadOnlyList<BpeRecipientEntry> recipients;
             await using (var header = File.OpenRead(inPath))
@@ -49,22 +51,28 @@ internal static class BpDecryptCli
                 fileOptions.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
             }
 
-            await using (var input = File.OpenRead(inPath))
+            await using (var artifact = File.OpenRead(inPath))
             await using (var plaintext = new FileStream(temp, fileOptions))
             {
-                await BpeDecryptor.DecryptAsync(input, plaintext, rsa);
+                await BpeDecryptor.DecryptAsync(artifact, plaintext, rsa);
             }
 
             File.Move(temp, outPath, overwrite: true);
             await output.WriteLineAsync($"decrypted with {match.Type.WireName()} recipient (key version {match.KeyVersion}, key_id {match.KeyId})");
             return 0;
         }
-        catch (Exception exception) when (exception is BpeFormatException or BpeShareException or IOException or UnauthorizedAccessException or CryptographicException or ArgumentException)
+        catch (Exception exception) when (exception is BpeFormatException or RecoveryFileException or IOException or UnauthorizedAccessException or CryptographicException or ArgumentException)
         {
             File.Delete(temp);
             await error.WriteLineAsync($"bp-decrypt: {exception.Message}");
             return 1;
         }
+    }
+
+    private static async Task<string> ReadRecoveryCodeAsync(TextReader? input, TextWriter error)
+    {
+        if (input is null && !Console.IsInputRedirected) await error.WriteAsync("Recovery code: ");
+        return (await (input ?? Console.In).ReadLineAsync() ?? string.Empty).Trim();
     }
 
     private static RSA ImportKey(string pem)

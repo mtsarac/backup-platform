@@ -50,7 +50,7 @@ public sealed record BackupReplicaView(Guid Id, string StorageProvider, string S
 public sealed record BackupReplicationView(int RequiredVerifiedReplicas, int VerifiedReplicas, int DestinationCount, string Status, bool PolicySatisfied, IReadOnlyList<BackupDestinationHealthView> Destinations);
 public sealed record BackupDestinationHealthView(string StorageProvider, Guid? StorageConnectionId, bool IsPrimary, string State, string? FailureCode, bool ObjectMayRemain, Guid? ReplicaId, string? ReplicaStatus, string? RefusalCode = null, DateTimeOffset? RefusalAt = null);
 public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatformStore platformStore, TimeProvider time, BackupSchedulingOptions? scheduling = null, BackupRetentionOptions? retention = null, ITenantWrapKeyPlatformStore? wrapKeys = null,
-    ArtifactRecoveryOptions? recovery = null, ITenantRecoveryKeyPlatformStore? tenantRecoveryKeys = null, IStorageCapacityProbeTrigger? probeTrigger = null)
+    IPlatformRecoveryKeyProvider? recovery = null, ITenantRecoveryKeyPlatformStore? tenantRecoveryKeys = null, IStorageCapacityProbeTrigger? probeTrigger = null)
 {
     public static readonly TimeSpan LeaseDuration = TimeSpan.FromSeconds(120);
 
@@ -163,7 +163,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         {
             var key = await (wrapKeys ?? throw new InvalidOperationException("Encryption requires a tenant wrap key store.")).EnsureActiveAsync(claim.Run.TenantId, cancellationToken);
             var recipients = new List<BackupEncryptionRecipient> { Recipient(BackupRecipientTypes.TenantWrap, key.Version, key.KeyId, key.PublicKeySpki) };
-            if (recovery?.PlatformRecovery is { } platform) recipients.Add(Recipient(BackupRecipientTypes.PlatformRecovery, platform.Version, platform.KeyId, platform.PublicKeySpki));
+            if (recovery is not null && await recovery.GetAsync(cancellationToken) is { } platform) recipients.Add(Recipient(BackupRecipientTypes.PlatformRecovery, platform.Version, platform.KeyId, platform.PublicKeySpki));
             if (tenantRecoveryKeys is not null && await tenantRecoveryKeys.GetAsync(claim.Run.TenantId, cancellationToken) is { } tenantKey)
                 recipients.Add(Recipient(BackupRecipientTypes.TenantRecovery, tenantKey.Version, tenantKey.KeyId, tenantKey.PublicKeySpki));
             encryption = new BackupEncryptionInstruction { Required = policy == "Required", Recipients = recipients };
@@ -256,7 +256,7 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
 
     private async Task<bool> RecipientsAreIssuedAsync(TenantId tenantId, IReadOnlyList<BackupTaskArtifactRecipient> recipients, CancellationToken cancellationToken)
     {
-        var platform = recovery?.PlatformRecovery;
+        var platform = recovery is null ? null : await recovery.GetAsync(cancellationToken);
         var tenantKey = tenantRecoveryKeys is null ? null : await tenantRecoveryKeys.GetAsync(tenantId, cancellationToken);
         var reportedPlatform = recipients.SingleOrDefault(recipient => recipient.Type == BackupRecipientTypes.PlatformRecovery);
         var reportedTenant = recipients.SingleOrDefault(recipient => recipient.Type == BackupRecipientTypes.TenantRecovery);

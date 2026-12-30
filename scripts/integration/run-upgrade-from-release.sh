@@ -152,7 +152,6 @@ api_environment() {
         "ASPNETCORE_URLS=${api_scheme}://127.0.0.1:${port}"
         "BACKUP_PLATFORM_CONNECTION_STRING=${connection}"
         "Secrets__DataProtection__KeysDirectory=${runtime}/dp-keys"
-        "Encryption__PlatformRecoveryKitDirectory=${runtime}/recovery-kit"
         "AgentSecurity__Mtls__IssuerDirectory=${runtime}/agent-ca"
         "GoogleDrive__StagingDirectory=${runtime}/gdrive-staging"
         "Authentication__Passkeys__RelyingPartyId=localhost"
@@ -164,7 +163,7 @@ api_environment() {
             "ASPNETCORE_Kestrel__Certificates__Default__Password=upgrade"
         )
     fi
-    mkdir -p "${runtime}/dp-keys" "${runtime}/recovery-kit" "${runtime}/agent-ca" "${runtime}/gdrive-staging" "${runtime}/central"
+    mkdir -p "${runtime}/dp-keys" "${runtime}/agent-ca" "${runtime}/gdrive-staging" "${runtime}/central"
 }
 
 start_api() {

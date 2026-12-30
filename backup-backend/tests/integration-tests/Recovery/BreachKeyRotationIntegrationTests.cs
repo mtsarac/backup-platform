@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Security.Cryptography;
-using BackupPlatform.Api.Backups;
 using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Tenancy;
@@ -8,20 +6,12 @@ using BackupPlatform.Encryption;
 using BackupPlatform.SecretProviders.Abstractions;
 using BackupPlatform.Infrastructure.Backups;
 using BackupPlatform.IntegrationTests.Notifications;
-using Microsoft.Extensions.Configuration;
 
 namespace BackupPlatform.IntegrationTests.Recovery;
 
 public sealed class BreachKeyRotationIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly UserId Actor = UserId.New();
-
-    private static IConfiguration PlatformConfig(string pem, int version) =>
-        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            [ArtifactRecoveryConfiguration.PemKey] = pem,
-            [ArtifactRecoveryConfiguration.VersionKey] = version.ToString(CultureInfo.InvariantCulture)
-        }).Build();
 
     private static RSA Public(byte[] spki)
     {
@@ -60,33 +50,6 @@ public sealed class BreachKeyRotationIntegrationTests(PostgreSqlFixture fixture)
         context.Tenants.Add(tenant);
         await context.SaveChangesAsync();
         return tenant.Id;
-    }
-
-    [Fact]
-    public async Task RotatingThePlatformRecoveryKeyKeepsOldBackupsOpenableAndLocksTheStolenKeyOutOfNewOnes()
-    {
-        var oldCeremony = BpeRecoveryKey.Generate();
-        var newCeremony = BpeRecoveryKey.Generate();
-        var oldRecipient = ArtifactRecoveryConfiguration.Load(PlatformConfig(oldCeremony.PublicKeyPem, 1)).PlatformRecovery!;
-        var newRecipient = ArtifactRecoveryConfiguration.Load(PlatformConfig(newCeremony.PublicKeyPem, 2)).PlatformRecovery!;
-        Assert.NotEqual(oldRecipient.KeyId, newRecipient.KeyId);
-        Assert.Equal((1, 2), (oldRecipient.Version, newRecipient.Version));
-
-        using var oldPublic = Public(oldRecipient.PublicKeySpki);
-        using var newPublic = Public(newRecipient.PublicKeySpki);
-        using var wrap = RSA.Create(4096);
-        var historical = RandomNumberGenerator.GetBytes(200_000);
-        var afterRotation = RandomNumberGenerator.GetBytes(200_000);
-        var oldArtifact = await Seal(historical, new(BpeRecipientType.PlatformRecovery, oldRecipient.Version, oldPublic), new(BpeRecipientType.TenantWrap, 1, wrap));
-        var newArtifact = await Seal(afterRotation, new(BpeRecipientType.PlatformRecovery, newRecipient.Version, newPublic), new(BpeRecipientType.TenantWrap, 1, wrap));
-
-        using var stolen = BpeRecoveryKey.FromShares([oldCeremony.Shares[0], oldCeremony.Shares[1], oldCeremony.Shares[2]]);
-        Assert.Equal(historical, await Open(oldArtifact, stolen));
-        await Assert.ThrowsAsync<BpeFormatException>(() => Open(newArtifact, stolen));
-
-        using var replacement = BpeRecoveryKey.FromShares([newCeremony.Shares[2], newCeremony.Shares[3], newCeremony.Shares[4]]);
-        Assert.Equal(afterRotation, await Open(newArtifact, replacement));
-        await Assert.ThrowsAsync<BpeFormatException>(() => Open(oldArtifact, replacement));
     }
 
     [Fact]

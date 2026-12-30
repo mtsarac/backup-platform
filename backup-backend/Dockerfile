@@ -69,7 +69,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:482bca7e7729e4a3231f67968b91a9a
 WORKDIR /app
 COPY --from=build /app/publish .
 COPY docker-entrypoint.sh /app/
-RUN chmod +x /app/docker-entrypoint.sh && chmod -R a+rX /app && mkdir -p /app/dp-keys /app/recovery-kit /app/agent-ca /app/agent-updates && chown app:app /app/dp-keys /app/recovery-kit /app/agent-ca /app/agent-updates && chmod 700 /app/dp-keys /app/agent-ca
+RUN chmod +x /app/docker-entrypoint.sh && chmod -R a+rX /app && mkdir -p /app/dp-keys /app/agent-ca /app/agent-updates && chown app:app /app/dp-keys /app/agent-ca /app/agent-updates && chmod 700 /app/dp-keys /app/agent-ca
 
 ENV ASPNETCORE_URLS=http://+:5000 \
     ASPNETCORE_ENVIRONMENT=Production \

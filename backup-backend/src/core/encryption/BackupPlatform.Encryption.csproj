@@ -2,7 +2,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\contracts\BackupPlatform.Contracts.csproj" />
-    <PackageReference Include="SecretSharingDotNet" />
     <InternalsVisibleTo Include="BackupPlatform.UnitTests" />
   </ItemGroup>
 

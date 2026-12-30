@@ -147,19 +147,11 @@ docker logs backup-platform-bootstrap-run-<id>
 docker rm -f backup-platform-bootstrap-run-<id>
 ```
 
-The bootstrap step creates the first PlatformAdmin and the platform recovery key in the `recovery_kit` volume.
+The bootstrap step creates the first PlatformAdmin only; it creates no recovery key.
 
 * The API creates the agent mTLS issuer CA in `agent_ca` (nginx) or `${DATA_DIR}/agent-ca` (Traefik) and the Data Protection certificate in `api_dp_keys` (nginx) or `${DATA_DIR}/dp-keys` (Traefik) on first start when neither is supplied.
-* Back up the issuer directory, the Data Protection key ring and its certificate with the server data; losing the issuer means every enrolled agent must re-enroll, and losing the Data Protection material makes stored credentials unreadable.
-* Copy the recovery shares out and delete them from the server:
-
-```bash
-$DC cp api:/app/recovery-kit ./recovery-kit
-$DC exec api sh -c 'rm -f /app/recovery-kit/recovery-share-*.bpshare'
-$DC exec api ls /app/recovery-kit
-```
-
-Only `recovery-public.pem` must remain in the container. Hand each share to a different custodian, then remove the host copy: `rm -rf ./recovery-kit`. See [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md#install-and-the-recovery-kit).
+* Back up the issuer directory, the Data Protection key ring and its certificate with the server data; losing the issuer means every enrolled agent must re-enroll, and losing the Data Protection material makes stored credentials and the master key unreadable.
+* Sign in as PlatformAdmin and open Platform settings (Platform ayarları), then Recovery file (Kurtarma dosyası). Confirm your password, download the recovery file and keep its recovery code separately. The first use creates the master key. See [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md#install-and-the-recovery-file).
 
 After the stack is up, `https://<PUBLIC_HOST>/health/ready` answers 200 with `no_area_configured` until an area is registered. Probes are described in [Monitoring](#monitoring).
 
@@ -224,7 +216,7 @@ Signed agent updates use ECDSA P-256 release keys.
 * A storage area reports missing, not a mount, not writable or out of space: fix the host mount or permissions, then retry. A lost mount must never be replaced by an empty directory on the host disk. If the API container was created before the mount was remounted, recreate only the API container: `$DC up -d --no-deps --force-recreate api`.
 * A move is refused: check `workspace_busy` (active streams did not drain within `Storage__Move__DrainTimeoutSeconds`) or `insufficient_space` (target volume plus reserve). A `cleanup_failed` move serves from the target and its cleanup can be retried in the UI.
 * Email or webhook alerts do not arrive: check `Notifications__PublicBaseUrl`, the platform transport settings under Platform settings, Notifications, the per-hour cap overflow under Platform settings, Failed deliveries, and the retry state there. Secrets are never shown in delivery records.
-* Recovery kit: see [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md).
+* Recovery file, code and key custody: see [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md).
 
 ## Configuration reference
 

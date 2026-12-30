@@ -19,7 +19,12 @@ public sealed class ArtifactEncryptionPolicyTests
     private static readonly byte[] PlatformSpki = [5, 6, 7];
     private static readonly byte[] TenantSpki = [8, 9];
 
-    private static ArtifactRecoveryOptions Platform() => new(new PlatformRecoveryKey(3, PlatformKeyId, PlatformSpki));
+    private static IPlatformRecoveryKeyProvider Platform() => new FixedPlatformRecoveryKey(new PlatformRecoveryKey(3, PlatformKeyId, PlatformSpki));
+
+    private sealed class FixedPlatformRecoveryKey(PlatformRecoveryKey? key) : IPlatformRecoveryKeyProvider
+    {
+        public Task<PlatformRecoveryKey?> GetAsync(CancellationToken cancellationToken) => Task.FromResult(key);
+    }
 
     private static TenantRecoveryKeyInfo TenantKey() => new(2, TenantKeyId, TenantSpki, Now);
 
@@ -259,13 +264,13 @@ public sealed class ArtifactEncryptionPolicyTests
         Assert.Equal((KeyId, 1), (sealedKey.EncryptionKeyId, sealedKey.EncryptionKeyVersion));
     }
 
-    private static (BackupOrchestrator Orchestrator, Keys Keys, AgentIdentity Identity) Setup(string policy, ArtifactRecoveryOptions? recovery = null, TenantRecoveryKeyInfo? tenantKey = null)
+    private static (BackupOrchestrator Orchestrator, Keys Keys, AgentIdentity Identity) Setup(string policy, IPlatformRecoveryKeyProvider? recovery = null, TenantRecoveryKeyInfo? tenantKey = null)
     {
         var (orchestrator, keys, identity, _) = SetupWithStore(policy, recovery, tenantKey);
         return (orchestrator, keys, identity);
     }
 
-    private static (BackupOrchestrator Orchestrator, Keys Keys, AgentIdentity Identity, Store Store) SetupWithStore(string policy, ArtifactRecoveryOptions? recovery = null,
+    private static (BackupOrchestrator Orchestrator, Keys Keys, AgentIdentity Identity, Store Store) SetupWithStore(string policy, IPlatformRecoveryKeyProvider? recovery = null,
         TenantRecoveryKeyInfo? tenantKey = null, IStorageCapacityProbeTrigger? probeTrigger = null, IReadOnlyList<BackupDestination>? destinations = null)
     {
         var run = RunWith(policy, destinations);

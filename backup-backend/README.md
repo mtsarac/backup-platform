@@ -269,7 +269,7 @@ In the container image `docker-entrypoint.sh` runs the EF migration bundle (`/ap
 
 `--bootstrap-user` reads `BACKUP_PLATFORM_BOOTSTRAP_LOGIN`, `BACKUP_PLATFORM_BOOTSTRAP_EMAIL`, `BACKUP_PLATFORM_BOOTSTRAP_PASSWORD`, and `BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME`. It creates a platform administrator without tenant membership and refuses if one already exists. The password is the real sign-in password, must contain 12–1024 characters, and is never printed. Supply it through a protected environment or secret store, not command-line arguments. The .NET tools do not load dotenv files, so export variables or use a secret store.
 
-When `Encryption:PlatformRecoveryKitDirectory` is set, `--bootstrap-user` writes the platform recovery kit there if neither a kit nor a configured recovery key exists; the API reads `recovery-public.pem` from it when `Encryption:PlatformRecoveryPublicKeyPem` is not set. See [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md#install-and-the-recovery-kit).
+The master key is created on the first use of the recovery file action under Platform settings, which also asks for the PlatformAdmin's current password, returns the encrypted recovery file with its recovery code once, and stores the private half encrypted in the secret store. Renewing makes a new file and code for the same key. See [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md#install-and-the-recovery-file).
 
 Platform administrators manage accounts through `/api/platform/users`. Creation requires a username,
 email, initial password and role; `UserAdmin` accounts also require at least one tenant ID, while

@@ -46,7 +46,6 @@
     <ProjectReference Include="../../src/hosts/api/BackupPlatform.Api.csproj" />
     <ProjectReference Include="..\..\src\core\encryption\BackupPlatform.Encryption.csproj" />
     <ProjectReference Include="..\..\src\tools\bp-decrypt\BackupPlatform.BpDecrypt.csproj" />
-    <ProjectReference Include="..\..\src\tools\bp-recovery\BackupPlatform.BpRecovery.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,9 +1,6 @@
-using BackupPlatform.Api.Backups;
-using BackupPlatform.Application.Backups;
 using BackupPlatform.Infrastructure.Identity;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 
 namespace BackupPlatform.Api.Security;
 
@@ -27,13 +24,6 @@ internal static class BootstrapCommand
             return false;
         }
 
-        var configuration = services.GetRequiredService<IConfiguration>();
-        var kitDirectory = configuration[ArtifactRecoveryConfiguration.KitDirectoryKey];
-        if (!string.IsNullOrWhiteSpace(kitDirectory))
-        {
-            var recovery = services.GetRequiredService<ArtifactRecoveryOptions>();
-            await PlatformRecoveryKit.EnsureAsync(kitDirectory, recovery, writer);
-        }
         var options = services.GetRequiredService<DbContextOptions<PlatformDbContext>>();
         var userId = await UserBootstrapper.CreateInitialUserAsync(options, values[LoginVariable], values[DisplayNameVariable],
             values[EmailVariable], values[PasswordVariable], CancellationToken.None);

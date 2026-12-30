@@ -99,6 +99,8 @@ public static class AuditActions
     public const string TenantWrapKeyRetired = "tenant_wrap_key.retired";
     public const string TenantRecoveryKeySet = "tenant_recovery_key.set";
     public const string TenantRecoveryKeyRemoved = "tenant_recovery_key.removed";
+    public const string PlatformMasterKeyCreated = "platform_master_key.created";
+    public const string PlatformRecoveryFileRenewed = "platform_recovery_file.renewed";
 
     public const string BackupShareCreated = "backup_share.created";
     public const string BackupShareExtended = "backup_share.extended";

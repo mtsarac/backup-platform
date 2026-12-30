@@ -80,8 +80,8 @@ _ = app.Services.GetRequiredService<BackupPlatform.Application.Backups.BackupExe
 _ = app.Services.GetRequiredService<BackupPlatform.Application.Backups.BackupSchedulingOptions>();
 _ = app.Services.GetRequiredService<BackupPlatform.Application.Restores.RestoreExecutionOptions>();
 _ = app.Services.GetRequiredService<BackupPlatform.Application.Downloads.ShareRevocationOptions>();
-if (app.Services.GetRequiredService<BackupPlatform.Application.Backups.ArtifactRecoveryOptions>().PlatformRecovery is null)
-    app.Logger.LogWarning("platform_recovery_missing: Encryption:PlatformRecoveryPublicKeyPem is not configured, so newly encrypted artifacts have no platform recovery recipient.");
+if (isServing && await app.Services.GetRequiredService<BackupPlatform.Application.Backups.IPlatformRecoveryKeyProvider>().GetAsync(CancellationToken.None) is null)
+    app.Logger.LogWarning("platform_recovery_missing: the platform master key has not been created yet, so newly encrypted artifacts have no platform recovery recipient until a PlatformAdmin creates the recovery file.");
 
 if (isServing && app.Configuration.GetValue<bool>("AgentSecurity:Mtls:Enabled"))
 {

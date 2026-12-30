@@ -135,6 +135,8 @@ const actionLabels: Record<string, string> = {
   get 'agent.abort_cleanup'() { return tx("Ajan yarım kalan yüklemeyi temizledi") },
   get 'tenant_recovery_key.set'() { return tx("Kurtarma anahtarı eklendi") },
   get 'tenant_recovery_key.removed'() { return tx("Kurtarma anahtarı kaldırıldı") },
+  get 'platform_master_key.created'() { return tx("Platform ana anahtarı oluşturuldu") },
+  get 'platform_recovery_file.renewed'() { return tx("Platform kurtarma dosyası yenilendi") },
   get 'storage_connection.oauth_connected'() { return tx("Depolama bağlantısı hesaba bağlandı") },
   get 'storage_connection.oauth_disconnected'() { return tx("Depolama bağlantısının hesap bağlantısı kesildi") },
   get 'notification_channel.created'() { return tx("Bildirim kanalı oluşturuldu") },

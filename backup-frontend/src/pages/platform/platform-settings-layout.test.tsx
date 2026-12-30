@@ -26,6 +26,7 @@ describe('Platform settings layout', () => {
       ['Bildirimler', '/platform/notification-transports'],
       ['Başarısız gönderimler', '/platform/failed-deliveries'],
       ['Bilgisayar ayarları', '/platform/agent-settings'],
+      ['Kurtarma dosyası', '/platform/recovery-file'],
     ])
   })
 
