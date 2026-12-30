@@ -223,18 +223,48 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             var (kind, reason, cause) = cancelled
                 ? (RestoreFailureKind.Cancelled, "cancelled", BackupFailureCause.Unclassified)
                 : RestoreFailureOf(error);
-            var message = "File restore did not complete.";
-            if (restoredFolder is not null && Directory.Exists(restoredFolder))
-            {
-                try { Directory.Delete(restoredFolder, recursive: true); }
-                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
-                {
-                    message += $" The ready folder '{restoredFolder}' could not be removed.";
-                }
-            }
+            var message = "File restore did not complete." + CleanupRestoredFolder(restoredFolder);
             return new(cancelled ? DatabaseRestoreStatus.Cancelled : DatabaseRestoreStatus.Failed,
                 new(kind, RestoreExecutionStage.Restoring, reason, message, cause),
                 DatabaseRestoreTargetState.NotModified, null, started, clock.GetUtcNow(), started, null, [], []);
+        }
+        catch
+        {
+            _ = CleanupRestoredFolder(restoredFolder);
+            throw;
+        }
+    }
+
+    private static string CleanupRestoredFolder(string? folder)
+    {
+        if (folder is null || !Directory.Exists(folder)) return string.Empty;
+        try
+        {
+            MakeRestoredFoldersWritable(folder);
+            Directory.Delete(folder, recursive: true);
+            return string.Empty;
+        }
+        catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+        {
+            return $" The ready folder '{folder}' could not be removed.";
+        }
+    }
+
+    private static void MakeRestoredFoldersWritable(string folder)
+    {
+        var pending = new Stack<string>();
+        pending.Push(folder);
+        while (pending.TryPop(out var current))
+        {
+            var attributes = File.GetAttributes(current);
+            if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
+            if (OperatingSystem.IsWindows())
+            {
+                if ((attributes & FileAttributes.ReadOnly) != 0) File.SetAttributes(current, attributes & ~FileAttributes.ReadOnly);
+            }
+            else File.SetUnixFileMode(current, File.GetUnixFileMode(current) | UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            foreach (var child in new DirectoryInfo(current).EnumerateDirectories())
+                if ((child.Attributes & FileAttributes.ReparsePoint) == 0) pending.Push(child.FullName);
         }
     }
 
