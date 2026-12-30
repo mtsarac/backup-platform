@@ -25,6 +25,9 @@
           "Cronos": "[0.13.0, )"
         }
       },
+      "backupplatform.secretproviders.abstractions": {
+        "type": "Project"
+      },
       "backupplatform.storageproviders.abstractions": {
         "type": "Project"
       },
