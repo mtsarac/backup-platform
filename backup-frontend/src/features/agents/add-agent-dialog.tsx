@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Select, TextArea, TextInput } from '@/components/ui/text-input'
+import { Select, TextInput } from '@/components/ui/text-input'
 import { useQueryClient } from '@tanstack/react-query'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -7,21 +7,19 @@ import { Field } from '@/components/ui/field'
 import { ErrorNotice } from '@/components/ui/notice'
 import { Fact, Facts } from '@/components/ui/section'
 import { Stepper } from '@/components/ui/stepper'
-import { Disclosure } from '@/components/ui/disclosure'
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogPopup } from '@/components/ui/dialog-parts'
 import { WizardFooter } from '@/components/ui/wizard-footer'
 import { TechnicalDetails } from '@/components/ui/technical-details'
 import { useLanguage, tx } from '@/lib/i18n'
-import { CopyButton } from '@/components/ui/copy-button'
 import { type ErrorDescription, describeError } from '@/lib/api/failure-messages'
 import { createEnrollmentToken, getAgentDistribution, getEnrollmentTokenStatus, revokeEnrollmentToken } from './api'
 import { agentQueryKeys } from './hooks'
+import type { AgentDistribution } from './types'
 import { enrollmentCommands, httpsServerOrigin } from './enrollment-commands'
 import type { AgentPlatform } from './enrollment-commands'
-import type { AgentDistribution } from './types'
 import { useEnrollmentMonitor } from './use-enrollment-monitor'
-import { formatDateTime } from '@/lib/format'
 import { DesktopRequiredError, isLargeScreen } from '@/lib/desktop-only'
+import { EnrollmentInstructions, EnrollmentPhaseStatus } from './enrollment-instructions'
 
 export function AddAgentDialog({ tenantId, onClose, onCreated }: { tenantId: string; onClose: () => void; onCreated?: () => void }) {
   const { language } = useLanguage()
@@ -78,7 +76,6 @@ export function AddAgentDialog({ tenantId, onClose, onCreated }: { tenantId: str
     } catch (cause) { if (!controller.signal.aborted) setError(describeError(cause)) }
     finally { if (!controller.signal.aborted) setPending(false) }
   }
-  const labels = { Waiting: tx('Komutun çalıştırılması bekleniyor'), Checking: tx('Kayıt anahtarı gizlendi; kayıt durumu doğrulanıyor'), Enrolled: tx('Kayıt tamamlandı'), Connecting: tx('Bilgisayar bağlanıyor'), Online: tx('Çevrimiçi. Kurulum tamamlandı.'), Expired: tx('Kayıt anahtarının süresi doldu'), Revoked: tx('Kayıt anahtarı iptal edildi'), Consumed: tx('Kayıt anahtarı kullanıldı; bilgisayar bilgisi bulunamadı') }
   const view = monitor.phase === 'Enrolled' || monitor.phase === 'Connecting' || monitor.phase === 'Online' ? 'connect' : step
   const packageReady = Boolean(distribution?.packages[platform === 'Windows' ? 'win-x64' : 'linux-x64'])
   const command = packageReady ? enrollmentCommands(platform, server, secret, name, language) : ''
@@ -105,42 +102,18 @@ export function AddAgentDialog({ tenantId, onClose, onCreated }: { tenantId: str
           <h2 className="font-medium text-foreground">{tx("Kurulum komutunu bilgisayarda çalıştırın")}</h2>
           <Card tone="subtle" className="space-y-2 text-sm text-muted-foreground">
             <p>{tx('Komut programı kurar, bilgisayarı kaydeder ve bağlar; soru sormaz. Kayıt anahtarını içerir.')}</p>
-            <p>{platform === 'Windows' ? tx('Hedef bilgisayarda PowerShell’i yönetici olarak açın.') : tx('Hedef bilgisayarda yönetici (sudo) yetkisi olan bir terminal açın. Kurulum bir sistem hizmeti oluşturur.')}</p>
-            <p>{tx("Bu bilgisayarda zaten bir ajan kuruluysa komut çalışmaz; önce mevcut ajanı kaldırın.")}</p>
             {!distribution && !distributionError && <p>{tx('Kurulum dosyalarının hazır olup olmadığı denetleniyor…')}</p>}
             {distributionError && <ErrorNotice {...distributionError} />}
             {distribution && !packageReady && <ErrorNotice what={tx("Bu işletim sistemi için kurulum paketi yayımlanmamış.")} action={tx("Platform yöneticinizden kurulum paketini yayımlamasını isteyin.")} />}
           </Card>
           {!ticket && <p className="text-sm text-muted-foreground">{tx("Anahtarı oluşturduğunuzda komut burada görünür.")}</p>}
-          {ticket && secret && <div className="space-y-3">
-            <Disclosure title={tx('Başka yollarla kur')}>
-              <div className="space-y-2">
-                <Field label={tx('Tek kullanımlık kayıt anahtarı')}>{control => <TextArea {...control} readOnly value={secret} rows={2} />}</Field>
-                <CopyButton value={secret} label={tx('Kayıt anahtarını kopyala')} />
-                {platform === 'Windows' && (distribution?.packages['win-x64-setup']
-                  ? <div className="space-y-1">
-                    <p><a className="text-primary underline" href={`${server}/api/agent-dist/packages/win-x64-setup`} download>{tx('Kurulum sihirbazını indir (.exe)')}</a></p>
-                    <p className="text-muted-foreground">{tx('Sihirbaz yalnızca yukarıdaki anahtarı ve bilgisayarın adını sorar.')} {tx('Program henüz dijital olarak imzalı olmadığından Windows SmartScreen bir uyarı gösterebilir; “Ek bilgi” ve “Yine de çalıştır” ile devam edin.')}</p>
-                  </div>
-                  : <ErrorNotice what={tx('Windows kurulum sihirbazı (.exe) yayımlanmamış.')} action={tx('Şimdilik yukarıdaki PowerShell komutunu ya da aşağıdaki script ve zip paketini kullanın.')} />)}
-                <p><a className="text-primary underline" href={`${server}/api/agent-dist/${platform === 'Windows' ? 'install.ps1' : 'install-agent.sh'}`} download>{tx('Kurulum scriptini indir')}</a></p>
-                <p><a className="text-primary underline" href={`${server}/api/agent-dist/packages/${platform === 'Windows' ? 'win-x64' : 'linux-x64'}`} download>{platform === 'Windows' ? tx('Windows zip paketini indir') : tx('Linux tar.gz paketini indir')}</a></p>
-              </div>
-            </Disclosure>
-            <Field label={tx("Tek kullanımlık kurulum komutu")}>{(control) => <TextArea {...control} readOnly rows={4} value={command} className="resize-none break-all font-mono text-sm" />}</Field>
-            <CopyButton value={command} label={tx("Kurulum komutunu kopyala")} />
-            <p className="text-sm text-muted-foreground">{tx('Bu anahtar tek kullanımlıktır ve süresi dolar.')} {tx('Anahtarı paylaşmayın; günlüklere, ayar dosyalarına veya komut geçmişine kaydetmeyin. Kapatıldıktan sonra tekrar gösterilmez.')} {tx('Son kullanma:')} {formatDateTime(ticket.expiresAt, tx('Henüz bildirilmedi'))}</p>
+          {ticket && <div className="space-y-3">
+            <EnrollmentInstructions phase={monitor.phase} paused={false} onRetry={monitor.retry} platform={platform} server={server} distribution={distribution ?? undefined} secret={secret} command={command} expiresAt={ticket.expiresAt} />
           </div>}
-          {ticket && <>
-            <p role="status" className="rounded-lg border border-border bg-card px-3 py-2 font-medium text-foreground">{labels[monitor.phase]}</p>
-            {(monitor.phase === 'Expired' || monitor.phase === 'Revoked' || monitor.phase === 'Consumed') && <p className="text-sm text-muted-foreground">{tx('Kayıt tamamlanmadı. Kayıt anahtarı tek kullanımlıktır ve kurtarılamaz; yeni bir anahtar üretin ve komutu yeniden çalıştırın. Bilgisayarda yarım kalan bir kurulum varsa önce kaldırın.')}</p>}
-            {monitor.phase === 'Waiting' && <p className="text-sm text-muted-foreground">{tx("Komutu hedef bilgisayarda çalıştırın. Kayıt ve ilk bağlantı bekleniyor; bu sayfayı açık bırakın.")}</p>}
-          </>}
-          <TechnicalDetails items={[]}><p>{tx('Sunucunun TLS sertifikası hedef bilgisayarda güvenilir olmalıdır. Sertifika doğrulamasını asla devre dışı bırakmayın.')}</p></TechnicalDetails>
         </section>}
         {view === 'connect' && <section className="space-y-3">
           <h2 className="font-medium text-foreground">{tx("Bağlantı")}</h2>
-          <p role="status" className="rounded-lg border border-border bg-card px-3 py-2 font-medium text-foreground">{labels[monitor.phase]}</p>
+          <EnrollmentPhaseStatus phase={monitor.phase} className="rounded-lg border border-border bg-card px-3 py-2 font-medium text-foreground" />
           {monitor.phase !== 'Online' && <p className="text-sm text-muted-foreground">{tx("Kimlik kaydedildi. Yedekleme programının çalıştığını ve sunucuya erişebildiğini kontrol edin; bağlantı bekleniyor.")}</p>}
           {monitor.agent && <>
             <Facts columns={1}><Fact label={tx("Ad")}>{monitor.agent.hostName ?? tx('Bildirilmedi')}</Fact></Facts>
