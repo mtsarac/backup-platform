@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
-import type { Column, SortState } from './data-list'
+import type { Column, SortState } from './column'
 
 interface TableGridProps<T> {
   rows: readonly T[]
@@ -88,7 +88,7 @@ export function TableGrid<T>({ rows, columns, keyExtractor, caption, sort, expan
                 ))}
               </TableRow>
               {expanded && <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={columns.length} className="bg-muted/40 p-3 align-top whitespace-normal">{expansion!.render(row)}</TableCell>
+                <TableCell colSpan={columns.length} className="bg-muted/40 p-3 align-top whitespace-normal">{expansion?.render(row)}</TableCell>
               </TableRow>}
             </Fragment>
           })}

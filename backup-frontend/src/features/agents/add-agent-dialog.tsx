@@ -108,7 +108,7 @@ export function AddAgentDialog({ tenantId, onClose, onCreated }: { tenantId: str
           </Card>
           {!ticket && <p className="text-sm text-muted-foreground">{tx("Anahtarı oluşturduğunuzda komut burada görünür.")}</p>}
           {ticket && <div className="space-y-3">
-            <EnrollmentInstructions phase={monitor.phase} paused={false} onRetry={monitor.retry} platform={platform} server={server} distribution={distribution ?? undefined} secret={secret} command={command} expiresAt={ticket.expiresAt} />
+            <EnrollmentInstructions phase={monitor.phase} platform={platform} server={server} distribution={distribution ?? undefined} secret={secret} command={command} expiresAt={ticket.expiresAt} />
           </div>}
         </section>}
         {view === 'connect' && <section className="space-y-3">

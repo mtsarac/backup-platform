@@ -82,6 +82,7 @@ export function ArtifactSharesSection({
           error={error}
           onRetry={() => void refetch()}
           notice={notice}
+          onNotice={setNotice}
           emptyMessage={tx('Bu yedek dosyası için henüz paylaşım bulunmuyor.')}
         />
       </div>

@@ -22,8 +22,6 @@ export function EnrollmentPhaseStatus({ phase, className = 'font-medium text-for
 interface EnrollmentInstructionsProps {
   phase: EnrollmentPhase
   error?: ErrorDescription | null
-  paused: boolean
-  onRetry: () => void
   slow?: boolean
   onNewCommand?: () => void
   newCommandDisabled?: boolean
@@ -35,7 +33,7 @@ interface EnrollmentInstructionsProps {
   expiresAt: string
 }
 
-export function EnrollmentInstructions({ phase, error, paused, onRetry, slow = false, onNewCommand, newCommandDisabled, platform, server, distribution, secret, command, expiresAt }: EnrollmentInstructionsProps) {
+export function EnrollmentInstructions({ phase, error, slow = false, onNewCommand, newCommandDisabled, platform, server, distribution, secret, command, expiresAt }: EnrollmentInstructionsProps) {
   useLanguage()
   const ended = phase === 'Expired' || phase === 'Revoked' || phase === 'Consumed'
   return <>
@@ -44,7 +42,6 @@ export function EnrollmentInstructions({ phase, error, paused, onRetry, slow = f
     {ended && <p className="text-sm text-muted-foreground">{tx('Kayıt tamamlanmadı. Kayıt anahtarı tek kullanımlıktır ve kurtarılamaz; yeni bir anahtar üretin ve komutu yeniden çalıştırın. Bilgisayarda yarım kalan bir kurulum varsa önce kaldırın.')}</p>}
     {slow && !ended && phase !== 'Online' && <p className="text-sm text-muted-foreground">{tx('Beklenenden uzun sürüyor. Komutun bilgisayarda hata vermeden bittiğinden ve bilgisayarın bu sunucuya erişebildiğinden emin olun; bu sayfa beklemeye devam eder.')}</p>}
     {ended && onNewCommand && <Button type="button" variant="outline" disabled={newCommandDisabled} onClick={onNewCommand}>{tx('Yeni komut oluştur')}</Button>}
-    {paused && <Button type="button" variant="outline" onClick={onRetry}>{tx('Takibi tekrar dene')}</Button>}
     {error && <ErrorNotice {...error} />}
     {secret && command && <div className="space-y-3">
       <p className="text-sm text-muted-foreground">{platform === 'Windows' ? tx('Hedef bilgisayarda PowerShell’i yönetici olarak açın.') : tx('Hedef bilgisayarda yönetici (sudo) yetkisi olan bir terminal açın. Kurulum bir sistem hizmeti oluşturur.')}</p>

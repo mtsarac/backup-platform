@@ -72,7 +72,8 @@ export function ComputerStep({ tenantId, onOnline }: { tenantId: string; onOnlin
     {!ticket && <div><Button type="button" disabled={pending || !ready || !name.trim()} onClick={() => void create()}>{pending ? tx('Oluşturuluyor…') : tx('Kurulum komutunu oluştur')}</Button></div>}
     {failure && <ErrorNotice {...failure} onRetry={() => void create()} />}
     {ticket && <div className="space-y-3">
-      <EnrollmentInstructions phase={monitor.phase} error={monitor.error} paused={monitor.paused} onRetry={monitor.retry} slow={slow} onNewCommand={() => void create()} newCommandDisabled={pending} platform={platform} server={server} distribution={distribution.data} secret={secret} command={command} expiresAt={ticket.expiresAt} />
+      <EnrollmentInstructions phase={monitor.phase} error={monitor.error} slow={slow} onNewCommand={() => void create()} newCommandDisabled={pending} platform={platform} server={server} distribution={distribution.data} secret={secret} command={command} expiresAt={ticket.expiresAt} />
+      {monitor.paused && <Button type="button" variant="outline" onClick={monitor.retry}>{tx('Takibi tekrar dene')}</Button>}
     </div>}
   </div></Section>
 }

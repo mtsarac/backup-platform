@@ -27,7 +27,7 @@ import { AgentDatabases } from './agent-databases'
 import { BandwidthLimitRow } from '@/features/upload-bandwidth/bandwidth-limit-section'
 import { useBandwidthTechnicalItems } from '@/features/upload-bandwidth/hooks'
 import { AgentDisks } from './agent-disks'
-import { BackupJobList } from '@/pages/backup-jobs/backup-jobs-page'
+import { BackupJobList } from '@/features/backup-jobs/backup-job-list'
 import { AgentSources } from './agent-sources'
 
 const tabs = [

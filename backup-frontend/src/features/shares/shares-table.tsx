@@ -51,6 +51,7 @@ export interface SharesTableProps {
   local?: boolean
   readOnly?: boolean
   notice?: string | null
+  onNotice?: (message: string) => void
   emptyMessage?: string
   emptyAction?: ReactNode
   caption?: string
@@ -67,6 +68,7 @@ export function SharesTable({
   local = false,
   readOnly = false,
   notice,
+  onNotice,
   emptyMessage,
   emptyAction,
   caption,
@@ -89,8 +91,8 @@ export function SharesTable({
 
   const [extendTarget, setExtendTarget] = useState<BackupShareView | null>(null)
   const [revokeTarget, setRevokeTarget] = useState<BackupShareView | null>(null)
-  const [ownNotice, setOwnNotice] = useState<string | null>(null)
-  const shownNotice = ownNotice ?? notice
+  const [localNotice, setLocalNotice] = useState<string | null>(null)
+  const shownNotice = onNotice ? notice : localNotice
 
   const columns: Column<BackupShareView>[] = [
     ...(showArtifact ? [{
@@ -222,7 +224,7 @@ export function SharesTable({
           setExtendTarget(null)
           setRevokeTarget(null)
         }}
-        onSuccess={(msg) => setOwnNotice(msg)}
+        onSuccess={(msg) => onNotice ? onNotice(msg) : setLocalNotice(msg)}
       />
     </div>
   )
