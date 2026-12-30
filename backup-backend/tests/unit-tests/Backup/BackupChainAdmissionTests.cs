@@ -22,7 +22,6 @@ public sealed class BackupChainAdmissionTests
             BreakOf(chain => chain.AdmitLog(Log(90m, 150m, fork: OtherFork, forkPoint: 120m), new BackupChainPosition(Family, Fork, 100m))),
             BreakOf(chain => chain.AdmitDifferential(Differential(200m), anchor: null)),
             BreakOf(chain => chain.ObserveRequiredMemberUnavailable(T0)),
-            BreakOf(chain => chain.ObserveExternalFull(T0)),
             BreakOf(chain => chain.ObserveExternalLog(T0))
         };
 

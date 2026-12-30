@@ -40,7 +40,6 @@ public sealed class AgentTests
         Assert.Throws<InvalidOperationException>(agent.Enable);
         Assert.Throws<InvalidOperationException>(agent.RecordCredentialRotation);
         Assert.Throws<InvalidOperationException>(() => agent.ReplaceCapabilities(CapabilitySet.Empty));
-        Assert.Throws<InvalidOperationException>(() => agent.UpdateSoftware(Software()));
         Assert.Equal(0, agent.CredentialGeneration);
         agent.RecordEnrollment();
         Assert.Throws<InvalidOperationException>(agent.RecordEnrollment);
@@ -64,25 +63,19 @@ public sealed class AgentTests
         Assert.Throws<InvalidOperationException>(agent.Enable);
         Assert.Throws<InvalidOperationException>(agent.Disable);
         Assert.Throws<InvalidOperationException>(agent.Revoke);
-        Assert.Throws<InvalidOperationException>(() => agent.UpdateSoftware(Software()));
         Assert.Throws<InvalidOperationException>(() => agent.ReplaceCapabilities(CapabilitySet.Empty));
         Assert.Equal(AgentStatus.Revoked, agent.Status);
     }
 
     [Fact]
-    public void SoftwareAndCapabilitiesCanChangeWithoutChangingPlatformIdentity()
+    public void CapabilitiesCanChangeAfterEnrollment()
     {
         var agent = CreateAgent();
         agent.RecordEnrollment();
         var capability = new Capability(new CapabilityIdentifier("agent.example"), CapabilitySupport.Supported);
         agent.ReplaceCapabilities(new CapabilitySet([capability]));
-        agent.UpdateSoftware(new AgentSoftware(AgentPlatform.Windows, new Version(9, 0), new AgentProtocolVersion(1, 2)));
-        Assert.Equal(new Version(9, 0), agent.Software.Version);
-        Assert.Equal(new AgentProtocolVersion(1, 2), agent.Software.ProtocolVersion);
         Assert.True(agent.Capabilities.TryGet(capability.Identifier, out var reported));
         Assert.Same(capability, reported);
-        Assert.Throws<InvalidOperationException>(() => agent.UpdateSoftware(Software(AgentPlatform.Linux)));
-        Assert.Equal(AgentPlatform.Windows, agent.Software.Platform);
     }
 
     [Fact]
@@ -97,7 +90,6 @@ public sealed class AgentTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new AgentProtocolVersion(0, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => new AgentProtocolVersion(1, -1));
         var agent = CreateAgent();
-        Assert.Throws<ArgumentNullException>(() => agent.UpdateSoftware(null!));
         Assert.Throws<ArgumentNullException>(() => agent.ReplaceCapabilities(null!));
     }
 

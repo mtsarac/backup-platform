@@ -186,7 +186,6 @@ public sealed class PersistenceTests(PostgreSqlFixture fixture) : IClassFixture<
             context.AddRange(tenant, agent);
             await context.SaveChangesAsync();
         }
-        var updatedSoftware = new AgentSoftware(platform, new Version(4, 1), new AgentProtocolVersion(3, 0));
         await using (var context = fixture.CreateContext(tenant.Id))
         {
             var persisted = await context.Agents.SingleAsync(row => row.Id == agent.Id);
@@ -196,14 +195,13 @@ public sealed class PersistenceTests(PostgreSqlFixture fixture) : IClassFixture<
             Assert.Equal(AgentStatus.Disabled, persisted.Status);
             Assert.Equal(2, persisted.CredentialGeneration);
             persisted.Enable();
-            persisted.UpdateSoftware(updatedSoftware);
             persisted.RecordCredentialRotation();
             persisted.Revoke();
             await context.SaveChangesAsync();
         }
         await using var verification = fixture.CreateContext(tenant.Id);
         var reloaded = await verification.Agents.SingleAsync(row => row.Id == agent.Id);
-        Assert.Equal(updatedSoftware, reloaded.Software);
+        Assert.Equal(software, reloaded.Software);
         Assert.Equal(AgentStatus.Revoked, reloaded.Status);
         Assert.Equal(3, reloaded.CredentialGeneration);
     }

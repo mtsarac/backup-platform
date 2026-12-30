@@ -5,7 +5,7 @@ using BackupPlatform.Agent.Core.Updates;
 using BackupPlatform.Agent.Transport;
 using BackupPlatform.AgentTests.Support;
 using BackupPlatform.Contracts.Agents;
-using BackupPlatform.Encryption;
+using BackupPlatform.Tests.Support;
 
 namespace BackupPlatform.AgentTests;
 
@@ -74,7 +74,7 @@ public sealed class HttpAgentUpdateClientTests
         Assert.False(File.Exists(path));
     }
 
-    private static AgentUpdateManifest Sign(ECDsa key, byte[] bytes, string url) => AgentUpdateManifestSigner.Sign(new AgentUpdateManifestPayload
+    private static AgentUpdateManifest Sign(ECDsa key, byte[] bytes, string url) => TestAgentUpdateManifestSigner.Sign(new AgentUpdateManifestPayload
     {
         Version = "2.0.0", Platform = "linux-x64", PackageSize = bytes.Length,
         PackageSha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)), DownloadUrl = url, PublishedAt = DateTimeOffset.UnixEpoch

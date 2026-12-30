@@ -46,14 +46,6 @@ public static class BackupRunAdmission
 
     public static BackupRunAdmissionDecision DecideForScheduledOccurrence(BackupRunAdmissionFacts facts) => Decide(facts, scheduled: true);
 
-    public static BackupRunAdmissionDecision DecideForCompletion(BackupRunAdmissionFacts facts)
-    {
-        ArgumentNullException.ThrowIfNull(facts);
-        return facts.BackupType != BackupTypes.Full && !facts.HasActiveChain
-            ? BackupRunAdmissionDecision.AnchorLost()
-            : BackupRunAdmissionDecision.Admitted;
-    }
-
     public static bool IsChainPlan(IEnumerable<BackupPlanEntry> entries) => BackupPlan.IsChainPlan(entries);
 
     private static BackupRunAdmissionDecision Decide(BackupRunAdmissionFacts facts, bool scheduled)

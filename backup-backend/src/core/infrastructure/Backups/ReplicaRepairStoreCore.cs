@@ -69,53 +69,6 @@ internal sealed class ReplicaRepairStoreCore(Func<TenantId?, PlatformDbContext> 
         CancellationToken cancellationToken) =>
         lookup.CanCleanupTargetAsync(tenantId, operationId, leaseToken, targetKey, now, cancellationToken);
 
-    public async Task<ReplicaRepairOperation?> ClaimOperationAsync(
-        TenantId tenantId,
-        Guid operationId,
-        Guid leaseToken,
-        string leaseOwner,
-        DateTimeOffset now,
-        TimeSpan leaseDuration,
-        CancellationToken cancellationToken)
-    {
-        await using var context = open(tenantId);
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await context.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({ReplicaRepairPersistence.ClaimLockKey})", cancellationToken);
-        var operation = await context.ReplicaRepairOperations.FromSqlInterpolated($"""
-            SELECT *, xmin FROM replica_repair_operations
-            WHERE "TenantId" = {tenantId.Value} AND "Id" = {operationId}
-            FOR UPDATE
-            """).SingleOrDefaultAsync(cancellationToken);
-
-        if (operation is null || operation.Status != ReplicaRepairStatus.Pending) return null;
-        if (operation.CancellationRequestedAt != null)
-        {
-            operation.CancelPending(now);
-            await context.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return null;
-        }
-        if (operation.NextRetryAt > now) return null;
-
-        PlatformDbContext? capacity = context.IsPlatformOperations ? null : open(null);
-        try
-        {
-            var active = (capacity ?? context).ReplicaRepairOperations.Where(r => r.Status == ReplicaRepairStatus.InProgress);
-            if (await active.CountAsync(cancellationToken) >= ReplicaRepairLimits.MaxGlobalConcurrentRepairs ||
-                await active.CountAsync(r => r.TenantId == tenantId, cancellationToken) >= ReplicaRepairLimits.MaxTenantConcurrentRepairs)
-                return null;
-        }
-        finally
-        {
-            if (capacity is not null) await capacity.DisposeAsync();
-        }
-
-        operation.Claim(leaseToken, leaseOwner, now, leaseDuration);
-        await context.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return operation;
-    }
-
     public Task<ReplicaRepairLeaseRenewal> RenewLeaseAsync(
         TenantId tenantId,
         Guid operationId,

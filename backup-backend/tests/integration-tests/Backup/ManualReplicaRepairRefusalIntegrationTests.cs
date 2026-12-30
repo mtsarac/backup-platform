@@ -66,7 +66,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
             setup.Agent.TenantId, setup.Artifact.Id, new StartReplicaRepairRequest(StorageConnectionId: setup.Sftp.Id), user, default);
         await RefuseRepairsAsync(setup.Agent.TenantId, code);
 
-        var executed = await setup.RepairService.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id);
+        var executed = await setup.ExecuteAsync(setup.Artifact.Id, started.Operation!.Id);
 
         Assert.Equal(("Failed", code), (executed!.Status, executed.FailureCode));
         Assert.Equal((started.Operation.Id, code, user), await RefusalAuditAsync(setup.Agent.TenantId, setup.Artifact.Id));

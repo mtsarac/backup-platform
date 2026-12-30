@@ -12,14 +12,6 @@ public static class ReplicaRepairLimits
 
 public interface IReplicaRepairOperations
 {
-    Task<ReplicaRepairOperation?> ClaimOperationAsync(
-        TenantId tenantId,
-        Guid operationId,
-        Guid leaseToken,
-        string leaseOwner,
-        DateTimeOffset now,
-        TimeSpan leaseDuration,
-        CancellationToken cancellationToken);
     Task<ReplicaRepairOperationView?> GetOperationAsync(
         TenantId tenantId,
         Guid artifactId,

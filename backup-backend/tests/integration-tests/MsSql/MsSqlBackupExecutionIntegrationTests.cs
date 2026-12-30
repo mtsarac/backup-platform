@@ -26,7 +26,7 @@ public sealed class MsSqlBackupExecutionIntegrationTests(MsSqlFixture fixture, I
     }
 
     private static SqlServerBackupProvider CreateProvider(TimeSpan visibility) =>
-        new(NullLogger<SqlServerBackupProvider>.Instance, null, null, new SqlServerExecutionSettings(visibility, FastProgress));
+        new(NullLogger<SqlServerBackupProvider>.Instance, null, new SqlServerExecutionSettings(visibility, FastProgress));
 
     private FullBackupRequest NewRequest(
         string database,

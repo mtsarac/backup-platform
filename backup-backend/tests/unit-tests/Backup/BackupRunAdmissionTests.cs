@@ -55,7 +55,6 @@ public sealed class BackupRunAdmissionTests
     public void A_full_run_opens_a_chain_and_needs_none()
     {
         Assert.True(BackupRunAdmission.DecideForManualRun(Facts() with { HasActiveChain = false }).IsAdmitted);
-        Assert.True(BackupRunAdmission.DecideForCompletion(Facts() with { HasActiveChain = false }).IsAdmitted);
     }
 
     [Fact]
@@ -84,11 +83,4 @@ public sealed class BackupRunAdmissionTests
         Assert.True(BackupRunAdmission.DecideForManualRun(Facts() with { PlanEnablesChain = false, AnotherChainJob = true }).IsAdmitted);
     }
 
-    [Fact]
-    public void An_admitted_typed_run_that_lost_its_anchor_fails_with_a_chain_reason()
-    {
-        var lost = BackupRunAdmission.DecideForCompletion(Facts() with { BackupType = BackupTypes.TransactionLog, HasActiveChain = false });
-        Assert.Equal((BackupRunAdmissionOutcome.AnchorLost, BackupAdmissionDenialCodes.ChainAnchorMissing), (lost.Outcome, lost.Code));
-        Assert.True(BackupRunAdmission.DecideForCompletion(Facts() with { BackupType = BackupTypes.Differential }).IsAdmitted);
-    }
 }

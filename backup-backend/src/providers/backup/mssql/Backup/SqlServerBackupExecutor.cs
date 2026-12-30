@@ -73,7 +73,7 @@ internal sealed partial class SqlServerBackupExecutor(ILogger logger, TimeProvid
         DatabaseConnectionSettings connection,
         DatabaseCredential credential,
         FullBackupRequest request,
-        ISqlServerBackupType type,
+        SqlServerBackupType type,
         AgentStagingDirectory agent,
         BackupProgressReporter reporter,
         FullBackupExecutionState state,
@@ -208,7 +208,7 @@ internal sealed partial class SqlServerBackupExecutor(ILogger logger, TimeProvid
     private async Task<bool> BackUpAsync(
         SqlServerSession session,
         FullBackupRequest request,
-        ISqlServerBackupType type,
+        SqlServerBackupType type,
         AgentStagingDirectory agent,
         BackupProgressReporter reporter,
         FullBackupExecutionState state,

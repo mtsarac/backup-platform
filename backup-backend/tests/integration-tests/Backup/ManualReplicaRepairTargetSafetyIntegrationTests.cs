@@ -33,7 +33,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         var sourceProvider = (InMemoryStorageProvider)setup.Resolver.Resolve(setup.Agent.TenantId, "central", "central")!;
         sourceProvider.Storage[sourceKey] = Content;
         var started = await setup.RepairService.StartRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, new(StorageConnectionId: setup.Sftp.Id), null, default);
-        var result = await setup.RepairService.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id);
+        var result = await setup.ExecuteAsync(setup.Artifact.Id, started.Operation!.Id);
         Assert.Equal("Succeeded", result!.Status);
         Assert.InRange(result.TargetKey!.Length, 513, 1024);
         Assert.StartsWith(prefix, result.TargetKey);
@@ -60,18 +60,18 @@ public sealed partial class ManualReplicaRepairIntegrationTests
             deleting.TrySetResult(key.Value);
             await releaseDelete.Task.WaitAsync(deadline.Token);
         };
-        var oldExecution = service.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id, externalToken: deadline.Token);
+        var oldExecution = ExecuteAsync(service, setup.RepairStore, setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id, deadline.Token);
         try
         {
             var oldKey = await deleting.Task.WaitAsync(deadline.Token);
             clock.Advance(TimeSpan.FromMinutes(11));
             await setup.RepairStore.RecoverStaleRepairsAsync(clock.GetUtcNow(), TimeSpan.Zero, deadline.Token);
-            var replacement = await new ReplicaRepairStoreFacade(World.Options()).ClaimOperationAsync(
-                setup.Agent.TenantId, started.Operation.Id, Guid.NewGuid(), "takeover", clock.GetUtcNow(), TimeSpan.FromMinutes(10), deadline.Token);
+            var replacement = await new ReplicaRepairStoreFacade(World.Options()).ClaimDueRepairAsync(
+                "takeover", clock.GetUtcNow(), TimeSpan.FromMinutes(10), deadline.Token, setup.Agent.TenantId);
             Assert.NotNull(replacement);
             destination.ShouldFailVerify = false;
-            var result = await service.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, replacement.Id,
-                externalToken: deadline.Token, claimedOperation: replacement);
+            var result = await ExecuteAsync(service, setup.RepairStore, setup.Agent.TenantId, setup.Artifact.Id, replacement.Id,
+                deadline.Token, replacement);
             Assert.Equal("Succeeded", result!.Status);
             Assert.NotEqual(oldKey, result.TargetKey);
             Assert.Equal(Content, destination.Storage[result.TargetKey!]);
@@ -113,7 +113,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         await setup.RepairStore.RecoverStaleRepairsAsync(clock.GetUtcNow(), TimeSpan.Zero, default);
         destination.BeforePut = key => destination.Storage[key.Value] = foreign;
         var service = new ReplicaRepairService(setup.RepairStore, setup.RepairStore, setup.Resolver, clock, NullLogger<ReplicaRepairService>.Instance);
-        var result = await service.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, operation.Id);
+        var result = await ExecuteAsync(service, setup.RepairStore, setup.Agent.TenantId, setup.Artifact.Id, operation.Id);
         Assert.Equal("Failed", result!.Status);
         Assert.Equal(ReplicaRepairFailureCodes.TargetConflict, result.FailureCode);
         Assert.NotEqual(source.Key, result.TargetKey);
@@ -160,7 +160,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         };
         destination.BeforeDelete = _ => throw new IOException("Cleanup connection unavailable.");
         var started = await setup.RepairService.StartRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, new(StorageConnectionId: setup.Sftp.Id), null, default);
-        var result = await setup.RepairService.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id);
+        var result = await setup.ExecuteAsync(setup.Artifact.Id, started.Operation!.Id);
         Assert.Equal("Pending", result!.Status);
         Assert.Equal(ReplicaRepairFailureCodes.InternalError, result.FailureCode);
         Assert.Equal(Content, destination.Storage[result.TargetKey!]);
@@ -189,7 +189,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         var result = started.Operation!;
         for (var claim = 0; claim < 3; claim++)
         {
-            result = (await service.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id))!;
+            result = (await ExecuteAsync(service, setup.RepairStore, setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id, now: clock.GetUtcNow()))!;
             clock.Advance(TimeSpan.FromHours(2));
         }
 
@@ -270,7 +270,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
             await context.SaveChangesAsync();
         }
         var identity = new AgentIdentity(setup.Agent.AgentId, setup.Agent.TenantId, Guid.NewGuid(), 1);
-        var started = await service.StartRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, new(StorageConnectionId: setup.Sftp.Id), null, default, executeInBackground: false);
+        var started = await service.StartRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, new(StorageConnectionId: setup.Sftp.Id), null, default);
         var source = setup.Artifact.Replicas.Single(r => r.StorageProvider == "google-drive");
         string KeyOf(Guid leaseToken) => $"{source.Key[..source.Key.LastIndexOf('/')]}/{ManagedBackupLayout.RepairFileName(started.Operation!.Id, leaseToken)}";
 
@@ -312,7 +312,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         var destination = (InMemoryStorageProvider)setup.Resolver.Resolve(setup.Agent.TenantId, "sftp", setup.Sftp.Id.ToString("D"))!;
         destination.BeforePut = _ => throw new OperationCanceledException("Provider transfer deadline exceeded.", new CancellationToken(true));
         var started = await setup.RepairService.StartRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, new(StorageConnectionId: setup.Sftp.Id), null, default);
-        var result = await setup.RepairService.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id);
+        var result = await setup.ExecuteAsync(setup.Artifact.Id, started.Operation!.Id);
         Assert.Equal("Pending", result!.Status);
         Assert.Equal(ReplicaRepairFailureCodes.OperationTimedOut, result.FailureCode);
         Assert.Null(result.CancellationRequestedAt);
@@ -333,7 +333,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
                 BackupPlatform.StorageProviders.Abstractions.StorageFailureKind.Io, "Existing target could not be verified before upload.");
         };
         var started = await setup.RepairService.StartRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, new(StorageConnectionId: setup.Sftp.Id), null, default);
-        var result = await setup.RepairService.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id);
+        var result = await setup.ExecuteAsync(setup.Artifact.Id, started.Operation!.Id);
         Assert.Equal("Pending", result!.Status);
         Assert.Equal(ReplicaRepairFailureCodes.StorageWriteFailed, result.FailureCode);
         Assert.Empty(destination.DeletedKeys);
@@ -360,7 +360,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         };
         destination.BeforeDelete = _ => throw new IOException("Cleanup connection unavailable.");
         var started = await setup.RepairService.StartRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, new(StorageConnectionId: setup.Sftp.Id), null, default);
-        var result = await setup.RepairService.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id);
+        var result = await setup.ExecuteAsync(setup.Artifact.Id, started.Operation!.Id);
         Assert.Equal("Pending", result!.Status);
         Assert.Equal(ReplicaRepairFailureCodes.StorageWriteFailed, result.FailureCode);
         Assert.NotNull(partialKey);
@@ -387,7 +387,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
             writing.TrySetResult(key.Value);
             await releasePut.Task.WaitAsync(deadline.Token);
         };
-        var oldExecution = service.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id, externalToken: deadline.Token);
+        var oldExecution = ExecuteAsync(service, setup.RepairStore, setup.Agent.TenantId, setup.Artifact.Id, started.Operation!.Id, deadline.Token);
         try
         {
             var oldKey = await writing.Task.WaitAsync(deadline.Token);
@@ -404,12 +404,12 @@ public sealed partial class ManualReplicaRepairIntegrationTests
             Assert.Equal(oldKey, task.StorageKey);
             await destination.DeleteAsync(new(task.StorageKey), deadline.Token);
             Assert.Equal(BackupMutationResult.Accepted, await deletion.CompleteAsync(identity, task.ReplicaId, AgentReplicaDeletionTestKit.Success(task), deadline.Token));
-            var replacement = await setup.RepairStore.ClaimOperationAsync(setup.Agent.TenantId, started.Operation.Id, Guid.NewGuid(),
-                "takeover", clock.GetUtcNow(), TimeSpan.FromMinutes(10), deadline.Token);
+            var replacement = await setup.RepairStore.ClaimDueRepairAsync("takeover", clock.GetUtcNow(), TimeSpan.FromMinutes(10), deadline.Token,
+                setup.Agent.TenantId);
             Assert.NotNull(replacement);
             destination.BeforePutAsync = null;
-            var result = await service.ExecuteRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, replacement.Id,
-                externalToken: deadline.Token, claimedOperation: replacement);
+            var result = await ExecuteAsync(service, setup.RepairStore, setup.Agent.TenantId, setup.Artifact.Id, replacement.Id,
+                deadline.Token, replacement);
             Assert.Equal("Succeeded", result!.Status);
             releasePut.TrySetResult();
             await oldExecution.WaitAsync(deadline.Token);
@@ -464,8 +464,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         var setup = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, new HashSet<string> { "central", "google-drive" });
         var now = BackupStoreHarness.T0;
         var started = await setup.RepairService.StartRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, new(StorageConnectionId: setup.Sftp.Id), null, default);
-        var operation = await setup.RepairStore.ClaimOperationAsync(setup.Agent.TenantId, started.Operation!.Id, Guid.NewGuid(), "conflict",
-            now, TimeSpan.FromMinutes(10), default);
+        var operation = await setup.RepairStore.ClaimDueRepairAsync("conflict", now, TimeSpan.FromMinutes(10), default, setup.Agent.TenantId);
         var source = setup.Artifact.Replicas.Single(r => r.StorageProvider == "central");
         var key = BackupPlatform.Contracts.Backups.ManagedBackupLayout.RepairFileName(operation!.Id, operation.LeaseToken!.Value);
         Assert.True(await setup.RepairStore.PinSourceAsync(operation.TenantId, operation.Id, operation.LeaseToken.Value, source.Id, key, now, default));

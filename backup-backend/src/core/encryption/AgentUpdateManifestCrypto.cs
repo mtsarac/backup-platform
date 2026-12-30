@@ -3,26 +3,6 @@ using BackupPlatform.Contracts.Agents;
 
 namespace BackupPlatform.Encryption;
 
-public static class AgentUpdateManifestSigner
-{
-    public static AgentUpdateManifest Sign(AgentUpdateManifestPayload payload, ECDsa privateKey, string keyId)
-    {
-        ArgumentNullException.ThrowIfNull(payload);
-        ArgumentNullException.ThrowIfNull(privateKey);
-        ArgumentException.ThrowIfNullOrWhiteSpace(keyId);
-
-        var data = payload.ComputeCanonicalBytes();
-        var signature = privateKey.SignData(data, HashAlgorithmName.SHA256);
-
-        return new AgentUpdateManifest
-        {
-            Payload = payload,
-            KeyId = keyId,
-            SignatureBase64 = Convert.ToBase64String(signature)
-        };
-    }
-}
-
 public static class AgentUpdateManifestVerifier
 {
     public static bool Verify(AgentUpdateManifest manifest, byte[] publicKeySpki)

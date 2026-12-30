@@ -17,8 +17,7 @@ public sealed class GoogleDriveStorageProvider : IStorageProvider
 {
     public static StorageProviderId ProviderId { get; } = new("google-drive");
     public static StorageCapabilities GoogleDriveCapabilities { get; } = new([
-        StorageCapabilityIds.Read, StorageCapabilityIds.Delete,
-        StorageCapabilityIds.AtomicPublish, StorageCapabilityIds.VerifyAbsence, StorageCapabilityIds.Resume]);
+        StorageCapabilityIds.Read, StorageCapabilityIds.Delete, StorageCapabilityIds.VerifyAbsence]);
     private const string ApiBase = "https://www.googleapis.com/drive/v3/files";
     private const string UploadBase = "https://www.googleapis.com/upload/drive/v3/files";
     private const string Fields = "id,name,size,md5Checksum,modifiedTime,trashed,appProperties,parents";
