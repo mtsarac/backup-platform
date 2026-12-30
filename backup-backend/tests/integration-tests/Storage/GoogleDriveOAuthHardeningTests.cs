@@ -504,8 +504,9 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
         return connection;
     }
 
-    private GoogleDriveConnectionProviderFactory Factory(HttpClient http, ISecretStore secrets, IOptions<GoogleDrivePlatformOptions>? options = null, IGoogleDriveStagingStore? staging = null) =>
-        new(http, options ?? PlatformOptions, new InMemoryGoogleDriveFileCatalog(), secrets, DbOptions, stagingStore: staging ?? new EphemeralStagingStore());
+    private GoogleDriveConnectionProviderFactory Factory(HttpClient http, ISecretStore secrets, IOptions<GoogleDrivePlatformOptions>? options = null) =>
+        new(http, options ?? PlatformOptions, new InMemoryGoogleDriveFileCatalog(), secrets, DbOptions,
+            new GoogleDriveFileStagingStore(options ?? PlatformOptions, TimeProvider.System, NullLogger<GoogleDriveFileStagingStore>.Instance));
     private GoogleDriveOAuthService OAuth(HttpClient http, ISecretStore secrets) =>
         new(http, PlatformOptions, DbOptions, secrets, TimeProvider.System, NullLogger<GoogleDriveOAuthService>.Instance);
 
@@ -527,18 +528,6 @@ public sealed class GoogleDriveOAuthHardeningTests(PostgreSqlFixture fixture) : 
         public Task<bool> DeleteAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(_values.TryRemove(reference.Name, out _));
         public Task<bool> DestroyAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(_values.TryRemove(reference.Name, out _));
         public Task<bool> ExistsAsync(SecretReference reference, CancellationToken cancellationToken) => Task.FromResult(_values.ContainsKey(reference.Name));
-    }
-    private sealed class EphemeralStagingStore : IGoogleDriveStagingStore
-    {
-        public async Task<GoogleDriveStagedFile> StageAsync(Stream content, long expectedLength, ContentChecksum checksum, CancellationToken token)
-        {
-            var path = Path.GetTempFileName();
-            await using (var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 4096, true))
-            {
-                await content.CopyToAsync(file, token);
-            }
-            return new GoogleDriveStagedFile(path, token, () => { try { File.Delete(path); } catch { } return ValueTask.CompletedTask; });
-        }
     }
 
     private sealed class TokenHandler : HttpMessageHandler

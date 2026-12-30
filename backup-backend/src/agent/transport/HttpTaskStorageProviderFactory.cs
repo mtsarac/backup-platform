@@ -858,11 +858,7 @@ public sealed class HttpTaskStorageProviderFactory(
                         ArrayPool<byte>.Shared.Return(buffer);
                     }
                 }
-                return new GoogleDriveStagedFile(path, token, () =>
-                {
-                    try { File.Delete(path); } catch { }
-                    return ValueTask.CompletedTask;
-                });
+                return new GoogleDriveStagedFile(path, () => { try { File.Delete(path); } catch { } });
             }
             catch
             {

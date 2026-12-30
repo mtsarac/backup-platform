@@ -131,8 +131,7 @@ public sealed class GoogleDriveStorageProvider : IStorageProvider
         if (candidates.Count > 0 && options.Overwrite == StorageOverwritePolicy.Fail)
             throw new StorageException(StorageFailureKind.AlreadyExists, "Conflicting target objects exist in Google Drive.");
 
-        await using var staged = await _stagingStore!.StageAsync(content, expected.SizeBytes, expected.Checksum, token).ConfigureAwait(false);
-        token = staged.CancellationToken;
+        using var staged = await _stagingStore!.StageAsync(content, expected.SizeBytes, expected.Checksum, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         var folderId = await EnsureTargetFolderAsync(token).ConfigureAwait(false);
         var resumed = options.Checkpoint?.ProviderState is { } state ? JsonSerializer.Deserialize<DriveTransferState>(state) : null;

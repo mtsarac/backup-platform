@@ -290,10 +290,8 @@ public static class SecurityServiceCollectionExtensions
             var config = provider.GetRequiredService<IConfiguration>().GetSection(BackupPlatform.Api.Backups.GoogleDrivePlatformOptions.SectionName);
             return Microsoft.Extensions.Options.Options.Create(config.Get<BackupPlatform.Api.Backups.GoogleDrivePlatformOptions>() ?? new());
         });
-        services.TryAddSingleton<BackupPlatform.Api.Backups.PostgreSqlGoogleDriveStagingStore>();
-        services.TryAddSingleton<BackupPlatform.StorageProviders.GoogleDrive.IGoogleDriveStagingStore>(provider =>
-            provider.GetRequiredService<BackupPlatform.Api.Backups.PostgreSqlGoogleDriveStagingStore>());
-        services.AddHostedService(provider => provider.GetRequiredService<BackupPlatform.Api.Backups.PostgreSqlGoogleDriveStagingStore>());
+        services.TryAddSingleton<BackupPlatform.Api.Backups.GoogleDriveFileStagingStore>();
+        services.AddHostedService(provider => provider.GetRequiredService<BackupPlatform.Api.Backups.GoogleDriveFileStagingStore>());
         services.TryAddSingleton<BackupPlatform.StorageProviders.GoogleDrive.IGoogleDriveFileCatalog>(provider =>
             new BackupPlatform.Api.Backups.EfGoogleDriveFileCatalog(
                 provider.GetRequiredService<Microsoft.EntityFrameworkCore.DbContextOptions<PlatformDbContext>>(),
@@ -306,7 +304,7 @@ public static class SecurityServiceCollectionExtensions
             var secretStore = provider.GetRequiredService<ISecretStore>();
             var dbOptions = provider.GetRequiredService<Microsoft.EntityFrameworkCore.DbContextOptions<PlatformDbContext>>();
             return new BackupPlatform.Api.Backups.GoogleDriveConnectionProviderFactory(http, options, catalog, secretStore, dbOptions,
-                provider.GetRequiredService<BackupPlatform.StorageProviders.GoogleDrive.IGoogleDriveStagingStore>(),
+                provider.GetRequiredService<BackupPlatform.Api.Backups.GoogleDriveFileStagingStore>(),
                 provider.GetRequiredService<ILogger<BackupPlatform.Api.Backups.GoogleDriveConnectionProviderFactory>>());
         });
         services.AddScoped(provider =>
