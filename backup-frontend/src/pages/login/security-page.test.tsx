@@ -79,6 +79,9 @@ describe('SecurityPage', () => {
     const field = screen.getByLabelText(/^Yeni şifre$/)
     expect(await screen.findByText(/çok yaygın veya sızdırılmış/)).toBeInTheDocument()
     expect(field).toHaveAttribute('aria-invalid', 'true')
+    await userEvent.type(field, 'x')
+    expect(screen.queryByText(/çok yaygın veya sızdırılmış/)).not.toBeInTheDocument()
+    expect(field).not.toHaveAttribute('aria-invalid', 'true')
   })
 
   it('says email recovery is unavailable when the account has no email', async () => {
@@ -369,21 +372,23 @@ describe('SecurityPage', () => {
     expect(await screen.findByText('Şifreniz değiştirildi.')).toBeInTheDocument()
   })
 
-  it('shows a wrong current password error on the password card', async () => {
+  it('shows a wrong current password error at the current password field', async () => {
     setViewportWidth(1023)
     apiMock.mockImplementation(async (path) => {
       if (path === 'auth/security') return { hasTotp: false, remainingRecoveryCodes: 0 }
-      if (path === 'auth/change-password') throw new client.ApiError(400, { error: 'current_password_incorrect' })
+      if (path === 'auth/change-password') throw new client.ApiError(400, { error: 'invalid_password' })
       return {}
     })
     mount()
     await screen.findByRole('heading', { name: 'Güvenlik ayarları' })
     await openPassword()
-    await userEvent.type(screen.getByLabelText(/^Mevcut şifre/), 'wrong-password')
+    const current = screen.getByLabelText(/^Mevcut şifre/)
+    await userEvent.type(current, 'wrong-password')
     await userEvent.type(screen.getByLabelText(/^Yeni şifre$/), 'a-strong-password')
     await userEvent.type(screen.getByLabelText(/^Yeni şifre \(tekrar\)/), 'a-strong-password')
     await userEvent.click(screen.getByRole('button', { name: 'Şifreyi değiştir' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Mevcut şifreniz hatalı.')
+    expect(await screen.findByText('Parola geçersiz.')).toBeInTheDocument()
+    expect(current).toHaveAttribute('aria-invalid', 'true')
   })
 
   it('asks before "back" throws away a typed password', async () => {

@@ -52,7 +52,7 @@ export function ResetPasswordPage() {
             <Notice tone="warning">{tx('Sıfırlama bağlantısı geçersiz veya süresi dolmuş.')}</Notice>
           ) : (
             <Card as="form" padding="lg" onSubmit={submit} className="space-y-4">
-              <PasswordField label={tx('Yeni şifre')} required showRules error={fieldErrors.next} value={password} onChange={setPassword} />
+              <PasswordField label={tx('Yeni şifre')} required showRules error={fieldErrors.next} value={password} onChange={(value) => { setPassword(value); setFieldErrors((errors) => ({ ...errors, next: undefined })) }} />
               <Field label={tx('Yeni şifre (tekrar)')} required error={fieldErrors.confirm}>
                 {(control) => <PasswordInput {...control} autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} required />}
               </Field>
