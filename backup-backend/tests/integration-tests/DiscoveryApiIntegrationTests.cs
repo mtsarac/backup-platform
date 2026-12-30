@@ -4,11 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using BackupPlatform.Api.Databases;
 using System.Net;
 using System.Text.Json;
-using BackupPlatform.Agents.Capabilities;
 using BackupPlatform.Contracts.Discovery;
-using BackupPlatform.Domain.Capabilities;
-using BackupPlatform.Domain.Identity;
-using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.IntegrationTests;
 
@@ -22,12 +18,6 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var value = AgentWorld.ReadJson(response).GetProperty("discoveryScanReason");
         return value.ValueKind == JsonValueKind.Null ? null : value.GetString();
-    }
-
-    private static async Task DeclareDiscoveryAsync(AgentWorld world, EnrolledAgent agent)
-    {
-        using var response = await world.SyncCapabilitiesAsync(agent, AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(DiscoveryProtocol.Capability)));
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     private static async Task<JsonElement?> ClaimAsync(AgentWorld world, EnrolledAgent agent)
@@ -72,7 +62,6 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
         var agent = await world.EnrollAsync(setup);
 
         Assert.Null(await ScanReasonAsync(world, agent));
-        await DeclareDiscoveryAsync(world, agent);
         Assert.Equal(DiscoveryScanReasons.Initial, await ScanReasonAsync(world, agent));
 
         var plan = (await ClaimAsync(world, agent))!.Value;
@@ -96,7 +85,6 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
         await using var world = await AgentWorld.CreateAsync(fixture);
         var setup = await world.CreateTenantAsync();
         var agent = await world.EnrollAsync(setup);
-        await DeclareDiscoveryAsync(world, agent);
         await ScanReasonAsync(world, agent);
         var scanId = (await ClaimAsync(world, agent))!.Value.GetProperty("scanId").GetGuid();
 
@@ -119,7 +107,6 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
         var setup = await world.CreateTenantAsync();
         var other = await world.CreateTenantAsync();
         var agent = await world.EnrollAsync(setup);
-        await DeclareDiscoveryAsync(world, agent);
         await ScanReasonAsync(world, agent);
         var plan = (await ClaimAsync(world, agent))!.Value;
         (await ReportAsync(world, agent, plan.GetProperty("scanId").GetGuid(), SqlServerReport())).Dispose();
@@ -155,7 +142,6 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
         var world = await AgentWorld.CreateAsync(fixture, clock: clock);
         var setup = await world.CreateTenantAsync();
         var agent = await world.EnrollAsync(setup);
-        await DeclareDiscoveryAsync(world, agent);
         await ScanReasonAsync(world, agent);
         var plan = (await ClaimAsync(world, agent))!.Value;
         (await ReportAsync(world, agent, plan.GetProperty("scanId").GetGuid(), SqlServerReport())).Dispose();
@@ -243,7 +229,6 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
         await using var world = await AgentWorld.CreateAsync(fixture, clock: clock);
         var setup = await world.CreateTenantAsync();
         var agent = await world.EnrollAsync(setup);
-        await DeclareDiscoveryAsync(world, agent);
         await ScanReasonAsync(world, agent);
         var plan = (await ClaimAsync(world, agent))!.Value;
         (await ReportAsync(world, agent, plan.GetProperty("scanId").GetGuid(), SqlServerReport())).Dispose();
@@ -300,7 +285,6 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
         await using var world = await AgentWorld.CreateAsync(fixture, clock: clock);
         var setup = await world.CreateTenantAsync();
         var agent = await world.EnrollAsync(setup);
-        await DeclareDiscoveryAsync(world, agent);
         await ScanReasonAsync(world, agent);
         var plan = (await ClaimAsync(world, agent))!.Value;
         (await ReportAsync(world, agent, plan.GetProperty("scanId").GetGuid(), SqlServerReport())).Dispose();
@@ -316,12 +300,6 @@ public sealed class DiscoveryApiIntegrationTests(PostgreSqlFixture fixture) : IC
     public async Task A_due_scan_waits_while_the_agent_runs_a_backup_and_is_requested_once_it_has_finished()
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            context.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), new TenantId(scenario.Agent.TenantId),
-                DiscoveryProtocol.Capability, CapabilitySupport.Supported, null, "fixture", DateTimeOffset.UtcNow));
-            await context.SaveChangesAsync();
-        }
         await scenario.StartRunAsync(await scenario.CreateJobAsync());
         var claim = await scenario.ClaimAsync();
         await scenario.StartAttemptAsync(claim);

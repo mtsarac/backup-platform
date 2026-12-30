@@ -1,7 +1,6 @@
 using BackupPlatform.Agents.Capabilities;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Application.Restores;
-using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Contracts.Restores;
 using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Identity;
@@ -26,7 +25,7 @@ public sealed class RestoreDirectSourceTests(PostgreSqlFixture fixture) : IClass
         }
     }
 
-    private async Task<RestoreSeed> SeedExternalAsync(string provider, bool direct)
+    private async Task<RestoreSeed> SeedExternalAsync(string provider)
     {
         var agent = await _world.Harness.AddAgentAsync();
         await _world.EnableRestoreAsync(agent);
@@ -39,8 +38,6 @@ public sealed class RestoreDirectSourceTests(PostgreSqlFixture fixture) : IClass
         var backup = await RetentionKit.SeedAsync(_world.Harness, agent, job, Accepted, storageProvider: provider, storageTarget: provider);
         var connectionId = (await _world.ReplicaAsync(backup.ReplicaId)).StorageConnectionId;
         await _world.ExecuteAsync("UPDATE backup_replicas SET \"StorageTarget\" = @target WHERE \"Id\" = @id", ("target", connectionId.ToString("D")), ("id", backup.ReplicaId));
-        if (!direct)
-            await _world.ExecuteAsync("DELETE FROM agent_capabilities WHERE \"AgentId\" = @agent AND \"Identifier\" = @identifier", ("agent", agent.AgentId.Value), ("identifier", TaskStorageProtocol.DirectCapability));
         return new RestoreSeed(agent, backup);
     }
 
@@ -51,7 +48,7 @@ public sealed class RestoreDirectSourceTests(PostgreSqlFixture fixture) : IClass
     [InlineData("google-drive", RestorePurpose.Verification)]
     public async Task AnExternalReplicaIsReadDirectlyByADirectCapableAgentWithoutAnyBackendProbe(string provider, RestorePurpose purpose)
     {
-        var seed = await SeedExternalAsync(provider, direct: true);
+        var seed = await SeedExternalAsync(provider);
         var resolver = new RecordingResolver();
         var store = _world.Store(resolver);
         var command = Command(seed) with { Purpose = purpose };
@@ -68,18 +65,4 @@ public sealed class RestoreDirectSourceTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(0, resolver.Resolutions);
     }
 
-    [Fact]
-    public async Task AnAgentWithoutDirectStorageIsRefusedWithNoRelayFallback()
-    {
-        var seed = await SeedExternalAsync("sftp", direct: false);
-        var resolver = new RecordingResolver();
-        var store = _world.Store(resolver);
-
-        var created = await store.CreateAsync(Command(seed), default);
-
-        Assert.Equal(RestoreCreateOutcome.SourceRejected, created.Outcome);
-        Assert.Equal(RestoreSourceRejection.NoAccessibleReplica, created.Rejection);
-        Assert.Null(await ClaimAsync(store, seed.Agent, Now));
-        Assert.Equal(0, resolver.Resolutions);
-    }
 }

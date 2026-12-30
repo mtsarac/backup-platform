@@ -76,18 +76,9 @@ internal static class StorageTargetGate
         if (!(flags?.IsEnabled(Features.Smb) ?? true) && configuration.Destinations.Any(destination => destination.StorageProvider == StorageProviderTypes.Smb))
             return new(null, BackupAdmissionDenialCodes.StorageConnectionUnavailable);
         var resolvedDestinations = new List<BackupDestination>();
-        var effectiveDestinations = configuration.Destinations;
-
-        if (!await SupportsMultiDestinationAsync(context, tenantId, agentId, cancellationToken))
-        {
-            return new(null, BackupAdmissionDenialCodes.AgentMultiDestinationUnsupported);
-        }
         if (DatabaseEngines.IsValid(configuration.Engine) && !await SupportsCapabilityAsync(context, tenantId, agentId, configuration.Engine + ".backup.full", cancellationToken))
             return new(null, BackupAdmissionDenialCodes.AgentEngineUnsupported);
-        if (configuration.EnforceThreeTwoOne && !await SupportsCapabilityAsync(context, tenantId, agentId, "backup.three-two-one", cancellationToken))
-            return new(null, BackupAdmissionDenialCodes.DestinationCombinationUnsupported);
-        bool? supportsDirect = null;
-        foreach (var dest in effectiveDestinations)
+        foreach (var dest in configuration.Destinations)
         {
             StorageConnection? connection;
             if (dest.StorageConnectionId is { } id)
@@ -117,24 +108,13 @@ internal static class StorageTargetGate
                 return new(null, BackupAdmissionDenialCodes.DestinationCombinationUnsupported);
             }
             var volume = connection.ProviderType == StorageProviderTypes.Local ? connection.Configuration.GetValueOrDefault("volume") : null;
-            var isDirect = dest.StorageProvider == StorageProviderTypes.Local;
-            if (dest.StorageProvider is StorageProviderTypes.Sftp or StorageProviderTypes.GoogleDrive or StorageProviderTypes.S3 or StorageProviderTypes.Smb)
-            {
-                supportsDirect ??= await SupportsDirectStorageAsync(context, tenantId, agentId, cancellationToken);
-                isDirect = supportsDirect.Value;
-                if (!isDirect && dest.StorageProvider is StorageProviderTypes.Sftp or StorageProviderTypes.GoogleDrive)
-                    return new(null, BackupAdmissionDenialCodes.AgentDirectStorageUnsupported);
-            }
             if (dest.StorageProvider == StorageProviderTypes.Central && !(flags?.IsEnabled(Features.MountedCentral) ?? true)
                 && !await SupportsCapabilityAsync(context, tenantId, agentId, BackupPlatform.Contracts.Backups.BackupTaskProtocol.CentralUploadCapability, cancellationToken))
                 return new(null, BackupAdmissionDenialCodes.AgentCentralUploadUnsupported);
-            if (dest.StorageProvider is StorageProviderTypes.S3 or StorageProviderTypes.Smb
-                && (!isDirect || !await SupportsCapabilityAsync(context, tenantId, agentId, $"storage.{dest.StorageProvider}", cancellationToken)))
-                return new(null, BackupAdmissionDenialCodes.DestinationCombinationUnsupported);
             var media = connection.Configuration.GetValueOrDefault("mediaClass")
                 ?? (connection.ProviderType is StorageProviderTypes.S3 or StorageProviderTypes.GoogleDrive ? "object-storage" : "disk");
             var site = connection.Configuration.GetValueOrDefault("site");
-            resolvedDestinations.Add(dest with { StorageConnectionId = connection.Id, StorageTarget = volume, Direct = isDirect,
+            resolvedDestinations.Add(dest with { StorageConnectionId = connection.Id, StorageTarget = volume, Direct = true,
                 MediaClass = media, Site = site,
                 OffsiteVerified = site is not null && configuration.SourceSite is not null && site != configuration.SourceSite });
         }
@@ -145,15 +125,6 @@ internal static class StorageTargetGate
         return new(configuration with { Destinations = resolvedDestinations }, null);
     }
 
-    public static Task<bool> SupportsMultiDestinationAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId, CancellationToken cancellationToken) =>
-        context.AgentCapabilities.AsNoTracking().AnyAsync(record => record.TenantId == tenantId && record.AgentId == agentId
-            && record.Identifier == BackupPlatform.Contracts.Backups.BackupTaskProtocol.MultiDestinationCapability
-            && record.Support == BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, cancellationToken);
-
-    public static Task<bool> SupportsDirectStorageAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId, CancellationToken cancellationToken) =>
-        context.AgentCapabilities.AsNoTracking().AnyAsync(record => record.TenantId == tenantId && record.AgentId == agentId
-            && record.Identifier == BackupPlatform.Contracts.Backups.TaskStorageProtocol.DirectCapability
-            && record.Support == BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, cancellationToken);
 
     private static Task<bool> SupportsCapabilityAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId, string capability, CancellationToken cancellationToken) =>
         context.AgentCapabilities.AsNoTracking().AnyAsync(record => record.TenantId == tenantId && record.AgentId == agentId

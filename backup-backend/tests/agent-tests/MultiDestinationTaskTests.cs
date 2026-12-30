@@ -100,7 +100,7 @@ public sealed class MultiDestinationTaskTests
 
     public static TheoryData<string> Unsupported => new()
     {
-        "unknown-provider", "relayed-on-agent", "relayed-without-connection", "missing-location", "required-too-high", "no-primary", "duplicate"
+        "unknown-provider", "relayed-without-connection", "missing-location", "required-too-high", "no-primary", "duplicate"
     };
 
     [Theory]
@@ -110,7 +110,6 @@ public sealed class MultiDestinationTaskTests
         var destinations = kind switch
         {
             "unknown-provider" => [ThreeDestinations[0], new BackupDestinationContract { StorageProvider = "unknown-custom-storage", StorageConnectionId = Guid.NewGuid(), StorageExecutionLocation = "Backend" }],
-            "relayed-on-agent" => [ThreeDestinations[0], ThreeDestinations[1] with { StorageExecutionLocation = "Agent" }],
             "relayed-without-connection" => [ThreeDestinations[0], ThreeDestinations[1] with { StorageConnectionId = null }],
             "missing-location" => [ThreeDestinations[0], ThreeDestinations[1] with { StorageExecutionLocation = null }],
             "no-primary" => [ThreeDestinations[0] with { IsPrimary = false }, ThreeDestinations[1]],

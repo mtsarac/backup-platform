@@ -96,21 +96,19 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         var supported = await context.AgentCapabilities.AsNoTracking().AnyAsync(capabilityEntry => capabilityEntry.TenantId == tenantId &&
             capabilityEntry.AgentId == agentId && capabilityEntry.Identifier == capability && capabilityEntry.Support == CapabilitySupport.Supported, cancellationToken);
         if (!supported) return new RestoreChainCreateResult(RestoreChainCreateOutcome.AgentCannotRestore);
-        var direct = await context.AgentCapabilities.AsNoTracking().AnyAsync(capabilityEntry => capabilityEntry.TenantId == tenantId &&
-            capabilityEntry.AgentId == agentId && capabilityEntry.Identifier == TaskStorageProtocol.DirectCapability && capabilityEntry.Support == CapabilitySupport.Supported, cancellationToken);
         var parts = new List<(RestorePlanPart Plan, BackupReplica Replica, RestoreSourceAccess Access, string Format, string SourceChecksum)>();
         foreach (var planPart in plan.Parts.OrderBy(part => part.Ordinal))
         {
             var artifact = await context.BackupArtifacts.AsNoTracking().Include(entity => entity.Replicas)
                 .SingleOrDefaultAsync(entity => entity.TenantId == tenantId && entity.Id == planPart.ArtifactId, cancellationToken);
             if (artifact is null) return new RestoreChainCreateResult(RestoreChainCreateOutcome.SourceRejected, Rejection: RestoreSourceRejection.ReplicaNotFound);
-            var replica = RestoreSourceEvaluator.SelectReplica(artifact, agentId, now, direct, allowChainTypes: true);
-            if (replica is null) return new RestoreChainCreateResult(RestoreChainCreateOutcome.SourceRejected, Rejection: RestoreSourceEvaluator.Explain(artifact, agentId, now, direct, allowChainTypes: true));
+            var replica = RestoreSourceEvaluator.SelectReplica(artifact, agentId, now, directStorage: true, allowChainTypes: true);
+            if (replica is null) return new RestoreChainCreateResult(RestoreChainCreateOutcome.SourceRejected, Rejection: RestoreSourceEvaluator.Explain(artifact, agentId, now, directStorage: true, allowChainTypes: true));
             if (!await LockArtifactAsync(context, tenantId, artifact.Id, cancellationToken) || !await LockReplicaAsync(context, tenantId, artifact.Id, replica.Id, cancellationToken))
                 return new RestoreChainCreateResult(RestoreChainCreateOutcome.SourceRejected, Rejection: RestoreSourceRejection.ReplicaNotFound);
             var locked = await context.BackupReplicas.AsNoTracking().SingleAsync(entity => entity.TenantId == tenantId && entity.ArtifactId == artifact.Id &&
                 entity.Id == replica.Id, cancellationToken);
-            var decision = RestoreSourceEvaluator.Evaluate(artifact, locked, agentId, now, direct, allowChainTypes: true);
+            var decision = RestoreSourceEvaluator.Evaluate(artifact, locked, agentId, now, directStorage: true, allowChainTypes: true);
             if (!decision.Eligible) return new RestoreChainCreateResult(RestoreChainCreateOutcome.SourceRejected, Rejection: decision.Rejection!.Value);
             parts.Add((planPart, locked, decision.Access!.Value, artifact.Format, artifact.SourceChecksum));
         }
@@ -198,8 +196,6 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         var capable = await context.AgentCapabilities.AsNoTracking().AnyAsync(capability => capability.TenantId == tenantId && capability.AgentId == agentId &&
             capability.Identifier == capabilityIdentifier && capability.Support == CapabilitySupport.Supported, cancellationToken);
         if (!capable) return new RestoreCreateResult(RestoreCreateOutcome.AgentCannotRestore);
-        var direct = await context.AgentCapabilities.AsNoTracking().AnyAsync(capability => capability.TenantId == tenantId && capability.AgentId == agentId &&
-            capability.Identifier == TaskStorageProtocol.DirectCapability && capability.Support == CapabilitySupport.Supported, cancellationToken);
         if (command.PrecheckId is { } precheckId)
         {
             var precheck = await context.RestoreOperations.AsNoTracking()
@@ -208,7 +204,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         }
 
         if (!await LockArtifactAsync(context, tenantId, artifactId, cancellationToken)) return new RestoreCreateResult(RestoreCreateOutcome.ArtifactNotFound);
-        var selection = await SelectReplicaAsync(context, command, direct, cancellationToken);
+        var selection = await SelectReplicaAsync(context, command, cancellationToken);
         if (selection.Rejection is { } rejection) return new RestoreCreateResult(RestoreCreateOutcome.SourceRejected, Rejection: rejection);
 
         var effectiveTargetTime = await context.BackupRunAttempts.AsNoTracking()
@@ -241,7 +237,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
 
     private sealed record Selection(BackupReplica? Replica, RestoreSourceAccess Access, RestoreSourceRejection? Rejection);
 
-    private static async Task<Selection> SelectReplicaAsync(PlatformDbContext context, RestoreCommand command, bool direct, CancellationToken cancellationToken)
+    private static async Task<Selection> SelectReplicaAsync(PlatformDbContext context, RestoreCommand command, CancellationToken cancellationToken)
     {
         var artifact = await LoadArtifactAsync(context, command, cancellationToken);
         for (var round = 0; round < SelectionRounds; round++)
@@ -254,19 +250,19 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
             }
             else
             {
-                candidate = RestoreSourceEvaluator.SelectReplica(artifact, command.AgentId, command.Now, direct);
-                if (candidate is null) return Rejected(RestoreSourceEvaluator.Explain(artifact, command.AgentId, command.Now, direct));
+                candidate = RestoreSourceEvaluator.SelectReplica(artifact, command.AgentId, command.Now, directStorage: true);
+                if (candidate is null) return Rejected(RestoreSourceEvaluator.Explain(artifact, command.AgentId, command.Now, directStorage: true));
             }
-            var early = RestoreSourceEvaluator.Evaluate(artifact, candidate, command.AgentId, command.Now, direct);
+            var early = RestoreSourceEvaluator.Evaluate(artifact, candidate, command.AgentId, command.Now, directStorage: true);
             if (!early.Eligible) return Rejected(early.Rejection!.Value);
             if (!await LockReplicaAsync(context, command.TenantId, command.ArtifactId, candidate.Id, cancellationToken)) return Rejected(RestoreSourceRejection.ReplicaNotFound);
             artifact = await LoadArtifactAsync(context, command, cancellationToken);
             var locked = artifact.Replicas.SingleOrDefault(replica => replica.Id == candidate.Id);
-            var decision = locked is null ? RestoreSourceDecision.Reject(RestoreSourceRejection.ReplicaNotFound) : RestoreSourceEvaluator.Evaluate(artifact, locked, command.AgentId, command.Now, direct);
+            var decision = locked is null ? RestoreSourceDecision.Reject(RestoreSourceRejection.ReplicaNotFound) : RestoreSourceEvaluator.Evaluate(artifact, locked, command.AgentId, command.Now, directStorage: true);
             if (decision.Eligible) return new Selection(locked, decision.Access!.Value, null);
             if (command.ReplicaId is not null) return Rejected(decision.Rejection!.Value);
         }
-        return Rejected(RestoreSourceEvaluator.Explain(artifact, command.AgentId, command.Now, direct));
+        return Rejected(RestoreSourceEvaluator.Explain(artifact, command.AgentId, command.Now, directStorage: true));
     }
 
     private static Selection Rejected(RestoreSourceRejection rejection) => new(null, default, rejection);
@@ -432,7 +428,6 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         var supported = await context.AgentCapabilities.AsNoTracking()
             .Where(capability => capability.TenantId == tenantId && capability.AgentId == agentId && capability.Support == CapabilitySupport.Supported)
             .Select(capability => capability.Identifier).ToListAsync(cancellationToken);
-        var direct = supported.Contains(TaskStorageProtocol.DirectCapability, StringComparer.Ordinal);
 
         foreach (var next in pending.Where(operation => operation.Status == RestoreStatus.Pending))
         {
@@ -445,7 +440,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
             var candidates = artifact.Replicas
                 .Where(candidate => !unreadableReplicas.Contains(candidate.Id) &&
                     (candidate.Id == next.ReplicaId && candidate.Status is BackupReplicaStatus.Available or BackupReplicaStatus.DeletePending ||
-                     RestoreSourceEvaluator.Evaluate(artifact, candidate, agentId, now, direct).Eligible))
+                     RestoreSourceEvaluator.Evaluate(artifact, candidate, agentId, now, directStorage: true).Eligible))
                 .OrderBy(candidate => candidate.Id == next.ReplicaId ? 0 : 1)
                 .ThenBy(candidate => candidate.ExecutionLocation == BackupStorageExecutionLocation.Agent ? 0 : 1)
                 .ThenBy(candidate => ReplicaRepairSourceEvaluator.GetProviderPriority(candidate.StorageProvider))
@@ -457,7 +452,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
                 if (!await LockReplicaAsync(context, tenantId, next.ArtifactId, candidate.Id, cancellationToken)) continue;
                 var locked = await context.BackupReplicas.AsNoTracking()
                     .SingleAsync(entity => entity.TenantId == tenantId && entity.ArtifactId == next.ArtifactId && entity.Id == candidate.Id, cancellationToken);
-                var decision = RestoreSourceEvaluator.Evaluate(artifact, locked, agentId, now, direct);
+                var decision = RestoreSourceEvaluator.Evaluate(artifact, locked, agentId, now, directStorage: true);
                 var alreadyPinned = locked.Id == next.ReplicaId &&
                     locked.Status is BackupReplicaStatus.Available or BackupReplicaStatus.DeletePending &&
                     locked.VerificationState == "Verified" && locked.VerifiedAt is not null;
@@ -469,14 +464,14 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
 
             if (chosenCandidate is not null)
             {
-                var decision = chosenCandidate.Id == next.ReplicaId ? null : RestoreSourceEvaluator.Evaluate(artifact, chosenCandidate, agentId, now, direct);
+                var decision = chosenCandidate.Id == next.ReplicaId ? null : RestoreSourceEvaluator.Evaluate(artifact, chosenCandidate, agentId, now, directStorage: true);
                 var access = decision?.Access ?? next.SourceAccess;
                 if (chosenCandidate.ExecutionLocation == BackupStorageExecutionLocation.Agent || storage is null || access == RestoreSourceAccess.AgentDirect)
                 {
                     var token = Guid.NewGuid();
                     if (chosenCandidate.Id != next.ReplicaId && next.SwitchReplica(chosenCandidate, decision!.Access!.Value))
                         AddAudit(context, next, now, null, "restore.replica_fallback");
-                    var (partReplicas, unusable) = await ResolvePartReplicasAsync(context, next, agentId, now, direct, cancellationToken);
+                    var (partReplicas, unusable) = await ResolvePartReplicasAsync(context, next, agentId, now, cancellationToken);
                     if (unusable is not null)
                     {
                         var partFailToken = Guid.NewGuid();
@@ -543,7 +538,6 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
         var supported = await context.AgentCapabilities.AsNoTracking()
             .Where(capability => capability.TenantId == tenantId && capability.AgentId == agentId && capability.Support == CapabilitySupport.Supported)
             .Select(capability => capability.Identifier).ToListAsync(cancellationToken);
-        var direct = supported.Contains(TaskStorageProtocol.DirectCapability, StringComparer.Ordinal);
 
         if (!await LockArtifactAsync(context, tenantId, op.ArtifactId, cancellationToken) ||
             !await LockReplicaAsync(context, tenantId, op.ArtifactId, candidateReplicaId, cancellationToken))
@@ -568,7 +562,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
             return new(ClaimFinalizeOutcome.Retry);
         }
 
-        var decision = RestoreSourceEvaluator.Evaluate(artifact, lockedReplica, agentId, now, direct);
+        var decision = RestoreSourceEvaluator.Evaluate(artifact, lockedReplica, agentId, now, directStorage: true);
         var alreadyPinned = lockedReplica.Id == op.ReplicaId &&
             lockedReplica.Status is BackupReplicaStatus.Available or BackupReplicaStatus.DeletePending &&
             lockedReplica.VerificationState == "Verified" && lockedReplica.VerifiedAt is not null;
@@ -590,7 +584,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
 
         var token = Guid.NewGuid();
         op.Claim(token, now, leaseDuration);
-        var (partReplicas, unusable) = await ResolvePartReplicasAsync(context, op, agentId, now, direct, cancellationToken);
+        var (partReplicas, unusable) = await ResolvePartReplicasAsync(context, op, agentId, now, cancellationToken);
         if (op.PinsAreActive && lockedReplica.Status is BackupReplicaStatus.Available or BackupReplicaStatus.DeletePending && unusable is null)
         {
             var claim = new RestoreClaim(op, op.CurrentAttempt, lockedReplica, engine, artifact.Format, artifact.SourceChecksum, partReplicas,
@@ -972,7 +966,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
 
 
     private static async Task<(IReadOnlyList<RestorePartReplica>? Replicas, RestorePart? Unusable)> ResolvePartReplicasAsync(PlatformDbContext context,
-        RestoreOperation operation, AgentId agentId, DateTimeOffset now, bool direct, CancellationToken cancellationToken)
+        RestoreOperation operation, AgentId agentId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (operation.Parts.Count == 0) return (null, null);
         var resolved = new List<RestorePartReplica>(operation.Parts.Count);
@@ -984,7 +978,7 @@ internal sealed class RestoreStoreCore(Func<TenantId?, PlatformDbContext> open, 
                 .SingleOrDefaultAsync(entity => entity.TenantId == operation.TenantId && entity.Id == part.ArtifactId, cancellationToken);
             var replica = artifact?.Replicas.SingleOrDefault(entity => entity.Id == part.ReplicaId);
             if (artifact is null || replica is null) return (null, part);
-            var decision = RestoreSourceEvaluator.Evaluate(artifact, replica, agentId, now, direct, allowChainTypes: true);
+            var decision = RestoreSourceEvaluator.Evaluate(artifact, replica, agentId, now, directStorage: true, allowChainTypes: true);
             if (!decision.Eligible) return (null, part);
             DateTimeOffset? logEndsAt = artifact.BackupType == BackupTypes.TransactionLog && artifact.BackupFinishedAt is { } finished
                 ? RestoreChainMember.ProvenEnd(finished, artifact.LastValidRestoreTime)

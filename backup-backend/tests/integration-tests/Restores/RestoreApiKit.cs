@@ -40,7 +40,7 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
     public ValueTask DisposeAsync() => Backup.DisposeAsync();
 
     private static AgentCapabilityReport[] BackupCapabilities { get; } =
-        [AgentWorld.CapabilityReport(BackupTaskProtocol.MultiDestinationCapability), AgentWorld.CapabilityReport("mssql.backup.full")];
+        [AgentWorld.CapabilityReport("mssql.backup.full")];
 
     public async Task SyncCapabilityAsync(EnrolledAgent agent, string support = "Supported")
     {

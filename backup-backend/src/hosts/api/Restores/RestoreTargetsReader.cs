@@ -35,10 +35,9 @@ public sealed class RestoreTargetsReader(IBackupRetentionStore retentionStore, I
         {
             var targetAgentId = new AgentId(view.Agent.Id.Value);
             bool Supports(string identifier) => view.Capabilities?.Capabilities.Any(c => c.Identifier == identifier && c.Support == CapabilitySupport.Supported) == true;
-            var direct = Supports(TaskStorageProtocol.DirectCapability);
-            var selectedReplica = RestoreSourceEvaluator.SelectReplica(artifact, targetAgentId, now, direct);
-            RestoreSourceRejection? rejection = selectedReplica is null ? RestoreSourceEvaluator.Explain(artifact, targetAgentId, now, direct) : null;
-            var sourceAccess = selectedReplica is not null ? RestoreSourceEvaluator.Evaluate(artifact, selectedReplica, targetAgentId, now, direct).Access?.ToString() : null;
+            var selectedReplica = RestoreSourceEvaluator.SelectReplica(artifact, targetAgentId, now, directStorage: true);
+            RestoreSourceRejection? rejection = selectedReplica is null ? RestoreSourceEvaluator.Explain(artifact, targetAgentId, now, directStorage: true) : null;
+            var sourceAccess = selectedReplica is not null ? RestoreSourceEvaluator.Evaluate(artifact, selectedReplica, targetAgentId, now, directStorage: true).Access?.ToString() : null;
             var fileRestoreMeta = view.Capabilities?.Capabilities.FirstOrDefault(c => c.Identifier == "file-system.restore.full" && c.Support == CapabilitySupport.Supported)?.Metadata;
             string? readyPath = null;
             fileRestoreMeta?.TryGetValue("readyRestorePath", out readyPath);

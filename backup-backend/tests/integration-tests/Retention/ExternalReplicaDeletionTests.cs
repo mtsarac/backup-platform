@@ -22,11 +22,6 @@ public sealed class ExternalReplicaDeletionTests
         return new SeededWorld(agent, job, backup);
     }
 
-    private static async Task EnableLifecycleAsync(RetentionServiceWorld world, StoreAgent agent)
-    {
-        await using var context = world.Harness.Database.CreatePlatformContext();
-        await AgentReplicaDeletionTestKit.EnableLifecycleAsync(context, agent);
-    }
 
     private static async Task<DeleteReplicaTaskSnapshot> DispatchAndClaimAsync(RetentionServiceWorld world, SeededWorld seed, MutableClock clock, StoreAgent claimant)
     {
@@ -47,7 +42,6 @@ public sealed class ExternalReplicaDeletionTests
         {
             var seed = await SeedExternalAsync(world, provider);
             var sibling = new StoreAgent(seed.Agent.TenantId, await world.Harness.AddAgentToAsync(seed.Agent.TenantId));
-            await EnableLifecycleAsync(world, sibling);
             await using (var context = world.Harness.Database.CreatePlatformContext())
             {
                 var agent = await context.Agents.SingleAsync(entity => entity.Id == seed.Agent.AgentId);
@@ -75,14 +69,11 @@ public sealed class ExternalReplicaDeletionTests
             Assert.Equal(DeleteReplicaFailureCodes.AgentUnavailable, dispatched.DeleteFailureCode);
             var identity = AgentReplicaDeletionTestKit.Identity(seed.Agent);
             Assert.Null(await Service(world, clock).ClaimAsync(identity, default));
-            await EnableLifecycleAsync(world, seed.Agent);
             var stranger = await world.Harness.AddAgentAsync();
-            await EnableLifecycleAsync(world, stranger);
             Assert.Null(await Service(world, clock).ClaimAsync(AgentReplicaDeletionTestKit.Identity(stranger), default));
             Assert.Empty(await world.Store(Options).ClaimDueDeletionsAsync("other-backend", Due, Options.DeleteLeaseDuration, 100, default));
             var colleague = await world.Harness.AddAgentToAsync(seed.Agent.TenantId);
             var sibling = new StoreAgent(seed.Agent.TenantId, colleague);
-            await EnableLifecycleAsync(world, sibling);
 
             var task = await Service(world, clock).ClaimAsync(AgentReplicaDeletionTestKit.Identity(sibling), default);
 
@@ -100,7 +91,6 @@ public sealed class ExternalReplicaDeletionTests
         await RetentionServiceWorld.RunAsync(async world =>
         {
             var seed = await SeedExternalAsync(world, "sftp");
-            await EnableLifecycleAsync(world, seed.Agent);
             var clock = new MutableClock(Due);
             var task = await DispatchAndClaimAsync(world, seed, clock, seed.Agent);
             var identity = AgentReplicaDeletionTestKit.Identity(seed.Agent);
@@ -126,12 +116,10 @@ public sealed class ExternalReplicaDeletionTests
         await RetentionServiceWorld.RunAsync(async world =>
         {
             var seed = await SeedExternalAsync(world, "google-drive");
-            await EnableLifecycleAsync(world, seed.Agent);
             var clock = new MutableClock(Due);
             var task = await DispatchAndClaimAsync(world, seed, clock, seed.Agent);
             var identity = AgentReplicaDeletionTestKit.Identity(seed.Agent);
             var otherAgent = await world.Harness.AddAgentToAsync(seed.Agent.TenantId);
-            await EnableLifecycleAsync(world, new StoreAgent(seed.Agent.TenantId, otherAgent));
 
             Assert.Null(await Service(world, clock).RenewAsync(identity with { AgentId = otherAgent }, task.ReplicaId, Lease(task), default));
             Assert.Equal(BackupMutationResult.NotFound, await Service(world, clock).CompleteAsync(identity with { AgentId = otherAgent }, task.ReplicaId, Success(task), default));
@@ -161,7 +149,6 @@ public sealed class ExternalReplicaDeletionTests
         await RetentionServiceWorld.RunAsync(async world =>
         {
             var seed = await SeedExternalAsync(world, "sftp");
-            await EnableLifecycleAsync(world, seed.Agent);
             var clock = new MutableClock(Due);
             var task = await DispatchAndClaimAsync(world, seed, clock, seed.Agent);
             var identity = AgentReplicaDeletionTestKit.Identity(seed.Agent);

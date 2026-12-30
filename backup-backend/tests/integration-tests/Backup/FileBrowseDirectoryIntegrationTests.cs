@@ -17,18 +17,12 @@ public sealed class FileBrowseDirectoryIntegrationTests(PostgreSqlFixture fixtur
         session.SendAsync(HttpMethod.Post, DirectoryPath(setup, agent.AgentId), body);
 
     private static async Task<(AgentWorld World, TenantSetup Setup, EnrolledAgent Agent)> StartAsync(
-        PostgreSqlFixture fixture, bool capability = true, AgentRateLimitOptions? limits = null, MutableClock? clock = null)
+        PostgreSqlFixture fixture, AgentRateLimitOptions? limits = null, MutableClock? clock = null)
     {
         var world = await AgentWorld.CreateAsync(fixture, limits: limits, clock: clock);
         var setup = await world.CreateTenantAsync();
         var agent = await world.EnrollAsync(setup);
         using (var heartbeat = await world.HeartbeatAsync(agent)) Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
-        if (capability)
-        {
-            using var sync = await world.SyncCapabilitiesAsync(agent, AgentWorld.CapabilitySnapshot(
-                AgentWorld.CapabilityReport(FileBrowseProtocol.CreateDirectoryCapability)));
-            Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
-        }
         return (world, setup, agent);
     }
 
@@ -95,28 +89,16 @@ public sealed class FileBrowseDirectoryIntegrationTests(PostgreSqlFixture fixtur
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
 
         var other = await world.EnrollAsync(setup);
-        using (var sync = await world.SyncCapabilitiesAsync(other, AgentWorld.CapabilitySnapshot(
-            AgentWorld.CapabilityReport(FileBrowseProtocol.CreateDirectoryCapability))))
-            Assert.Equal(HttpStatusCode.OK, sync.StatusCode);
         using var otherReply = await CreateDirectoryAsync(setup.Admin, setup, other, body);
         Assert.Equal(HttpStatusCode.Accepted, otherReply.StatusCode);
     }
 
     [Fact]
-    public async Task Create_directory_refuses_missing_capability_and_invalid_names()
+    public async Task Create_directory_refuses_invalid_names()
     {
-        var (withoutCapability, setup, agent) = await StartAsync(fixture, capability: false);
-        await using var _ = withoutCapability;
-        using (var refusal = await CreateDirectoryAsync(setup.Admin, setup, agent,
-            new { reference = "files", relativePath = "", name = "Reports" }))
-        {
-            Assert.Equal(HttpStatusCode.Conflict, refusal.StatusCode);
-            Assert.Equal("capability_missing", AgentWorld.ReadJson(refusal).GetProperty("error").GetString());
-        }
-
-        var (world, capableSetup, capableAgent) = await StartAsync(fixture);
-        await using var __ = world;
-        using (var bidi = await CreateDirectoryAsync(capableSetup.Admin, capableSetup, capableAgent,
+        var (world, setup, agent) = await StartAsync(fixture);
+        await using var _ = world;
+        using (var bidi = await CreateDirectoryAsync(setup.Admin, setup, agent,
             new { reference = "files", relativePath = "", name = "\u202EReports" }))
         {
             Assert.Equal(HttpStatusCode.BadRequest, bidi.StatusCode);
@@ -125,12 +107,12 @@ public sealed class FileBrowseDirectoryIntegrationTests(PostgreSqlFixture fixtur
         if (!OperatingSystem.IsWindows())
         {
             var turkish = new string('ç', 130);
-            using var tooLong = await CreateDirectoryAsync(capableSetup.Admin, capableSetup, capableAgent,
+            using var tooLong = await CreateDirectoryAsync(setup.Admin, setup, agent,
                 new { reference = "files", relativePath = "", name = turkish });
             Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
             Assert.Equal("invalid_name", AgentWorld.ReadJson(tooLong).GetProperty("error").GetString());
 
-            using var reserved = await CreateDirectoryAsync(capableSetup.Admin, capableSetup, capableAgent,
+            using var reserved = await CreateDirectoryAsync(setup.Admin, setup, agent,
                 new { reference = "files", relativePath = "", name = "Con" });
             Assert.Equal(HttpStatusCode.Accepted, reserved.StatusCode);
         }

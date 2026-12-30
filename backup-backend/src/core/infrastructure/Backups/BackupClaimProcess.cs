@@ -106,11 +106,7 @@ internal static class ClaimCandidates
             var candidate = await BackupRunQueries.Runs(context).SingleAsync(run => run.TenantId == tenantId && run.Id == candidateId, cancellationToken);
             if (!await rules.HasEnabledJobAsync(candidate.JobId, cancellationToken)) continue;
             if (!await rules.EngineIsSupportedAsync(candidate, cancellationToken)) continue;
-            if (!await rules.MultiDestinationIsSupportedAsync(cancellationToken)) continue;
-            if (!await rules.DestinationsAreSupportedAsync(candidate, cancellationToken)) continue;
-            if (!await rules.UploadLimitIsSupportedAsync(candidate, cancellationToken)) continue;
-            var (quotaBoundSupported, bound) = await rules.QuotaBoundAsync(candidate, now, cancellationToken);
-            if (!quotaBoundSupported) continue;
+            var bound = await TenantUsageEngine.ReadRunMaxArtifactBytesAsync(context, candidate, now, cancellationToken);
             return new ClaimCandidate(candidate, bound);
         }
         return null;
@@ -119,10 +115,6 @@ internal static class ClaimCandidates
 
 internal sealed class ClaimCandidateRules(PlatformDbContext context, TenantId tenantId, AgentId agentId)
 {
-    private bool? supportsMultiDestination;
-    private bool? supportsQuotaBound;
-    private bool? supportsUploadLimits;
-
     internal Task<bool> HasEnabledJobAsync(Guid jobId, CancellationToken cancellationToken) =>
         BackupRunQueries.LockEnabledJobAsync(context, tenantId, jobId, cancellationToken);
 
@@ -130,33 +122,4 @@ internal sealed class ClaimCandidateRules(PlatformDbContext context, TenantId te
         candidate.Configuration.Engine is not (DatabaseEngines.PostgreSql or DatabaseEngines.FileSystem) || await context.AgentCapabilities.AsNoTracking().AnyAsync(
             capability => capability.TenantId == tenantId && capability.AgentId == agentId &&
                 capability.Identifier == candidate.Configuration.Engine + ".backup.full" && capability.Support == BackupPlatform.Domain.Capabilities.CapabilitySupport.Supported, cancellationToken);
-
-    internal async Task<bool> MultiDestinationIsSupportedAsync(CancellationToken cancellationToken)
-    {
-        supportsMultiDestination ??= await StorageTargetGate.SupportsMultiDestinationAsync(context, tenantId, agentId, cancellationToken);
-        return supportsMultiDestination == true;
-    }
-
-    internal async Task<bool> DestinationsAreSupportedAsync(BackupRun candidate, CancellationToken cancellationToken)
-    {
-        if (!candidate.Configuration.Destinations.Any(destination => StorageProviderTypes.AgentExecuted(destination.StorageProvider))) return true;
-        if (candidate.Configuration.Destinations.Any(destination => StorageProviderTypes.AgentExecuted(destination.StorageProvider) && !destination.Direct)) return false;
-        return await StorageTargetGate.SupportsDirectStorageAsync(context, tenantId, agentId, cancellationToken);
-    }
-
-    internal async Task<bool> UploadLimitIsSupportedAsync(BackupRun candidate, CancellationToken cancellationToken)
-    {
-        if (!candidate.Configuration.Destinations.Any(destination => destination.StorageExecutionLocation == BackupStorageExecutionLocation.Agent)) return true;
-        if (!await UploadBandwidthStoreCore.AnyAsync(context, tenantId, agentId, candidate.JobId, cancellationToken)) return true;
-        supportsUploadLimits ??= await UploadBandwidthStoreCore.SupportsAsync(context, tenantId, agentId, cancellationToken);
-        return supportsUploadLimits == true;
-    }
-
-    internal async Task<(bool Supported, long? Bound)> QuotaBoundAsync(BackupRun candidate, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var bound = await TenantUsageEngine.ReadRunMaxArtifactBytesAsync(context, candidate, now, cancellationToken);
-        if (bound is null) return (true, null);
-        supportsQuotaBound ??= await TenantUsageEngine.SupportsQuotaBoundedUploadAsync(context, tenantId, agentId, cancellationToken);
-        return (supportsQuotaBound == true, bound);
-    }
 }

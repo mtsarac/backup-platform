@@ -42,12 +42,9 @@ internal static class StorageCapacityAgentRouting
         var agents = await db.Database.SqlQuery<Guid>($"""
             SELECT a."Id" AS "Value" FROM agents a
             JOIN agent_connectivity live ON live."AgentId" = a."Id" AND live."TenantId" = a."TenantId"
-            JOIN agent_capabilities cap ON cap."AgentId" = a."Id" AND cap."TenantId" = a."TenantId"
             WHERE a."TenantId" = {connection.TenantId.Value} AND a."Status" = 2
               AND ({!requireOnline} OR live."LastSeenAt" >= {cutoff})
               AND ({agentId}::uuid IS NULL OR a."Id" = {agentId})
-              AND cap."Identifier" = {CapacityProbeProtocol.Capability} AND cap."Support" = 1
-              AND cap."Revision" = live."CapabilityRevision"
               AND ROW(live."ReportedProtocolMajor", live."ReportedProtocolMinor") = ROW({protocol.Major}, {protocol.Minor})
               AND ({anyWriter} OR a."Id" = ANY({writers}))
             ORDER BY a."Id" LIMIT {limit}

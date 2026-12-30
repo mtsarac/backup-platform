@@ -3,7 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
-using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Contracts.Downloads;
 using BackupPlatform.Domain.Downloads;
 
@@ -17,9 +16,6 @@ public sealed class DownloadAgentApiTests(PostgreSqlFixture fixture) : IClassFix
     {
         using var heartbeat = await scenario.World.HeartbeatAsync(scenario.Backup.Agent);
         Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
-        using var capability = await scenario.World.SyncCapabilitiesAsync(scenario.Backup.Agent,
-            AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(DownloadTaskTypes.Capability)));
-        Assert.Equal(HttpStatusCode.OK, capability.StatusCode);
     }
 
     internal static async Task<JsonElement> ClaimAsync(DownloadApiScenario scenario)
@@ -52,9 +48,6 @@ public sealed class DownloadAgentApiTests(PostgreSqlFixture fixture) : IClassFix
         }
         using var heartbeat = await scenario.World.HeartbeatAsync(scenario.Backup.Agent);
         Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
-        using var capability = await scenario.World.SyncCapabilitiesAsync(scenario.Backup.Agent, AgentWorld.CapabilitySnapshot(
-            AgentWorld.CapabilityReport(DownloadTaskTypes.Capability), AgentWorld.CapabilityReport(TaskStorageProtocol.DirectCapability)));
-        Assert.Equal(HttpStatusCode.OK, capability.StatusCode);
         var created = await scenario.CreateSessionAsync();
         Assert.True(created.GetProperty("direct").GetBoolean());
         var session = await scenario.Store().GetAsync(scenario.Backup.Backup.Setup.Tenant.Id, created.GetProperty("sessionId").GetGuid(), default);

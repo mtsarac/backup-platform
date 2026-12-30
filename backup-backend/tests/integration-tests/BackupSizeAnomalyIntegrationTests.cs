@@ -341,11 +341,8 @@ public sealed class BackupSizeAnomalyIntegrationTests : IAsyncLifetime
             connection = await db.StorageConnections.Where(row => row.TenantId == tenant && row.IsDefault && row.ProviderType == "local").Select(row => row.Id).SingleAsync();
         AgentCapabilityReport[] capabilities =
         [
-            new() { Identifier = BackupTaskProtocol.MultiDestinationCapability, Support = "Supported" },
             new() { Identifier = "mssql.backup.full", Support = "Supported" },
-            new() { Identifier = "postgres.backup.full", Support = "Supported" },
-            new() { Identifier = BackupTaskProtocol.UploadBandwidthLimitCapability, Support = "Supported" },
-            new() { Identifier = CapacityProbeProtocol.Capability, Support = "Supported" }
+            new() { Identifier = "postgres.backup.full", Support = "Supported" }
         ];
         using (var sync = await scenario.World.SendAgentAsync(HttpMethod.Put, "/api/agent/capabilities", scenario.Agent.CredentialId, scenario.Agent.Secret,
             body: new AgentCapabilitySyncRequest { Revision = AgentCapabilityRevision.Compute(capabilities), Capabilities = capabilities }))

@@ -19,9 +19,7 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
 
     public async Task<Guid?> SelectAgentAsync(TenantId tenantId, BackupReplica replica, CancellationToken cancellationToken)
     {
-        bool Eligible(AgentStatusView agent) => agent.Status == AgentOperationalStatus.Online
-            && agent.Capabilities?.Capabilities.Any(item => item.Identifier == DownloadTaskTypes.Capability && item.Support == CapabilitySupport.Supported) == true
-            && (replica.StorageProvider == StorageProviderTypes.Local || agent.Capabilities.Capabilities.Any(item => item.Identifier == TaskStorageProtocol.DirectCapability && item.Support == CapabilitySupport.Supported));
+        bool Eligible(AgentStatusView agent) => agent.Status == AgentOperationalStatus.Online;
         if (replica.ExecutionLocation == BackupStorageExecutionLocation.Agent)
         {
             if (replica.OwningAgentId is not { } owner) return null;

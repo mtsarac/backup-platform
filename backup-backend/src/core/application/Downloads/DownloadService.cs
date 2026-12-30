@@ -144,6 +144,9 @@ public sealed class DownloadService(IDownloadStore store, IBackupStorageResolver
                 session = switched;
             }
 
+            if (candidate.ExecutionLocation == BackupStorageExecutionLocation.Agent)
+                throw new DownloadUnavailableException("DirectPathUnavailable");
+
             Stream? stream = null;
             try
             {

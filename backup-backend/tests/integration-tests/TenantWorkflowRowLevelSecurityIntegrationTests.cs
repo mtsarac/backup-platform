@@ -1,8 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using BackupPlatform.Agents.Capabilities;
 using BackupPlatform.Contracts.Discovery;
-using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Notifications;
 using Microsoft.EntityFrameworkCore;
 
@@ -48,8 +46,6 @@ public sealed class TenantWorkflowRowLevelSecurityIntegrationTests(PostgreSqlFix
             Assert.Equal(HttpStatusCode.Created, storage.StatusCode);
 
         var discoveryAgent = await scenario.World.EnrollAsync(tenantA);
-        using (var scan = await scenario.World.SyncCapabilitiesAsync(discoveryAgent, AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(DiscoveryProtocol.Capability))))
-            Assert.Equal(HttpStatusCode.OK, scan.StatusCode);
         using (var heartbeat = await scenario.World.HeartbeatAsync(discoveryAgent))
             Assert.Equal(HttpStatusCode.OK, heartbeat.StatusCode);
         using (var claim = await scenario.World.SendAgentAsync(HttpMethod.Post, ScansPath, discoveryAgent.CredentialId, discoveryAgent.Secret))

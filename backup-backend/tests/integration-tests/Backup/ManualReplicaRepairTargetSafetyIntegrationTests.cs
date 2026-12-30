@@ -1,7 +1,5 @@
-using BackupPlatform.Agents.Capabilities;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Contracts.Backups;
-using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.StorageProviders.Abstractions;
 using BackupPlatform.StorageProviders.Central;
@@ -263,12 +261,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         var setup = await SetupAsync(verified: new HashSet<string> { "google-drive" });
         var clock = new MutableClock(BackupStoreHarness.T0);
         var service = new ReplicaRepairService(setup.RepairStore, setup.RepairStore, setup.Resolver, clock, NullLogger<ReplicaRepairService>.Instance);
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            context.AgentCapabilities.Add(new AgentCapabilityRecord(setup.Agent.AgentId, setup.Agent.TenantId, ReplicaLifecycleProtocol.Capability,
-                CapabilitySupport.Supported, null, "repair-tests", BackupStoreHarness.T0));
-            await context.SaveChangesAsync();
-        }
         var identity = new AgentIdentity(setup.Agent.AgentId, setup.Agent.TenantId, Guid.NewGuid(), 1);
         var started = await service.StartRepairAsync(setup.Agent.TenantId, setup.Artifact.Id, new(StorageConnectionId: setup.Sftp.Id), null, default, executeInBackground: false);
         var source = setup.Artifact.Replicas.Single(r => r.StorageProvider == "google-drive");
@@ -395,8 +387,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests
             await setup.RepairStore.RecoverStaleRepairsAsync(clock.GetUtcNow(), TimeSpan.Zero, deadline.Token);
             var retention = new RetentionStoreFacade(World.Options());
             await retention.ClaimDueDeletionsAsync("old-target-cleanup", clock.GetUtcNow(), TimeSpan.FromMinutes(1), 500, deadline.Token);
-            await using (var capabilities = fixture.CreatePlatformContext())
-                await AgentReplicaDeletionTestKit.EnableLifecycleAsync(capabilities, setup.Agent);
             var deletion = AgentReplicaDeletionTestKit.Service(World.Options(), clock);
             var identity = AgentReplicaDeletionTestKit.Identity(setup.Agent);
             var task = await deletion.ClaimAsync(identity, deadline.Token);

@@ -24,17 +24,15 @@ public sealed class PostgreSqlAgentReplicaDeletionStore(DbContextOptions<Platfor
         now = (await time.NowAsync(now, cancellationToken)).ToUniversalTime();
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        var external = await context.AgentCapabilities.AsNoTracking().AnyAsync(capability => capability.TenantId == identity.TenantId && capability.AgentId == identity.AgentId &&
-            capability.Identifier == ReplicaLifecycleProtocol.Capability && capability.Support == CapabilitySupport.Supported, cancellationToken);
         if (!await context.BackupReplicas.AsNoTracking().AnyAsync(replica => replica.TenantId == identity.TenantId && replica.Status == BackupReplicaStatus.Deleting
-            && (replica.OwningAgentId == identity.AgentId.Value || external && replica.ExecutionLocation == BackupStorageExecutionLocation.Backend), cancellationToken))
+            && (replica.OwningAgentId == identity.AgentId.Value || replica.ExecutionLocation == BackupStorageExecutionLocation.Backend), cancellationToken))
             return null;
         await RetentionArtifacts.LockRetentionAsync(context, identity.TenantId, cancellationToken);
         var ids = await context.Database.SqlQuery<Guid>($"""
             SELECT "Id" AS "Value" FROM backup_replicas
             WHERE "TenantId" = {identity.TenantId.Value} AND "Status" = 'Deleting'
               AND (("OwningAgentId" = {identity.AgentId.Value} AND "ExecutionLocation" = 'Agent')
-                   OR ({external} AND "ExecutionLocation" = 'Backend' AND "StorageProvider" IN ('sftp', 'google-drive')))
+                   OR "ExecutionLocation" = 'Backend' AND "StorageProvider" IN ('sftp', 'google-drive')))
               AND ("DeleteLeaseToken" IS NULL OR "DeleteLeaseExpiresAt" <= {now})
               AND NOT EXISTS (SELECT 1 FROM restore_replica_pins pin WHERE pin."ReplicaId" = backup_replicas."Id" AND pin."ReleasedAt" IS NULL)
               AND NOT EXISTS (SELECT 1 FROM replica_repair_operations repair WHERE repair."SourceReplicaId" = backup_replicas."Id" AND repair."TenantId" = backup_replicas."TenantId" AND repair."Status" IN ('Pending', 'InProgress'))
