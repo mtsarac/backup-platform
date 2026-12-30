@@ -299,20 +299,15 @@ The `Dockerfile` builds the API image. The image runs as the non-root `app` user
 
 ### Data Protection key ring encryption
 
-The key ring (`Secrets__DataProtection__KeysDirectory`) protects stored storage credentials, so it is encrypted at rest with a certificate (`ProtectKeysWithCertificate`). In `Production` the API refuses to start without one.
+The key ring (`Secrets__DataProtection__KeysDirectory`) protects stored storage credentials, so it is encrypted at rest with a certificate (`ProtectKeysWithCertificate`). In `Production` the API creates `data-protection.pfx` and `data-protection-password.txt` in that directory on first start when no certificate is supplied. Existing keys or stored secrets with a missing, damaged or half-written certificate stop the start with a clear message; nothing is regenerated.
 
 | Setting | Meaning |
 |---|---|
-| `Secrets__DataProtection__CertificatePath` | PKCS#12 (`.pfx`) file, mounted read-only into the container (file or orchestrator secret). Required in `Production`. |
-| `Secrets__DataProtection__CertificatePassword` | Password of the file, if it has one. |
+| `Secrets__DataProtection__CertificatePath` | Optional supplied PKCS#12 (`.pfx`) file, a path inside the container such as `/app/dp-keys/supplied.pfx`. When set it wins and nothing is generated. |
+| `Secrets__DataProtection__CertificatePassword` | Password of the supplied file, if it has one. |
 | `Secrets__DataProtection__PreviousCertificatePaths__0` | Old certificate(s), used only to read keys during rotation. |
 
-```sh
-openssl req -x509 -newkey rsa:3072 -nodes -days 3650 -subj "/CN=bp-dataprotection" -keyout dp.key -out dp.crt
-openssl pkcs12 -export -inkey dp.key -in dp.crt -out dp.pfx -passout pass:CHANGE_ME
-```
-
-Existing installs: configure the certificate and restart. On the first start every `key-*.xml` that still holds its master key in clear text is rewrapped in place (one time; encrypted files are skipped). Keep a backup of the key ring and the certificate first: without the certificate the ring, and every credential sealed by it, is unreadable. Key ids do not change, so existing sessions and sealed credentials keep working; the restart itself is the only interruption.
+Back up the whole key directory: the key ring, the certificate and its password. A generated certificate next to its keys protects a stolen database but not a stolen server. On the first start every `key-*.xml` that still holds its master key in clear text is rewrapped in place (one time; encrypted files are skipped). Without the certificate the ring, and every credential sealed by it, is unreadable. Key ids do not change, so existing sessions and sealed credentials keep working; the restart itself is the only interruption.
 
 Rotation: mount the new certificate, set it as `CertificatePath` and move the old one to `PreviousCertificatePaths__0`. Keys already wrapped with the old certificate keep working; new keys use the new one. Drop the old certificate only after every key has been replaced (default key lifetime is 90 days).
 

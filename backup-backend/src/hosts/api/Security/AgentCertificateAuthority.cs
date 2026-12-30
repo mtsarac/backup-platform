@@ -96,7 +96,17 @@ public static class AgentCertificateServiceCollectionExtensions
         services.AddSingleton(new AgentMtlsPolicy(section.GetValue<bool>("RequireCertificate")));
         services.AddSingleton(sp =>
         {
-            var issuer = X509CertificateLoader.LoadPkcs12FromFile(path, AgentIssuerProvisioning.ResolvePassword(passwordDirectory), X509KeyStorageFlags.EphemeralKeySet);
+            var password = AgentIssuerProvisioning.ResolvePassword(passwordDirectory)
+                ?? throw new InvalidOperationException($"The agent mTLS issuer at {path} has no password. Set AGENT_MTLS_ISSUER_PASSWORD or keep {AgentIssuerProvisioning.PasswordFileName} next to a directory issuer.");
+            X509Certificate2 issuer;
+            try
+            {
+                issuer = X509CertificateLoader.LoadPkcs12FromFile(path, password, X509KeyStorageFlags.EphemeralKeySet);
+            }
+            catch (Exception exception) when (exception is CryptographicException or IOException or UnauthorizedAccessException)
+            {
+                throw new InvalidOperationException($"The agent mTLS issuer at {path} is missing or damaged.", exception);
+            }
             if (!issuer.HasPrivateKey || issuer.Extensions.OfType<X509BasicConstraintsExtension>().SingleOrDefault()?.CertificateAuthority != true)
                 throw new InvalidOperationException("The mTLS issuer must be a CA certificate with a private key.");
             return new AgentCertificateAuthority(issuer, sp.GetRequiredService<TimeProvider>(), lifetime);

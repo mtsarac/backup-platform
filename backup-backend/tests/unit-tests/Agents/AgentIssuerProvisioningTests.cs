@@ -65,6 +65,31 @@ public sealed class AgentIssuerProvisioningTests : IDisposable
     }
 
     [Fact]
+    public async Task A_password_file_left_by_an_interrupted_first_start_does_not_block_the_next_start()
+    {
+        await File.WriteAllTextAsync(Path.Combine(_directory, AgentIssuerProvisioning.PasswordFileName), "stale");
+        using var output = new StringWriter();
+
+        var generated = await AgentIssuerProvisioning.EnsureAsync(_directory, null, output);
+
+        Assert.Equal(AgentIssuerProvisioningOutcome.Generated, generated.Outcome);
+        using var services = BuildServices(pfxPath: null, directory: _directory);
+        Assert.NotNull(services.GetRequiredService<AgentCertificateAuthority>());
+    }
+
+    [Fact]
+    public async Task A_half_missing_issuer_stops_without_generating()
+    {
+        await File.WriteAllTextAsync(Path.Combine(_directory, AgentIssuerProvisioning.CertificateFileName), "existing certificate");
+        using var output = new StringWriter();
+
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => AgentIssuerProvisioning.EnsureAsync(_directory, null, output));
+
+        Assert.Contains("half missing", failure.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(File.Exists(Path.Combine(_directory, AgentIssuerProvisioning.IssuerFileName)));
+    }
+
+    [Fact]
     public async Task AnExplicitlyConfiguredIssuerIsNeverProvisionedOver()
     {
         using var output = new StringWriter();

@@ -13,6 +13,7 @@ using System.Text.Json.Serialization.Metadata;
 
 var isBootstrap = args.Contains("--bootstrap-user", StringComparer.Ordinal);
 var isDocumentGeneration = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider";
+var isServing = !isBootstrap && !isDocumentGeneration;
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
     Args = isBootstrap ? args.Where(argument => argument != "--bootstrap-user").ToArray() : args,
@@ -36,7 +37,10 @@ builder.Services.AddOpenApi(options => options.AddSchemaTransformer((schema, con
         schema.Items = new OpenApiSchema { Type = JsonSchemaType.String };
     return Task.CompletedTask;
 }));
-builder.Services.AddPlatformSecurity(builder.Configuration, builder.Environment);
+if (isServing)
+    await DataProtectionKeyRing.ProvisionAsync(builder.Configuration, builder.Environment,
+        cancellationToken => DataProtectionKeyRing.StoredSecretsExistAsync(PlatformConnectionString.ResolveRuntime(builder.Configuration), cancellationToken));
+builder.Services.AddPlatformSecurity(builder.Configuration, builder.Environment, isServing);
 builder.Services.AddPlatformMetrics();
 builder.Services.AddHostedService<AgentLogRetentionWorker>();
 var featureFlags = new FeatureFlags(key => builder.Configuration.GetValue<bool?>($"Features:{key}"));
@@ -67,7 +71,7 @@ if (builder.Configuration.GetValue<bool>("AgentSecurity:Mtls:Enabled"))
 var app = builder.Build();
 app.Configuration["ForwardedHeaders_Enabled"] = "false";
 _ = app.Services.GetRequiredService<DbContextOptions<PlatformDbContext>>();
-if (!isBootstrap && !isDocumentGeneration)
+if (isServing)
     await DatabaseRuntimeRolePosture.ValidateAsync(PlatformConnectionString.ResolveRuntime(app.Configuration));
 _ = app.Services.GetRequiredService<BackupPlatform.Notifications.NotificationOptions>();
 _ = app.Services.GetRequiredService<BackupPlatform.Agents.Connectivity.AgentConnectivityOptions>();
@@ -78,6 +82,13 @@ _ = app.Services.GetRequiredService<BackupPlatform.Application.Restores.RestoreE
 _ = app.Services.GetRequiredService<BackupPlatform.Application.Downloads.ShareRevocationOptions>();
 if (app.Services.GetRequiredService<BackupPlatform.Application.Backups.ArtifactRecoveryOptions>().PlatformRecovery is null)
     app.Logger.LogWarning("platform_recovery_missing: Encryption:PlatformRecoveryPublicKeyPem is not configured, so newly encrypted artifacts have no platform recovery recipient.");
+
+if (isServing && app.Configuration.GetValue<bool>("AgentSecurity:Mtls:Enabled"))
+{
+    var issuerDirectory = app.Configuration[AgentIssuerProvisioning.DirectoryKey];
+    if (!string.IsNullOrWhiteSpace(issuerDirectory))
+        await AgentIssuerProvisioning.EnsureAsync(issuerDirectory, app.Configuration["AgentSecurity:Mtls:IssuerPfxPath"], Console.Out);
+}
 
 if (isBootstrap)
 {

@@ -25,11 +25,12 @@ internal sealed class AuthApiFactory(
     AgentRateLimitOptions? rateLimitOptions = null,
     System.Security.Cryptography.X509Certificates.X509Certificate2? kestrelCertificate = null,
     IReadOnlyDictionary<string, string?>? configuration = null,
-    Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
+    Action<IServiceCollection>? configureServices = null,
+    string environment = "Testing") : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        builder.UseEnvironment(environment);
         if (kestrelCertificate is not null)
         {
             builder.ConfigureKestrel(kestrel => kestrel.Listen(System.Net.IPAddress.Loopback, 0, listen => listen.UseHttps(kestrelCertificate)));

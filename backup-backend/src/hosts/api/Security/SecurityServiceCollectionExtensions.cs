@@ -58,7 +58,7 @@ namespace BackupPlatform.Api.Security;
 
 public static class SecurityServiceCollectionExtensions
 {
-    public static IServiceCollection AddPlatformSecurity(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
+    public static IServiceCollection AddPlatformSecurity(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment, bool configureDataProtection = true)
     {
         services.AddHttpContextAccessor();
         services.AddOptions<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>().PostConfigure<IConfiguration>((options, configuration) =>
@@ -177,7 +177,7 @@ public static class SecurityServiceCollectionExtensions
         services.AddSingleton<BackupRetryWorker>();
         services.AddHostedService(provider => provider.GetRequiredService<BackupRetryWorker>());
         AddBackupRetention(services);
-        AddStorageConnections(services, configuration, environment);
+        AddStorageConnections(services, configuration, environment, configureDataProtection);
         AddRestores(services);
         AddNotifications(services);
         services.AddSingleton<InAppNotificationFanout>();
@@ -220,7 +220,7 @@ public static class SecurityServiceCollectionExtensions
         return services;
     }
 
-    private static void AddStorageConnections(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
+    private static void AddStorageConnections(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment, bool configureDataProtection)
     {
         services.AddSingleton(provider =>
         {
@@ -234,7 +234,8 @@ public static class SecurityServiceCollectionExtensions
             };
             return new BackupPlatform.Api.Backups.SftpConnectionProviderFactory(network);
         });
-        DataProtectionKeyRing.Configure(services.AddDataProtection(), configuration, environment);
+        var dataProtection = services.AddDataProtection();
+        if (configureDataProtection) DataProtectionKeyRing.Configure(dataProtection, configuration, environment);
         services.AddSingleton<IConfigureOptions<DataProtectionOptions>>(provider => new ConfigureOptions<DataProtectionOptions>(options =>
         {
             var applicationName = provider.GetRequiredService<IConfiguration>()["Secrets:DataProtection:ApplicationName"];

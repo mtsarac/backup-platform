@@ -31,7 +31,7 @@ DATA_DIR=/srv/backup-platform-data
 DC="docker compose -f deploy/docker-compose.traefik.yml --env-file .env"
 umask 077
 install -d -m 0700 "$DATA_DIR"
-install -d -m 0700 -o 1654 -g 1654 "$DATA_DIR"/dp-keys "$DATA_DIR"/agent-updates
+install -d -m 0700 -o 1654 -g 1654 "$DATA_DIR"/dp-keys "$DATA_DIR"/agent-ca "$DATA_DIR"/agent-updates
 install -d -m 0755 -o 70 -g 70 "$DATA_DIR"/postgres
 ```
 
@@ -49,8 +49,6 @@ TRUSTED_PROXIES=172.30.0.10
 POSTGRES_PASSWORD=$(openssl rand -hex 32)
 POSTGRES_OWNER_PASSWORD=$(openssl rand -hex 32)
 POSTGRES_RUNTIME_PASSWORD=$(openssl rand -hex 32)
-AGENT_MTLS_ISSUER_PASSWORD=$(openssl rand -hex 32)
-DATA_PROTECTION_CERT_PASSWORD=$(openssl rand -hex 32)
 BOOTSTRAP_ADMIN_LOGIN=admin
 BOOTSTRAP_ADMIN_PASSWORD=$(openssl rand -hex 32)
 BOOTSTRAP_ADMIN_NAME="Platform Admin"
@@ -61,7 +59,8 @@ set -a; . ./.env; set +a
 ```
 
    * Replace `IMAGE_TAG` with a commit SHA built by the Images workflow and `PUBLIC_HOST` with the public DNS name.
-   * nginx (`deploy/docker-compose.prod.yml` with `.env.prod`) needs `IMAGE_TAG`, `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `PUBLIC_HOST`, `TLS_CERT_FILE`, `TLS_KEY_FILE`, `DATA_PROTECTION_CERT_FILE`, `DATA_PROTECTION_CERT_PASSWORD`, `BOOTSTRAP_ADMIN_LOGIN` and `BOOTSTRAP_ADMIN_PASSWORD`. Traefik (`deploy/docker-compose.traefik.yml` with `.env`) additionally needs `DATA_DIR`, `TRUSTED_PROXIES` and `AGENT_MTLS_ISSUER_PASSWORD`.
+   * nginx (`deploy/docker-compose.prod.yml` with `.env.prod`) needs `IMAGE_TAG`, `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `PUBLIC_HOST`, `TLS_CERT_FILE`, `TLS_KEY_FILE`, `BOOTSTRAP_ADMIN_LOGIN` and `BOOTSTRAP_ADMIN_PASSWORD`. Traefik (`deploy/docker-compose.traefik.yml` with `.env`) additionally needs `DATA_DIR` and `TRUSTED_PROXIES`.
+   * `DATA_PROTECTION_CERT_FILE`, `DATA_PROTECTION_CERT_PASSWORD`, `AGENT_MTLS_ISSUER_PFX_PATH` and `AGENT_MTLS_ISSUER_PASSWORD` are optional. Without them the API creates the Data Protection certificate in `dp-keys` and the agent mTLS issuer in `agent-ca` on first start. `DATA_PROTECTION_CERT_FILE` and `AGENT_MTLS_ISSUER_PFX_PATH` are paths inside the API container, for example `/app/dp-keys/supplied.pfx` or `/app/agent-ca/supplied.pfx`; place the file in that mounted folder or add a matching bind mount to the api service.
    * The `bootstrap` one-off also needs `BOOTSTRAP_ADMIN_NAME` and `BOOTSTRAP_ADMIN_EMAIL`; it stops with one line naming any missing `BACKUP_PLATFORM_BOOTSTRAP_*` variable.
    * `websecure` is Traefik's HTTPS entrypoint on port 443 in the operator's static config. Its public certificate comes from the operator's resolver or a supplied certificate, never from the API.
    * Never add BasicAuth or a login in front of these routers: agents authenticate with their client certificate and share links are anonymous. HSTS, `X-Content-Type-Options` and `Referrer-Policy` are sent by the frontend nginx (`backup-frontend/snippets/security-headers.conf`, included by both nginx configs). With Traefik serving the frontend directly, add a headers middleware in the operator's dynamic config if those headers are wanted.
@@ -88,26 +87,13 @@ set -a; . ./.env; set +a
            clientAuthType: RequestClientCert
    ```
 
-   * `RequestClientCert` requests without requiring a client certificate, so browsers and anonymous share links pass while enrolled agents present theirs; the API validates agent certificates against `issuer.pfx` and requires them on agent routes. Traefik watches the dynamic directory and loads the file without a restart.
+   * `RequestClientCert` requests without requiring a client certificate, so browsers and anonymous share links pass while enrolled agents present theirs; the API validates agent certificates against the issuer and requires them on agent routes. Traefik watches the dynamic directory and loads the file without a restart.
    * With a wrong or stale `TRUSTED_PROXIES`, the API drops the forwarded agent certificate and enrolled agents stop connecting, every client appears to come from Traefik so login and agent rate limits share one bucket and sessions and audit show the proxy, and `X-Forwarded-Proto` is ignored so the API sees plain http.
    * If that stale address is later held by another container on `traefik-net`, it can send `X-Forwarded-For`, `X-Forwarded-Proto` and an agent's public certificate in `X-Forwarded-Tls-Client-Cert` with no private key and authenticate as that agent.
 
    * Google Drive OAuth uses `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI`. Passkey relying-party ID and origin come from `PUBLIC_HOST`.
 
-4. Prepare TLS certificates. For the Traefik compose, create the agent mTLS issuer and Data Protection PKCS#12 files under `DATA_DIR`. Step 3 loaded `.env`, so the passwords are already in the environment:
-
-```bash
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
-openssl req -x509 -newkey rsa:3072 -sha256 -days 3650 -nodes -keyout "$tmp/issuer.key" -out "$tmp/issuer.crt" -subj "/CN=backup-platform-agent-issuer" -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
-openssl pkcs12 -export -inkey "$tmp/issuer.key" -in "$tmp/issuer.crt" -out "$DATA_DIR"/issuer.pfx -passout env:AGENT_MTLS_ISSUER_PASSWORD
-openssl req -x509 -newkey rsa:3072 -sha256 -days 3650 -nodes -keyout "$tmp/dp.key" -out "$tmp/dp.crt" -subj "/CN=backup-platform-data-protection" -addext "basicConstraints=critical,CA:TRUE"
-openssl pkcs12 -export -inkey "$tmp/dp.key" -in "$tmp/dp.crt" -out "$DATA_DIR"/data-protection.pfx -passout env:DATA_PROTECTION_CERT_PASSWORD
-chown 1654:1654 "$DATA_DIR"/issuer.pfx "$DATA_DIR"/data-protection.pfx
-chmod 0600 "$DATA_DIR"/issuer.pfx "$DATA_DIR"/data-protection.pfx
-```
-
-The public HTTPS certificate for clients belongs to nginx or Traefik, not to the API. The API only observes the certificate the proxy presents when `Monitoring__PublicHttps__Endpoint` is set.
+4. TLS certificates. The public HTTPS certificate for clients belongs to nginx or Traefik, not to the API; the stack never creates it. The API only observes the certificate the proxy presents when `Monitoring__PublicHttps__Endpoint` is set. The internal agent mTLS issuer and Data Protection certificate are created by the API on first start when not supplied; both compose files are the same here.
 
 5. Provision every central storage area directory on the API host before the first start.
 
@@ -163,9 +149,8 @@ docker rm -f backup-platform-bootstrap-run-<id>
 
 The bootstrap step creates the first PlatformAdmin and the platform recovery key in the `recovery_kit` volume.
 
-* For the nginx compose it also creates the agent mTLS issuer CA in `agent_ca`.
-* For the Traefik compose the issuer CA is the `issuer.pfx` created in step 4 under `DATA_DIR`; there is no `agent_ca` volume.
-* Back up the issuer CA with the server data; losing it means every enrolled agent must re-enroll.
+* The API creates the agent mTLS issuer CA in `agent_ca` (nginx) or `${DATA_DIR}/agent-ca` (Traefik) and the Data Protection certificate in `api_dp_keys` (nginx) or `${DATA_DIR}/dp-keys` (Traefik) on first start when neither is supplied.
+* Back up the issuer directory, the Data Protection key ring and its certificate with the server data; losing the issuer means every enrolled agent must re-enroll, and losing the Data Protection material makes stored credentials unreadable.
 * Copy the recovery shares out and delete them from the server:
 
 ```bash
@@ -199,8 +184,8 @@ Platform alerts use the same email transport for active PlatformAdmins and can a
 
 ## Certificates
 
-* Agent mTLS: the nginx compose bootstrap creates the issuer CA in the `agent_ca` volume; the Traefik compose uses `issuer.pfx` created in step 4 under `DATA_DIR` and has no `agent_ca` volume. The API loads it automatically. Agent certificates expire by default after 30 days and renew through the existing certificate renewal path. The issuer is monitored separately from agent certificates.
-* Data Protection: in Production the API refuses to start without a PKCS#12 certificate (`Secrets__DataProtection__CertificatePath` and password, or `DATA_PROTECTION_CERT_FILE` and `DATA_PROTECTION_CERT_PASSWORD` in the shipped compose). It encrypts the key ring that protects stored credentials. Keep a copy of both the key ring and the certificate; without the certificate every sealed credential is unreadable. Rotation uses `Secrets__DataProtection__PreviousCertificatePaths__0`.
+* Agent mTLS: both production compose files use the `agent_ca` folder (`/app/agent-ca`): the API creates `issuer.pfx`, `issuer-password.txt` and `issuer.cer` there on first start when none is supplied. A supplied issuer wins: place `issuer.pfx` and `issuer-password.txt` in that folder, or set `AGENT_MTLS_ISSUER_PFX_PATH` and `AGENT_MTLS_ISSUER_PASSWORD`. Nothing is generated for a supplied issuer, and an existing issuer is never regenerated. Back up the issuer folder with the server data; losing it means every enrolled agent must re-enroll. Agent certificates expire by default after 30 days and renew through the existing certificate renewal path. The issuer is monitored separately from agent certificates.
+* Data Protection: in Production the API creates `data-protection.pfx` and `data-protection-password.txt` in `Secrets__DataProtection__KeysDirectory` on first start when no certificate is supplied. A supplied certificate wins through `Secrets__DataProtection__CertificatePath` and `Secrets__DataProtection__CertificatePassword` (`DATA_PROTECTION_CERT_FILE` and `DATA_PROTECTION_CERT_PASSWORD` in compose); nothing is generated for it. Existing keys or stored secrets with a missing, damaged or half-written certificate stop the start with a clear message and nothing is regenerated. It encrypts the key ring that protects stored credentials. Back up the whole key directory (`dp-keys`): the key ring, the certificate and its password. A generated certificate next to its keys protects a stolen database but not a stolen server. Rotation uses `Secrets__DataProtection__PreviousCertificatePaths__0`.
 * Public HTTPS: the certificate clients receive belongs to the operator's proxy. Set `Monitoring__PublicHttps__Endpoint` to an absolute https URL to observe it. The API uses ordinary TLS validation and records valid, expiring, expired, unreachable or unknown. Without the endpoint no public HTTPS line or alert exists. The platform does not issue or manage the proxy certificate.
 
 ## Monitoring

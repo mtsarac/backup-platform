@@ -73,7 +73,7 @@ docker compose up --build -d
 docker compose ps
 ```
 
-The bootstrap account is created once. The example passwords are public and must not be reused. The HTTPS UI defaults to `https://localhost:5173`; trust a self-signed certificate only after verifying it. The bootstrap step also creates the agent mTLS issuer CA in `agent_ca` and the platform recovery key in `recovery_kit`. Back up `agent_ca` with the server data, copy the recovery shares out and delete them from the server as shown in [deploy/README.md](deploy/README.md#start), leaving only `recovery-public.pem`. See [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md#install-and-the-recovery-kit).
+The bootstrap account is created once. The example passwords are public and must not be reused. The HTTPS UI defaults to `https://localhost:5173`; trust a self-signed certificate only after verifying it. The bootstrap step creates the platform recovery key in `recovery_kit`; the API creates the agent mTLS issuer CA in `agent_ca` on first start. Back up `agent_ca` with the server data, copy the recovery shares out and delete them from the server as shown in [deploy/README.md](deploy/README.md#start), leaving only `recovery-public.pem`. See [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md#install-and-the-recovery-kit).
 
 ### Production
 
