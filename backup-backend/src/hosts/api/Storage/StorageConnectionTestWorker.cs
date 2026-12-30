@@ -15,32 +15,8 @@ public sealed class StorageConnectionTestWorker(
     TimeProvider time,
     ILogger<StorageConnectionTestWorker> logger) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        using var timer = new PeriodicTimer(settings.SweepInterval, time);
-        try
-        {
-            do
-            {
-                try
-                {
-                    await RunSweepAsync(stoppingToken);
-                }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception exception)
-                {
-                    logger.LogError(exception, "Storage connection test sweep failed.");
-                }
-            }
-            while (await timer.WaitForNextTickAsync(stoppingToken));
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-        {
-        }
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        PeriodicLoop.RunAsync(settings.SweepInterval, time, logger, "Storage connection test sweep failed; it will run again on its next tick.", token => RunSweepAsync(token), stoppingToken);
 
     public async Task<int> RunSweepAsync(CancellationToken cancellationToken)
     {

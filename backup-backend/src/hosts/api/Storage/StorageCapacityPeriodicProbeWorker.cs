@@ -33,7 +33,7 @@ public sealed class StorageCapacityPeriodicProbeWorker(
     {
         await Task.WhenAll(
             ProcessQueueAsync(stoppingToken),
-            ProcessPeriodicAsync(stoppingToken)
+            PeriodicLoop.RunAsync(interval ?? DefaultInterval, time, logger, "Periodic storage capacity probe pass failed; it will run again on its next tick.", token => RunPeriodicSweepAsync(token), stoppingToken)
         );
     }
 
@@ -61,31 +61,6 @@ public sealed class StorageCapacityPeriodicProbeWorker(
                     }
                 }
             }
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-    }
-
-    private async Task ProcessPeriodicAsync(CancellationToken stoppingToken)
-    {
-        using var timer = new PeriodicTimer(interval ?? DefaultInterval, time);
-        try
-        {
-            do
-            {
-                try
-                {
-                    await RunPeriodicSweepAsync(stoppingToken);
-                }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                {
-                    break;
-                }
-                catch (Exception ex)
-                {
-                    logger.LogError(ex, "Periodic storage capacity probe pass failed.");
-                }
-            }
-            while (await timer.WaitForNextTickAsync(stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
     }

@@ -8,16 +8,8 @@ public sealed class JobCredentialSweepWorker(IJobCredentialClaims claims, Databa
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
     private const int Batch = 100;
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        using var timer = new PeriodicTimer(Interval, time);
-        do
-        {
-            try { await SweepAsync(stoppingToken); }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-            catch (Exception exception) { logger.LogWarning("Job credential sweep failed with {ExceptionType}", exception.GetType().Name); }
-        } while (await timer.WaitForNextTickAsync(stoppingToken));
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        PeriodicLoop.RunAsync(Interval, time, logger, "Job credential sweep failed; it will run again on its next tick.", token => SweepAsync(token), stoppingToken);
 
     public async Task<int> SweepAsync(CancellationToken cancellationToken)
     {
