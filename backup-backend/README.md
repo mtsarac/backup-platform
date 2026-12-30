@@ -408,8 +408,9 @@ accepted. Kerberos-only servers, servers that allow only AES-GCM, and DFS paths
 are not supported on either system; a share that refuses for such a reason
 reports `unsupported_security` (backup, restore and repair code
 `StorageUnsupportedSecurity`) instead of a rejected credential. Content is
-written to a hidden `.partial` file, validated and renamed (atomic publish);
-reparse points are never followed; each operation opens its own session and a
+written to a hidden `.partial` file, validated and renamed (atomic publish); a
+`.partial` file can stay on the share when an upload is aborted while the server
+cannot reach the share; reparse points are never followed; each operation opens its own session and a
 read stream keeps its session until closed. Failures are distinguishable:
 rejected credentials, missing share, access refused, unreachable server, and
 unsupported sign-in or encryption method. Writes are verified by read-back. The

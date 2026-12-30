@@ -63,7 +63,7 @@ public sealed class ConfiguredBackupStorageResolver : IBackupStorageResolver
     public IStorageProvider? Resolve(TenantId tenantId, string storageProvider, string storageTarget)
     {
         ArgumentNullException.ThrowIfNull(tenantId);
-        if (storageProvider == StorageProviderTypes.S3)
+        if (storageProvider is StorageProviderTypes.S3 or StorageProviderTypes.Smb)
             return _scopes is not null && _network is not null && Guid.TryParse(storageTarget, out var networkId) && networkId != Guid.Empty
                 ? new ScopedNetworkProvider(tenantId, networkId, storageProvider, _scopes, _network) : null;
         if (storageProvider == StorageProviderTypes.Sftp)
