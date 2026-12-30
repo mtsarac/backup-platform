@@ -78,8 +78,8 @@ internal sealed class FileBackupScenario : IAsyncDisposable
         if (deletePending)
         {
             await context.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE backup_replicas SET "Status" = 'DeletePending', "DeleteRequestedAt" = now(),
-                    "DeleteReason" = 'Manual', "DeleteAfter" = now() + interval '1 day'
+                UPDATE backup_replicas SET "Status" = 'DeletePending', "DeleteRequestedAt" = now() - interval '2 days',
+                    "DeleteReason" = 'Manual', "DeleteAfter" = now() - interval '1 day'
                 WHERE "TenantId" = {tenant} AND "ArtifactId" = {_download.Accepted.ArtifactId}
                 """);
         }

@@ -82,6 +82,60 @@ public sealed class CentralUploadSessionTests(PostgreSqlFixture fixture) : IClas
         await usage.ReconcileAsync(tenant, null, now.AddHours(2), CancellationToken.None);
         Assert.NotNull((await db.QuotaReservations.AsNoTracking().SingleAsync(r => r.RunId == run)).ReleasedAt);
     }
+    [Fact]
+    public async Task AnActiveCentralUploadBlocksAttemptExpiryAtClaimAndAtTheStaleWorker()
+    {
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
+        var job = await scenario.CreateJobAsync();
+        var run = await scenario.StartRunAsync(job);
+        var attempt = await scenario.ClaimAsync();
+        await scenario.StartAttemptAsync(attempt);
+        var now = scenario.Clock.GetUtcNow();
+        var tenant = scenario.Setup.Tenant.Id;
+        await AdmissionTestKit.InsertReservationAsync(fixture, tenant, run, 100, now, now.AddHours(1));
+        await using var db = fixture.CreatePlatformContext();
+        var sessionId = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO central_upload_sessions ("Id", "TenantId", "AttemptId", "ReservationId", "State", "TemporaryKey", "FinalKey", "LeaseUntil", "CreatedAt", "UpdatedAt")
+            VALUES ({sessionId}, {tenant.Value}, {attempt.AttemptId}, {run}, 'Open', 'partial', 'final', {now.AddHours(1)}, {now}, {now})
+            """);
+        db.Set<TransferCheckpoint>().Add(new TransferCheckpoint(tenant, attempt.AttemptId, "central", Guid.NewGuid(), 10, null, now));
+        await db.SaveChangesAsync();
+        var leaseExpiresAt = (await db.BackupRunAttempts.AsNoTracking().SingleAsync(row => row.Id == attempt.AttemptId)).LeaseExpiresAt!.Value;
+        scenario.Clock.Advance(leaseExpiresAt + TimeSpan.FromMinutes(1) - scenario.Clock.GetUtcNow());
+
+        await scenario.ExpireStaleAsync();
+        Assert.Equal(BackupStatus.Running, (await db.BackupRunAttempts.AsNoTracking().SingleAsync(row => row.Id == attempt.AttemptId)).Status);
+
+        Assert.Null(await scenario.PollAsync());
+        Assert.Equal(BackupStatus.Running, (await db.BackupRunAttempts.AsNoTracking().SingleAsync(row => row.Id == attempt.AttemptId)).Status);
+        Assert.True(await db.Set<TransferCheckpoint>().AnyAsync(row => row.TenantId == tenant && row.AttemptId == attempt.AttemptId));
+        Assert.Equal("Open", await db.Database.SqlQuery<string>($"SELECT \"State\" AS \"Value\" FROM central_upload_sessions WHERE \"Id\" = {sessionId}").SingleAsync());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnExpiredAttemptWithACheckpointIsPausedByEachExpiryEntranceWithoutLosingIt(bool throughClaim)
+    {
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
+        var job = await scenario.CreateJobAsync();
+        _ = await scenario.StartRunAsync(job);
+        var attempt = await scenario.ClaimAsync();
+        await scenario.StartAttemptAsync(attempt);
+        var now = scenario.Clock.GetUtcNow();
+        await using var db = fixture.CreatePlatformContext();
+        db.Set<TransferCheckpoint>().Add(new TransferCheckpoint(scenario.Setup.Tenant.Id, attempt.AttemptId, "central", Guid.NewGuid(), 10, null, now));
+        await db.SaveChangesAsync();
+        var leaseExpiresAt = (await db.BackupRunAttempts.AsNoTracking().SingleAsync(row => row.Id == attempt.AttemptId)).LeaseExpiresAt!.Value;
+        scenario.Clock.Advance(leaseExpiresAt + TimeSpan.FromMinutes(1) - scenario.Clock.GetUtcNow());
+
+        if (throughClaim) Assert.Null(await scenario.PollAsync());
+        else await scenario.ExpireStaleAsync();
+
+        Assert.Equal(BackupStatus.Paused, (await db.BackupRunAttempts.AsNoTracking().SingleAsync(row => row.Id == attempt.AttemptId)).Status);
+        Assert.True(await db.Set<TransferCheckpoint>().AnyAsync(row => row.TenantId == scenario.Setup.Tenant.Id && row.AttemptId == attempt.AttemptId));
+    }
 
     [Theory]
     [InlineData("Open")]

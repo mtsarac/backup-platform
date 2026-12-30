@@ -6,6 +6,7 @@ using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Downloads;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Tenancy;
+using BackupPlatform.Domain.Restores;
 using BackupPlatform.Infrastructure.Backups;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -96,8 +97,7 @@ internal sealed class DownloadStoreCore(Func<TenantId?, PlatformDbContext> open,
         }
         var artifact = await context.BackupArtifacts.AsNoTracking().SingleAsync(entity => entity.TenantId == command.TenantId && entity.Id == command.ArtifactId, cancellationToken);
         var replica = await context.BackupReplicas.AsNoTracking().SingleAsync(entity => entity.TenantId == command.TenantId && entity.ArtifactId == command.ArtifactId && entity.Id == command.ReplicaId, cancellationToken);
-        if (replica.Status != BackupReplicaStatus.Available || replica.VerificationState != "Verified" ||
-            replica.Checksum != artifact.ArtifactChecksum || replica.SizeBytes != artifact.SizeBytes || artifact.ChecksumAlgorithm != "sha256")
+        if (!SoundCopy.IsSound(RestoreSource.From(artifact, replica), command.Now))
         {
             await RecordRefusalInternalAsync(context, new DownloadRefusalCommand(command.TenantId, command.ArtifactId, command.UserId, command.ShareId, "replica_unavailable", command.Now, command.ShareId != null), cancellationToken);
             await transaction.CommitAsync(cancellationToken);

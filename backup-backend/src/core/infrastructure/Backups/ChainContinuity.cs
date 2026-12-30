@@ -55,7 +55,7 @@ internal static class ChainContinuity
                 LastValidRestoreTime = artifact.LastValidRestoreTime,
                 HasBulkLoggedData = artifact.HasBulkLoggedData ?? false,
                 IsCopyOnly = artifact.IsCopyOnly ?? false,
-                IsRestorable = group.Any(item => item.copy is not null && item.copy.IsRestorable(now)),
+                IsRestorable = group.Any(item => item.copy is not null && SoundCopy.IsSound(RestoreSource.From(item.artifact, item.copy), now)),
                 AdmissionState = chain.AdmissionState,
                 BrokenReason = chain.BrokenReason
             };

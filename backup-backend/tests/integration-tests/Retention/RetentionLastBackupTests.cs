@@ -134,4 +134,38 @@ public sealed class RetentionLastBackupTests
             Assert.NotNull(await RetentionWorld.ClaimAsync(store, backup, now.AddHours(1)));
         });
     }
+    [Fact]
+    public async Task DeletePendingCopyPastGraceStillProtectsTheLastCompleteBackupAtTheDeletionClaim()
+    {
+        await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
+        {
+            var world = new RetentionWorld(harness.Database);
+            var agent = await harness.AddAgentAsync();
+            var job = await RetentionKit.AddJobAsync(harness, agent,
+                RetentionKit.Policy(keepFor: TimeSpan.FromHours(1), grace: TimeSpan.FromHours(1)));
+            var t0 = RetentionWorld.Accepted;
+            var lastComplete = await RetentionKit.SeedAsync(harness, agent, job, t0);
+            var newerComplete = await RetentionKit.SeedAsync(harness, agent, job, t0.AddMinutes(30));
+            var store = world.Store();
+            await store.ApplyExpiredRetentionAsync(t0.AddHours(2), 100, default);
+            var marked = await world.ReplicaAsync(lastComplete.ReplicaId);
+            Assert.Equal(BackupReplicaStatus.DeletePending, marked.Status);
+            Assert.Equal(BackupDeleteReason.RetentionExpired, marked.DeleteReason);
+
+            await using (var context = harness.Database.CreatePlatformContext())
+            {
+                var at = t0.AddHours(2);
+                await context.Database.ExecuteSqlInterpolatedAsync($"""
+                    UPDATE backup_replicas SET "Status" = 'Deleted', "DeleteRequestedAt" = {at}, "DeleteReason" = 'Manual',
+                        "DeleteAfter" = {at.AddHours(1)}, "DeletedAt" = {at}, "DeleteAttempts" = 1
+                    WHERE "Id" = {newerComplete.ReplicaId}
+                    """);
+            }
+            _ = await RetentionKit.SeedAsync(harness, agent, job, t0.AddHours(2).AddMinutes(30),
+                skippedFiles: new BackupSkippedFiles(1, [new BackupSkippedFileEntry("skipped.txt", "Locked")]));
+
+            var claims = await store.ClaimDueDeletionsAsync("node-a", marked.DeleteAfter!.Value, RetentionWorld.Lease, 500, default);
+            Assert.DoesNotContain(claims, claim => claim.ReplicaId == lastComplete.ReplicaId);
+        });
+    }
 }

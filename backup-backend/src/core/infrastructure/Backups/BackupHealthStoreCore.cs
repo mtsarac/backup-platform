@@ -51,8 +51,8 @@ internal sealed class BackupHealthStoreCore(Func<TenantId?, PlatformDbContext> o
         var copies = await (from artifact in db.BackupArtifacts
             join replica in db.BackupReplicas on artifact.Id equals replica.ArtifactId
             where artifact.TenantId == tenantId && replica.TenantId == tenantId && attemptIds.Contains(artifact.AttemptId)
-            select new { artifact.AttemptId, Replica = replica }).AsNoTracking().ToListAsync(cancellationToken);
-        var verifiedByAttempt = copies.Where(copy => copy.Replica.IsRestorable(now)).GroupBy(copy => copy.AttemptId)
+            select new { artifact, Replica = replica }).AsNoTracking().ToListAsync(cancellationToken);
+        var verifiedByAttempt = copies.Where(copy => SoundCopy.IsSound(RestoreSource.From(copy.artifact, copy.Replica), now)).GroupBy(copy => copy.artifact.AttemptId)
             .ToDictionary(group => group.Key, group => group.Select(copy => copy.Replica.StorageConnectionId).Distinct().Count());
         var connections = await db.StorageConnections.AsNoTracking().Where(connection => connection.TenantId == tenantId)
             .Select(connection => new { connection.Id, connection.ProviderType, connection.IsDefault }).ToListAsync(cancellationToken);
