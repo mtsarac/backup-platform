@@ -20,9 +20,7 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
 
     public async Task<Guid?> SelectAgentAsync(TenantId tenantId, BackupReplica replica, CancellationToken cancellationToken)
     {
-        bool Eligible(AgentStatusView agent) => agent.Status == AgentOperationalStatus.Online
-            && agent.Capabilities?.Capabilities.Any(item => item.Identifier == DownloadTaskTypes.Capability && item.Support == CapabilitySupport.Supported) == true
-            && (replica.StorageProvider == StorageProviderTypes.Local || agent.Capabilities.Capabilities.Any(item => item.Identifier == TaskStorageProtocol.DirectCapability && item.Support == CapabilitySupport.Supported));
+        bool Eligible(AgentStatusView agent) => agent.Status == AgentOperationalStatus.Online;
         if (replica.ExecutionLocation == BackupStorageExecutionLocation.Agent)
         {
             if (replica.OwningAgentId is not { } owner) return null;
@@ -36,7 +34,6 @@ public sealed class AgentDownloadSource(IDownloadPlatformStore store, AgentConne
     public async Task<string?> GetUnavailableReasonAsync(TenantId tenantId, BackupReplica replica, CancellationToken cancellationToken) =>
         replica.TenantId == tenantId && await SelectAgentAsync(tenantId, replica, cancellationToken) is not null ? null : DownloadAgentFailureCodes.DirectPathUnavailable;
 
-    public Task<Stream> OpenReadAsync(DownloadSession session, CancellationToken cancellationToken) => throw new DownloadUnavailableException(DownloadAgentFailureCodes.DirectPathUnavailable);
     public Task ReleaseAsync(Guid sessionId, CancellationToken cancellationToken) { signals.Release(sessionId); return Task.CompletedTask; }
 
     public async Task<DownloadTaskSnapshot?> ClaimAsync(AgentIdentity agent, CancellationToken cancellationToken)

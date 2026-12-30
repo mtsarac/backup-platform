@@ -19,7 +19,7 @@ import { makeTenantQuota, noPlanQuota } from '@/features/storage/test-data'
 
 const access = vi.hoisted(() => ({ tenantId: 'tenant-a' }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => access }))
-vi.mock('@/features/agents/api', () => ({ getAgents: vi.fn().mockResolvedValue([{ agentId: 'agent-a', hostName: 'SQL Agent', operationalStatus: 'Online', platform: 'Windows', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] }]) }))
+vi.mock('@/features/agents/api', () => ({ getAgents: vi.fn().mockResolvedValue([{ agentId: 'agent-a', hostName: 'SQL Agent', operationalStatus: 'Online', platform: 'Windows', capabilities: [] }]) }))
 vi.mock('@/features/storage-connections/api')
 vi.mock('@/features/storage/api')
 vi.mock('@/features/backup-jobs/api', () => ({ saveBackupJob: vi.fn(), getBackupJobs: vi.fn(), startJobRun: vi.fn() }))
@@ -524,15 +524,6 @@ describe('adım adım sihirbaz', () => {
     expect(screen.getByRole('button', { name: 'Elle yapılandır' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Depolama bağlantısı')).not.toBeInTheDocument()
   })
-  it('points to the manual path when no computer can discover, and asks for a source before moving on', async () => {
-    renderPage()
-    fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))
-    expect(await screen.findByText(/Otomatik taramayı destekleyen bilgisayar yok/)).toBeInTheDocument()
-    fireEvent.change(await screen.findByLabelText('İş adı'), { target: { value: 'ERP' } })
-    next()
-    expect(screen.getByRole('alert')).toHaveTextContent(/Otomatik taramadan bir veritabanı seçin veya kaynağı elle yapılandırın/)
-    expect(screen.queryByLabelText('Depolama bağlantısı')).not.toBeInTheDocument()
-  })
   it('asks for the name, the computer and the source together on the manual path, and can go back to discovery', async () => {
     renderPage()
     await startManual()
@@ -771,8 +762,8 @@ describe('adım adım sihirbaz', () => {
   })
   it('resets the later cards when the backup type or the computer changes', async () => {
     vi.mocked(getAgents).mockResolvedValueOnce([
-      { agentId: 'agent-a', hostName: 'Computer A', operationalStatus: 'Online', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] },
-      { agentId: 'agent-b', hostName: 'Computer B', operationalStatus: 'Online', capabilities: [{ identifier: 'file-system.browse', support: 'Supported' }] },
+      { agentId: 'agent-a', hostName: 'Computer A', operationalStatus: 'Online', capabilities: [] },
+      { agentId: 'agent-b', hostName: 'Computer B', operationalStatus: 'Online', capabilities: [] },
     ] as never)
     renderPage()
     fireEvent.click(await screen.findByRole('radio', { name: /^Veritabanı/ }))

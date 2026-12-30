@@ -47,7 +47,6 @@ internal sealed class ConnectivityHarness : IAsyncDisposable
 
     public Task Run => _run ?? throw new InvalidOperationException("Not started.");
 
-    public AgentConnectivitySnapshot Snapshot => Service.Current;
 
     public void Start()
     {

@@ -33,11 +33,6 @@ public static class AgentStorageTransferEndpoints
         var backup = endpoints.MapGroup("/api/agent/tasks/{attemptId:guid}/storage")
             .WithMetadata(new AgentApiEndpoint(), new RequiresAgentProtocol())
             .RequireAuthorization(AuthorizationPolicies.Agent);
-        backup.MapPut("/content", RelayRetired).DisableAntiforgery();
-        backup.MapGet("/content", RelayRetired);
-        backup.MapGet("/metadata", RelayRetired);
-        backup.MapPost("/verify", RelayRetired);
-        backup.MapDelete("/content", RelayRetired);
         backup.MapPost("/access", GetBackupStorageAccessAsync);
         backup.MapPost("/abort-access", GetAbortAccessAsync);
         backup.MapPost("/intent", RecordDirectIntentAsync);
@@ -49,9 +44,6 @@ public static class AgentStorageTransferEndpoints
         var restore = endpoints.MapGroup("/api/agent/restore-tasks/{attemptId:guid}/storage")
             .WithMetadata(new AgentApiEndpoint(), new RequiresAgentProtocol())
             .RequireAuthorization(AuthorizationPolicies.Agent);
-        restore.MapGet("/content", RelayRetired);
-        restore.MapGet("/metadata", RelayRetired);
-        restore.MapPost("/verify", RelayRetired);
         restore.MapPost("/access", GetRestoreStorageAccessAsync);
         restore.MapGet("/catalog", GetRestoreStorageCatalogAsync);
         endpoints.MapPost("/api/agent/restore-tasks/{attemptId:guid}/artifact-key", UnwrapArtifactKeyAsync)
@@ -79,12 +71,6 @@ public static class AgentStorageTransferEndpoints
         }
         finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(dek); }
     }
-
-    private static IResult RelayRetired() => Results.Conflict(new AgentApiError
-    {
-        Error = "agent_direct_required",
-        Message = "External storage relay is retired. Upgrade the agent and start a new direct-capable operation; existing replicas remain unchanged."
-    });
 
 
     internal sealed record DirectAccessFence(

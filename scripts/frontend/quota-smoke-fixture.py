@@ -132,9 +132,9 @@ def setup(options):
     _, token = tenant_admin.call('POST', f'/api/tenants/{tenant_id}/agent-enrollment-tokens', {})
     _, enrolled = Api(options.server, options.certificate).call('POST', '/api/agent/enroll', {
         'enrollmentToken': token['token'], 'installationId': str(uuid.uuid4()), 'agentVersion': '1.2.3', 'protocolVersion': '1.0',
-        'platform': 'linux', 'hostName': 'quota-smoke-host', 'capabilities': ['backup.file-system', 'backup.quota-bounded-upload', 'backup.multi-destination', 'mssql.backup.full']})
+        'platform': 'linux', 'hostName': 'quota-smoke-host', 'capabilities': ['mssql.backup.full']})
     agent = {'agentId': enrolled['agentId'], 'credentialId': enrolled['credential']['credentialId'], 'secret': enrolled['credential']['secret']}
-    reports = [{'identifier': key, 'support': 'Supported'} for key in ('backup.file-system', 'backup.multi-destination', 'backup.quota-bounded-upload', 'mssql.backup.full')]
+    reports = [{'identifier': key, 'support': 'Supported'} for key in ('mssql.backup.full',)]
     canonical = ''.join(f'{len(report["identifier"])}:{report["identifier"]};9:Supported;0;\n' for report in reports)
     tenant_admin.call('PUT', '/api/agent/capabilities',
                       {'revision': 'c1-' + hashlib.sha256(canonical.encode()).hexdigest()[:48], 'capabilities': reports}, agent_headers(agent))

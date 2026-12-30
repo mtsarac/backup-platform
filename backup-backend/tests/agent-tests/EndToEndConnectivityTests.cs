@@ -7,13 +7,12 @@ namespace BackupPlatform.AgentTests;
 
 public sealed class EndToEndConnectivityTests
 {
-    private static async Task<(AgentConnectivityService Service, FakeBackendClient Client, CancellationTokenSource Cts, Task Run)> StartAsync(TestHubServer server)
+    private static async Task<(FakeBackendClient Client, CancellationTokenSource Cts, Task Run)> StartAsync(TestHubServer server)
     {
         var options = new AgentConnectivityOptions
         {
             HeartbeatInterval = TimeSpan.FromSeconds(5),
             PollInterval = TimeSpan.FromSeconds(5),
-            PushFallbackDelay = TimeSpan.FromSeconds(2),
             ReconnectBaseDelay = TimeSpan.FromMilliseconds(20),
             ReconnectMaxDelay = TimeSpan.FromMilliseconds(200),
             MinimumPollSpacing = TimeSpan.FromSeconds(1),
@@ -29,25 +28,21 @@ public sealed class EndToEndConnectivityTests
             TimeProvider.System, factory.CreateLogger<AgentConnectivityService>());
         var cts = new CancellationTokenSource();
         var run = service.RunAsync(cts.Token);
-        await Wait.UntilAsync(() => service.Current.State == AgentChannelState.Connected, "push channel connected");
-        return (service, client, cts, run);
+        await Wait.UntilAsync(() => client.Polls.Count > 0, "first poll");
+        return (client, cts, run);
     }
 
     [Fact]
-    public async Task Push_connected_stays_idle_and_a_poll_hint_triggers_a_poll()
+    public async Task Push_connected_polls_and_a_hint_wakes_the_loop_early()
     {
         await using var server = await TestHubServer.StartAsync();
-        var (service, client, cts, run) = await StartAsync(server);
+        var (client, cts, run) = await StartAsync(server);
         try
         {
-            await Wait.UntilAsync(() => client.Polls.Count == 1, "catch-up poll");
-            Assert.False(service.Current.PollingActive);
-
-            await server.SendPollHintAsync();
-            await Wait.UntilAsync(() => client.Polls.Count == 2, "poll after hint");
-
             await Wait.UntilAsync(() => client.Heartbeats.Count > 0, "a heartbeat");
-            Assert.False(service.Current.PollingActive);
+            var before = client.Polls.Count;
+            await server.SendPollHintAsync();
+            await Wait.UntilAsync(() => client.Polls.Count > before, "poll after hint");
         }
         finally
         {
@@ -57,20 +52,20 @@ public sealed class EndToEndConnectivityTests
     }
 
     [Fact]
-    public async Task Server_outage_activates_polling_and_recovery_returns_to_push_only()
+    public async Task Server_outage_and_recovery_keep_polling()
     {
         await using var server = await TestHubServer.StartAsync();
-        var (service, client, cts, run) = await StartAsync(server);
+        var (client, cts, run) = await StartAsync(server);
         try
         {
-            await Wait.UntilAsync(() => client.Polls.Count == 1, "catch-up poll");
-
             await server.StopAsync();
-            await Wait.UntilAsync(() => service.Current.State == AgentChannelState.Connecting, "outage detected");
-            await Wait.UntilAsync(() => service.Current.PollingActive, "polling fallback active");
+            var before = client.Polls.Count;
+            await Wait.UntilAsync(() => client.Polls.Count > before, "polling during outage");
 
             await server.RestartAsync();
-            await Wait.UntilAsync(() => service.Current.State == AgentChannelState.Connected && !service.Current.PollingActive, "push restored, polling idle");
+            var during = client.Polls.Count;
+            await Wait.UntilAsync(() => client.Polls.Count > during, "polling after recovery");
+            await Wait.UntilAsync(() => client.Heartbeats.Count > 1, "heartbeats after recovery");
         }
         finally
         {
@@ -83,7 +78,7 @@ public sealed class EndToEndConnectivityTests
     public async Task Graceful_shutdown_closes_the_connection_quickly()
     {
         await using var server = await TestHubServer.StartAsync();
-        var (service, _, cts, run) = await StartAsync(server);
+        var (_, cts, run) = await StartAsync(server);
         await Wait.UntilAsync(() => server.State.Connections.Count == 1, "server sees the agent");
 
         var stopwatch = System.Diagnostics.Stopwatch.StartNew();
@@ -91,7 +86,6 @@ public sealed class EndToEndConnectivityTests
         await run.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(5));
-        Assert.Equal(AgentChannelState.Stopped, service.Current.State);
         await Wait.UntilAsync(() => server.State.Connections.IsEmpty, "server sees the agent leave");
     }
 }

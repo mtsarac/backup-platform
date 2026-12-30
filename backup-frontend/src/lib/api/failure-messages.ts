@@ -341,7 +341,6 @@ const messages: Record<string, string> = {
   get source_unavailable() { return tx("Kaynak dosya kullanılamıyor.") },
   get source_inaccessible() { return tx("Kaynak dosyaya erişilemedi.") },
   get unsupported_provider() { return tx("Bu depolama türü yedekleme bilgisayarından aktarımı desteklemiyor.") },
-  get agent_direct_required() { return tx("Bu hedef için yedekleme bilgisayarından doğrudan aktarım gerekir.") },
   get attempt_not_terminal() { return tx("Yedekleme denemesi henüz bitmedi.") },
   get share_not_found() { return tx("Paylaşım bulunamadı.") },
   get share_expired() { return tx("Paylaşımın süresi dolmuş.") },

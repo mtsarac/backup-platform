@@ -36,10 +36,6 @@ internal sealed class DiscoveryStoreCore(Func<TenantId?, PlatformDbContext> open
             var due = state.DueReason(now, DiscoveryScanReasons.Periodic);
             return due is not null && due != DiscoveryScanReasons.Manual && await AgentBusyAsync(context, caller.TenantId, caller.AgentId, now, cancellationToken) ? null : due;
         }
-        if (!await SupportsDiscoveryAsync(context, caller.TenantId, caller.AgentId, cancellationToken))
-        {
-            return null;
-        }
         context.DiscoveryAgentStates.Add(DiscoveryAgentState.CreateInitial(caller.TenantId, caller.AgentId, DiscoveryScanReasons.Initial, now));
         try
         {
@@ -222,10 +218,6 @@ internal sealed class DiscoveryStoreCore(Func<TenantId?, PlatformDbContext> open
         {
             return new RescanOutcome(RescanStatus.NotFound);
         }
-        if (!await SupportsDiscoveryAsync(context, tenantId, agentId, cancellationToken))
-        {
-            return new RescanOutcome(RescanStatus.Unsupported);
-        }
         var state = await context.DiscoveryAgentStates.SingleOrDefaultAsync(row => row.TenantId == tenantId && row.AgentId == agentId, cancellationToken);
         if (state is null)
         {
@@ -329,9 +321,6 @@ internal sealed class DiscoveryStoreCore(Func<TenantId?, PlatformDbContext> open
         || await context.RestoreAttempts.AsNoTracking().AnyAsync(attempt => attempt.TenantId == tenantId && attempt.AgentId == agentId
             && (attempt.Status == RestoreStatus.Leased || attempt.Status == RestoreStatus.Running) && attempt.LeaseExpiresAt > now, cancellationToken);
 
-    private static Task<bool> SupportsDiscoveryAsync(PlatformDbContext context, TenantId tenantId, AgentId agentId, CancellationToken cancellationToken) =>
-        context.AgentCapabilities.AsNoTracking().AnyAsync(record => record.TenantId == tenantId && record.AgentId == agentId
-            && record.Identifier == DiscoveryProtocol.Capability && record.Support == CapabilitySupport.Supported, cancellationToken);
 
     private static async Task<Dictionary<Guid, int>> InstanceCountsAsync(PlatformDbContext context, TenantId tenantId, CancellationToken cancellationToken) =>
         await context.DiscoveredInstances.AsNoTracking()

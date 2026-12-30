@@ -3,7 +3,6 @@ using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.IntegrationTests.Storage.Connections;
 using BackupPlatform.ManagedService.Quota;
-using Microsoft.EntityFrameworkCore;
 using static BackupPlatform.IntegrationTests.Quota.AdmissionTestKit;
 using static BackupPlatform.IntegrationTests.Quota.UsageTestKit;
 
@@ -309,38 +308,6 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     }
 
     [Fact]
-    public async Task OldAgentsAreRefusedForFinitePackages()
-    {
-        var policy = await World.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes);
-        var agent = await World.AgentAsync(1000, policy.Key);
-        var job = await World.JobAsync(agent);
-        await World.PublishAsync(World.RunStore(), agent, job, 100, [ReplicaSpec.Central], T0);
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            await context.AgentCapabilities.Where(row => row.AgentId == agent.AgentId && row.Identifier == BackupTaskProtocol.QuotaBoundedUploadCapability).ExecuteDeleteAsync();
-        }
-        var result = await World.RunStore().StartRunAsync(agent.TenantId, job.Id, "old-agent", T0.AddMinutes(1), default);
-        Assert.Equal(BackupStartOutcome.AdmissionDenied, result.Outcome);
-        Assert.Equal(BackupAdmissionDenialCodes.QuotaBoundedUploadUnsupported, result.DenialCode);
-    }
-
-    [Fact]
-    public async Task AFirstBackupOfAnAgentThatCannotReportItsMeasuredSizeIsRefusedBeforeItRuns()
-    {
-        var (agent, job) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes, 100);
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            await context.AgentCapabilities.Where(row => row.AgentId == agent.AgentId && row.Identifier == BackupTaskProtocol.QuotaDecisionCapability).ExecuteDeleteAsync();
-        }
-
-        var result = await World.RunStore().StartRunAsync(agent.TenantId, job.Id, "pre-decision-agent", T0, default);
-
-        Assert.Equal(BackupStartOutcome.AdmissionDenied, result.Outcome);
-        Assert.Equal(BackupAdmissionDenialCodes.QuotaBoundedUploadUnsupported, result.DenialCode);
-        Assert.Empty(await ReservationsAsync(fixture, agent.TenantId));
-    }
-
-    [Fact]
     public async Task UnknownDestinationIdentityCannotBeMistakenForUncountedStorage()
     {
         var (agent, job) = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes);
@@ -356,29 +323,11 @@ public sealed class HardQuotaDestinationIntegrationTests(PostgreSqlFixture fixtu
     }
 
     [Fact]
-    public async Task QueuedHardRunWaitsWhenAgentLosesBoundedUploadCapability()
-    {
-        var (agent, job) = await SetupAsync(QuotaAccountingMode.LogicalArtifactBytes);
-        await World.PublishAsync(World.RunStore(), agent, job, 100, [ReplicaSpec.Central], T0);
-        await StartAsync(World.RunStore(), job, "queued", T0.AddMinutes(1));
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            await context.AgentCapabilities.Where(row => row.AgentId == agent.AgentId && row.Identifier == BackupTaskProtocol.QuotaBoundedUploadCapability).ExecuteDeleteAsync();
-        }
-        Assert.Null(await BackupStoreHarness.ClaimAsync(World.RunStore(), agent, T0.AddMinutes(1)));
-        Assert.Equal(100L, Assert.Single(await UnreleasedAsync(fixture, agent.TenantId)).Bytes);
-    }
-
-    [Fact]
-    public async Task UnlimitedFirstRunRemainsCompatibleWithOldAgents()
+    public async Task UnlimitedFirstRunLeavesMaxArtifactBytesUnbounded()
     {
         var agent = await World.AgentAsync(limitBytes: null);
         var job = await World.JobAsync(agent);
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            await context.AgentCapabilities.Where(row => row.AgentId == agent.AgentId && row.Identifier == BackupTaskProtocol.QuotaBoundedUploadCapability).ExecuteDeleteAsync();
-        }
-        await StartAsync(World.RunStore(), job, "old-unlimited", T0);
+        await StartAsync(World.RunStore(), job, "unlimited-first", T0);
         var claim = await ClaimStartedAsync(World.RunStore(), agent, T0);
         Assert.Null(claim.MaxArtifactBytes);
         var command = new BackupLeaseCommand(agent.TenantId, agent.AgentId, claim.Attempt.Id, claim.Attempt.LeaseToken!.Value, T0);

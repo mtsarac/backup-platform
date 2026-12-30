@@ -16,7 +16,7 @@ test('agent logs can be filtered, followed and downloaded', async ({ page }) => 
     expect(enrollment.status()).toBe(201)
     const { agentId, credential } = await enrollment.json()
     const authorization = `BackupAgent ${credential.credentialId.replaceAll('-', '')}.${credential.secret}`
-    const capabilities = ['backup.multi-destination', 'backup.upload-bandwidth-limit', 'file-system.backup.full', 'storage.agent-direct']
+    const capabilities = ['file-system.backup.full']
       .map(identifier => ({ identifier, support: 'Supported' }))
     const canonical = capabilities.map(c => `${c.identifier.length}:${c.identifier};9:Supported;0;\n`).join('')
     const revision = `c1-${createHash('sha256').update(canonical).digest('hex').slice(0, 48)}`

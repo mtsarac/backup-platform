@@ -88,7 +88,7 @@ public sealed class BackupTaskWorkerTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         harness.Pipeline.Execute = async (request, _, cancellationToken) =>
         {
-            await harness.Time.ObserveAsync("backup worker", release.Task, cancellationToken);
+            await release.Task.WaitAsync(cancellationToken);
             return harness.Success(request);
         };
         var envelope = harness.Envelope();
@@ -160,7 +160,7 @@ public sealed class BackupTaskWorkerTests
         {
             try
             {
-                await harness.Time.ObserveAsync("backup worker", Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken));
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -202,7 +202,7 @@ public sealed class BackupTaskWorkerTests
         {
             try
             {
-                await harness.Time.ObserveAsync("backup worker", Task.Delay(Timeout.InfiniteTimeSpan, request.TimeRulePauseToken));
+                await Task.Delay(Timeout.InfiniteTimeSpan, request.TimeRulePauseToken);
             }
             catch (OperationCanceledException) when (request.TimeRulePauseToken.IsCancellationRequested)
             {
@@ -235,7 +235,7 @@ public sealed class BackupTaskWorkerTests
         {
             try
             {
-                await harness.Time.ObserveAsync("backup worker", Task.Delay(Timeout.InfiniteTimeSpan, token));
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
             }
             catch (OperationCanceledException)
             {
@@ -268,7 +268,7 @@ public sealed class BackupTaskWorkerTests
             {
                 progress!.Report(new BackupProgress(BackupExecutionStage.BackingUp, percent, null, null, harness.Time.GetUtcNow()));
             }
-            await harness.Time.ObserveAsync("backup worker", release.Task, token);
+            await release.Task.WaitAsync(token);
             return harness.Success(request);
         };
         harness.Client.OnProgress = () => Fail<bool>(AgentBackendFailureKind.Transient);
@@ -411,7 +411,7 @@ public sealed class BackupTaskWorkerTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         harness.Pipeline.Execute = async (request, _, token) =>
         {
-            await harness.Time.ObserveAsync("backup worker", release.Task, token);
+            await release.Task.WaitAsync(token);
             return harness.Success(request);
         };
         harness.Start();

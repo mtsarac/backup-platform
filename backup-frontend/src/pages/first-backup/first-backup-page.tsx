@@ -11,7 +11,6 @@ import { useRunBackupJob } from '@/features/backup-jobs/hooks'
 import { JobWizard } from '@/features/backup-jobs/job-wizard'
 import { jobSteps, stepLabel } from '@/features/backup-jobs/job-wizard-model'
 import type { CreatedJob } from '@/features/backup-jobs/use-job-form'
-import { awaitingCapabilities, CAPABILITY_POLL_MS } from '@/features/first-backup/first-backup-model'
 import { ComputerStep } from '@/features/first-backup/computer-step'
 import { ProgressStep } from '@/features/first-backup/progress-step'
 import { PlanGate } from '@/features/subscription/plan-access-notice'
@@ -23,7 +22,7 @@ export function FirstBackupPage() {
   const { large, available } = useDesktopPage()
   const { tenantId } = useTenant()
   const base = `/tenants/${tenantId}`
-  const agents = useAgents(tenantId, false, list => awaitingCapabilities(list) ? CAPABILITY_POLL_MS : false)
+  const agents = useAgents(tenantId)
   const [wizardStep, setWizardStep] = useState(0)
   const [created, setCreated] = useState<readonly CreatedJob[] | null>(null)
   const needComputer = Boolean(agents.data && agents.data.length === 0 && !created)

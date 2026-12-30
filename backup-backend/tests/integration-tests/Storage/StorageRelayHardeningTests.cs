@@ -12,7 +12,6 @@ using Npgsql;
 using BackupPlatform.Agents;
 using BackupPlatform.Agents.Capabilities;
 using BackupPlatform.Domain.Agents;
-using BackupPlatform.Domain.Identity;
 using BackupPlatform.SecretProviders.Abstractions;
 using BackupPlatform.Contracts.Backups;
 using BackupPlatform.Contracts.Agents;
@@ -24,76 +23,10 @@ namespace BackupPlatform.IntegrationTests.Storage;
 
 public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
-    [Theory]
-    [InlineData("PUT")]
-    [InlineData("GET")]
-    public async Task RetiredRelayEndpointsFailClosedWithoutReadingBodyOrResolvingStorage(string method)
-    {
-        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
-        using var request = new HttpRequestMessage(new HttpMethod(method), $"/api/agent/tasks/{Guid.NewGuid()}/storage/content");
-        request.Headers.TryAddWithoutValidation("Authorization", AgentAuthorizationScheme.FormatHeaderValue(scenario.Agent.CredentialId, scenario.Agent.Secret));
-        request.Headers.Add("X-Backup-Agent-Protocol", "1.0");
-        if (method == "PUT")
-        {
-            request.Content = new ByteArrayContent([1, 2, 3]);
-            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-        }
-        using var response = await scenario.World.Anonymous.SendAsync(request);
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal("agent_direct_required", AgentWorld.ReadJson(response).GetProperty("error").GetString());
-    }
-
-    private async Task RemoveDirectCapabilityAsync(BackupApiScenario scenario)
-    {
-        await using var db = fixture.CreatePlatformContext();
-        await db.AgentCapabilities.Where(row => row.AgentId == new AgentId(scenario.Agent.AgentId) && row.Identifier == TaskStorageProtocol.DirectCapability).ExecuteDeleteAsync();
-    }
-
-    [Fact]
-    public async Task RetiredRestoreRelayEndpointsFailClosed()
-    {
-        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/agent/restore-tasks/{Guid.NewGuid()}/storage/content");
-        request.Headers.TryAddWithoutValidation("Authorization", AgentAuthorizationScheme.FormatHeaderValue(scenario.Agent.CredentialId, scenario.Agent.Secret));
-        request.Headers.Add("X-Backup-Agent-Protocol", "1.0");
-        using var response = await scenario.World.Anonymous.SendAsync(request);
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal("agent_direct_required", AgentWorld.ReadJson(response).GetProperty("error").GetString());
-    }
 
 
-    [Fact]
-    public async Task AccessEndpoint_RejectsWhenDestinationIsRelayedExecutionLocation()
-    {
-        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
-        await RemoveDirectCapabilityAsync(scenario);
-        var connectionId = Guid.NewGuid();
-        await using (var db = fixture.CreatePlatformContext())
-        {
-            var connection = new StorageConnection(connectionId, scenario.Setup.Tenant.Id, "Relay validation", "google-drive",
-                StorageOwnership.TenantManaged, new Dictionary<string, string> { ["folderId"] = "test-folder" }, false, DateTimeOffset.UtcNow);
-            connection.AttachSecret($"sc-{connectionId:N}-validation", ["refreshToken"], DateTimeOffset.UtcNow);
-            db.StorageConnections.Add(connection);
-            await db.SaveChangesAsync();
-        }
-        using var created = await scenario.CreateJobRawAsync(new
-        {
-            name = "Relay boundary", agentId = scenario.Agent.AgentId,
-            configuration = new BackupExecutionConfiguration
-            {
-                Database = "master", Host = "sql-server", IntegratedSecurity = true,
-                Destinations = [BackupTestDestinations.Relayed("google-drive", connectionId, primary: true)],
-                EncryptionPolicy = "Off"
-            }
-        });
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var jobId = AgentWorld.ReadJson(created).GetProperty("id").GetGuid();
-        using var response = await scenario.StartRawAsync(jobId, "key");
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        var denial = AgentWorld.ReadJson(response);
-        Assert.Equal("admission_denied", denial.GetProperty("error").GetString());
-        Assert.Equal("agent_direct_storage_unsupported", denial.GetProperty("code").GetString());
-    }
+
+
     [Fact]
     public async Task AccessEndpoint_RejectsWhenMissingHeaders()
     {
@@ -123,38 +56,6 @@ public sealed class StorageRelayHardeningTests(PostgreSqlFixture fixture) : ICla
         Assert.Equal("lease_conflict", AgentWorld.ReadJson(response).GetProperty("error").GetString());
     }
 
-    [Fact]
-    public async Task AccessEndpoint_RejectsDirectWhenJobConfigurationRequestsDirectWithoutBackendAdmission()
-    {
-        await using var scenario = await BackupApiScenario.CreateAsync(fixture);
-        await RemoveDirectCapabilityAsync(scenario);
-        var connectionId = Guid.NewGuid();
-        await using (var db = fixture.CreatePlatformContext())
-        {
-            var connection = new StorageConnection(connectionId, scenario.Setup.Tenant.Id, "Relay validation", "google-drive",
-                StorageOwnership.TenantManaged, new Dictionary<string, string> { ["folderId"] = "test-folder" }, false, DateTimeOffset.UtcNow);
-            connection.AttachSecret($"sc-{connectionId:N}-validation", ["refreshToken"], DateTimeOffset.UtcNow);
-            db.StorageConnections.Add(connection);
-            await db.SaveChangesAsync();
-        }
-        using var created = await scenario.CreateJobRawAsync(new
-        {
-            name = "Direct untrusted", agentId = scenario.Agent.AgentId,
-            configuration = new BackupExecutionConfiguration
-            {
-                Database = "master", Host = "sql-server", IntegratedSecurity = true,
-                Destinations = [new BackupDestinationContract { StorageProvider = "google-drive", StorageConnectionId = connectionId, StorageExecutionLocation = "Backend", IsPrimary = true, Direct = true }],
-                EncryptionPolicy = "Off"
-            }
-        });
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var jobId = AgentWorld.ReadJson(created).GetProperty("id").GetGuid();
-        using var response = await scenario.StartRawAsync(jobId, "key");
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        var denial = AgentWorld.ReadJson(response);
-        Assert.Equal("admission_denied", denial.GetProperty("error").GetString());
-        Assert.Equal("agent_direct_storage_unsupported", denial.GetProperty("code").GetString());
-    }
     [Fact]
     public async Task AccessEndpoint_SucceedsForAdmittedDirectDestination_WhenAgentSupportsDirectStorage()
     {

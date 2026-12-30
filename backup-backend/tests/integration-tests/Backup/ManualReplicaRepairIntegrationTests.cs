@@ -747,7 +747,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var service = new DownloadService(store, setup.Resolver, new NoAgentDownloadSource(), clock, NullLogger<DownloadService>.Instance);
         var http = new DefaultHttpContext();
         http.Response.Body = new MemoryStream();
-        using var spool = new AgentDownloadSpool(clock, NullLogger<AgentDownloadSpool>.Instance);
+        using var spool = new AgentDownloadSpool(NullLogger<AgentDownloadSpool>.Instance);
         await new DownloadStreamer(store, service, clock, NullLogger<DownloadStreamer>.Instance, spool).StreamAsync(http, session);
         Assert.Equal(Content, ((MemoryStream)http.Response.Body).ToArray());
         var completed = (await store.GetAsync(session.TenantId, session.Id, default))!;
@@ -1444,7 +1444,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var service = new DownloadService(store, setup.Resolver, new NoAgentDownloadSource(), clock, NullLogger<DownloadService>.Instance);
         var http = new DefaultHttpContext();
         http.Response.Body = new MemoryStream();
-        using var spool = new AgentDownloadSpool(clock, NullLogger<AgentDownloadSpool>.Instance);
+        using var spool = new AgentDownloadSpool(NullLogger<AgentDownloadSpool>.Instance);
         await new DownloadStreamer(store, service, clock, NullLogger<DownloadStreamer>.Instance, spool).StreamAsync(http, session);
         var failed = (await store.GetAsync(session.TenantId, session.Id, default))!;
         Assert.True(alternateOpened);
@@ -1497,7 +1497,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             return Task.CompletedTask;
         };
         var service = new DownloadService(store, setup.Resolver, new NoAgentDownloadSource(), clock, NullLogger<DownloadService>.Instance);
-        using var spool = new AgentDownloadSpool(clock, NullLogger<AgentDownloadSpool>.Instance);
+        using var spool = new AgentDownloadSpool(NullLogger<AgentDownloadSpool>.Instance);
         var streamer = new DownloadStreamer(store, service, clock, NullLogger<DownloadStreamer>.Instance, spool);
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
@@ -1585,7 +1585,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             return Task.CompletedTask;
         };
         var service = new DownloadService(store, setup.Resolver, new NoAgentDownloadSource(), clock, NullLogger<DownloadService>.Instance);
-        using var spool = new AgentDownloadSpool(clock, NullLogger<AgentDownloadSpool>.Instance);
+        using var spool = new AgentDownloadSpool(NullLogger<AgentDownloadSpool>.Instance);
         var streamer = new DownloadStreamer(store, service, clock, NullLogger<DownloadStreamer>.Instance, spool);
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
@@ -1713,7 +1713,6 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     private sealed class NoAgentDownloadSource : IAgentDownloadSource
     {
         public Task<string?> GetUnavailableReasonAsync(TenantId tenantId, BackupReplica replica, CancellationToken cancellationToken) => Task.FromResult<string?>("agent_unavailable");
-        public Task<Stream> OpenReadAsync(DownloadSession session, CancellationToken cancellationToken) => throw new InvalidOperationException("These replicas must be backend-read.");
         public Task ReleaseAsync(Guid sessionId, CancellationToken cancellationToken) => throw new InvalidOperationException("No agent spool was allocated.");
     }
 }

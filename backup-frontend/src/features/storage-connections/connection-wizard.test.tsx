@@ -198,7 +198,7 @@ describe('Storage connection wizard: details', () => {
     expect(screen.queryByLabelText(/Domain|Alan adı/)).not.toBeInTheDocument()
   })
 
-  const computer = (capabilities: string[]) => ({ agentId: 'agent-a', hostName: 'ofis-pc', platform: 'linux', connectivity: 'online', capabilities: capabilities.map(identifier => ({ identifier, support: 'Supported' })) }) as unknown as Agent
+  const computer = { agentId: 'agent-a', hostName: 'ofis-pc', platform: 'linux', connectivity: 'online', capabilities: [] } as unknown as Agent
 
   async function pickComputer(user: UserEvent) {
     await user.click(await screen.findByRole('radio', { name: /Yerel disk/ }))
@@ -209,7 +209,7 @@ describe('Storage connection wizard: details', () => {
 
   it('adds a local disk by picking the computer and a folder, with no typed path', async () => {
     const user = userEvent.setup()
-    vi.mocked(getAgents).mockResolvedValue([computer(['file-system.browse'])])
+    vi.mocked(getAgents).mockResolvedValue([computer])
     vi.mocked(createFileBrowse).mockImplementation(async (_tenant, _agent, input) => ({ id: 'b', status: 'completed', entries: input.roots
       ? [{ name: 'Computer', relativePath: 'computer', fullPath: '/', isDirectory: true }]
       : [{ name: 'srv', relativePath: 'srv', isDirectory: true }] }) as never)
@@ -235,7 +235,7 @@ describe('Storage connection wizard: details', () => {
 
   it('says why an offline computer cannot list folders and lets the user retry', async () => {
     const user = userEvent.setup()
-    vi.mocked(getAgents).mockResolvedValue([computer(['file-system.browse'])])
+    vi.mocked(getAgents).mockResolvedValue([computer])
     vi.mocked(createFileBrowse).mockRejectedValue(new Error('offline'))
     mount()
     await pickComputer(user)
@@ -246,19 +246,10 @@ describe('Storage connection wizard: details', () => {
     await waitFor(() => expect(createFileBrowse).toHaveBeenCalledTimes(2))
   })
 
-  it('explains why a computer with an older program cannot list folders and never falls back to a typed path', async () => {
-    const user = userEvent.setup()
-    vi.mocked(getAgents).mockResolvedValue([computer([])])
-    mount()
-    await pickComputer(user)
-    expect(await screen.findByText(/programı güncelleyin/i)).toBeVisible()
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'İleri' })).toBeDisabled()
-  })
 
   it('explains why an offline computer cannot list folders and never falls back to a typed path', async () => {
     const user = userEvent.setup()
-    vi.mocked(getAgents).mockResolvedValue([{ ...computer(['file-system.browse']), connectivity: 'offline' as const }])
+    vi.mocked(getAgents).mockResolvedValue([{ ...computer, connectivity: 'offline' as const }])
     mount()
     await pickComputer(user)
     expect(await screen.findByText(/çevrimdışı/i)).toBeVisible()

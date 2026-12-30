@@ -19,7 +19,7 @@ public sealed class RestoreTaskWorkerTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         harness.Pipeline.Execute = async (request, _, token) =>
         {
-            await harness.Time.ObserveAsync("restore worker", release.Task, token);
+            await release.Task.WaitAsync(token);
             return harness.Success(request);
         };
         var envelope = harness.Envelope();
@@ -132,7 +132,7 @@ public sealed class RestoreTaskWorkerTests
         {
             try
             {
-                await harness.Time.ObserveAsync("restore worker", Task.Delay(Timeout.InfiniteTimeSpan, token));
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
             }
             catch (OperationCanceledException)
             {
@@ -193,7 +193,7 @@ public sealed class RestoreTaskWorkerTests
         {
             try
             {
-                await harness.Time.ObserveAsync("restore worker", Task.Delay(Timeout.InfiniteTimeSpan, token));
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
             }
             catch (OperationCanceledException)
             {
@@ -228,7 +228,7 @@ public sealed class RestoreTaskWorkerTests
         };
         harness.Pipeline.Execute = async (request, _, token) =>
         {
-            await harness.Time.ObserveAsync("restore worker", release.Task, token);
+            await release.Task.WaitAsync(token);
             return harness.Success(request);
         };
         harness.Start();
@@ -254,7 +254,7 @@ public sealed class RestoreTaskWorkerTests
             {
                 progress.Report(new RestoreProgress(RestoreExecutionStage.Restoring, percent, null, null, harness.Time.GetUtcNow()));
             }
-            await harness.Time.ObserveAsync("restore worker", release.Task, token);
+            await release.Task.WaitAsync(token);
             return harness.Success(request);
         };
         harness.Client.OnProgress = () => Fail<bool>(AgentBackendFailureKind.Transient);
@@ -384,7 +384,7 @@ public sealed class RestoreTaskWorkerTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         harness.Pipeline.Execute = async (request, _, token) =>
         {
-            await harness.Time.ObserveAsync("restore worker", release.Task, token);
+            await release.Task.WaitAsync(token);
             return harness.Success(request);
         };
         harness.Start();
@@ -564,7 +564,7 @@ public sealed class RestoreTaskWorkerTests
         });
         harness.Pipeline.Execute = async (_, _, token) =>
         {
-            await harness.Time.ObserveAsync("restore worker", Task.Delay(Timeout.InfiniteTimeSpan, token));
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
             throw new InvalidOperationException();
         };
         harness.Start();
