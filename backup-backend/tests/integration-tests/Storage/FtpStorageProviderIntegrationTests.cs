@@ -191,7 +191,10 @@ public sealed class FtpStorageProviderIntegrationTests
         var certificate = TestContainers.CreateFtpCertificate();
         await using var server = TestContainers.StartFtp(true, certificate, requireSessionReuse: true);
         var provider = Provider(server, tls: true);
-        var error = await Assert.ThrowsAsync<StorageException>(() => provider.EnsureDefaultFolderAsync(default));
+        await provider.EnsureDefaultFolderAsync(default);
+        var key = new StorageObjectKey($"{Guid.NewGuid():N}/job/run/attempt/backup.bak");
+        var error = await Assert.ThrowsAsync<StorageException>(() =>
+            provider.PutAsync(key, new MemoryStream(RandomNumberGenerator.GetBytes(64 * 1024)), new StoragePutOptions(StorageOverwritePolicy.Fail), null, default));
         Assert.Equal(StorageFailureKind.TlsSessionReuseRequired, error.Kind);
     }
 
@@ -267,6 +270,127 @@ public sealed class FtpStorageProviderIntegrationTests
         {
             await server.Container.ExecAsync(["sh", "-c", $"chmod 755 '{baseFolder}' 2>/dev/null; chmod 644 '{filePath}' 2>/dev/null || true"]);
         }
+    }
+
+    [Fact]
+    public async Task Size_and_list_refused_with_enterable_folder_reports_access_denied_not_absent()
+    {
+        await using var server = TestContainers.StartFtp(false, deniedCommands: "SIZE,LIST");
+        var tenant = Guid.NewGuid();
+        var connection = Guid.NewGuid();
+        var provider = Provider(server, tenant: tenant, connection: connection);
+        var options = Options(server, tenant: tenant, connection: connection);
+        var key = new StorageObjectKey($"{Guid.NewGuid():N}/job/run/attempt/backup.bak");
+        var filePath = ContainerPath(server, options, key);
+        await CreateContainerFileAsync(server, filePath);
+        await AssertDeniedAsync(() => provider.ExistsAsync(key, default));
+        await AssertDeniedAsync(() => provider.DeleteAsync(key, default));
+        Assert.Equal("backup", (await ExecStdoutAsync(server, "cat", filePath)).Trim());
+    }
+
+    [Fact]
+    public async Task Run_folder_that_cannot_be_listed_reports_access_denied_not_absent()
+    {
+        await using var server = TestContainers.StartFtp(false, deniedCommands: "SIZE");
+        var tenant = Guid.NewGuid();
+        var connection = Guid.NewGuid();
+        var provider = Provider(server, tenant: tenant, connection: connection);
+        var options = Options(server, tenant: tenant, connection: connection);
+        var key = new StorageObjectKey($"{Guid.NewGuid():N}/job/run/attempt/backup.bak");
+        var filePath = ContainerPath(server, options, key);
+        await CreateContainerFileAsync(server, filePath);
+        var runFolder = filePath[..filePath.LastIndexOf('/')];
+        await ChmodAsync(server, "0333", runFolder);
+        try
+        {
+            await AssertDeniedAsync(() => provider.ExistsAsync(key, default));
+            await AssertDeniedAsync(() => provider.DeleteAsync(key, default));
+        }
+        finally
+        {
+            await ChmodAsync(server, "755", runFolder);
+        }
+    }
+
+    [Fact]
+    public async Task Account_without_list_on_root_can_create_default_folder_upload_find_and_delete()
+    {
+        await using var server = TestContainers.StartFtp(false);
+        var root = $"/home/vsftpd/{server.User}";
+        await ChmodAsync(server, "0333", root);
+        try
+        {
+            var provider = Provider(server);
+            var key = new StorageObjectKey($"{Guid.NewGuid():N}/job/run/attempt/backup.bak");
+            var content = RandomNumberGenerator.GetBytes(64 * 1024);
+            var checksum = ContentChecksum.Sha256(SHA256.HashData(content));
+            using (var upload = new MemoryStream(content))
+                await provider.PutAsync(key, upload, new StoragePutOptions(StorageOverwritePolicy.Fail, checksum, content.Length), null, default);
+            Assert.True(await provider.ExistsAsync(key, default));
+            Assert.True(await provider.DeleteAsync(key, default));
+            Assert.False(await provider.ExistsAsync(key, default));
+        }
+        finally
+        {
+            await ChmodAsync(server, "755", root);
+        }
+    }
+
+    [Fact]
+    public async Task Account_without_list_above_configured_folder_can_upload_find_and_delete()
+    {
+        await using var server = TestContainers.StartFtp(false);
+        var root = $"/home/vsftpd/{server.User}";
+        await ExecAsync(server, "sh", "-c",
+            $"mkdir -p '{root}/data/backups' && chown -R ftp:ftp '{root}/data' && chmod 755 '{root}/data/backups' && chmod 0333 '{root}/data' && chmod 0333 '{root}'");
+        try
+        {
+            var provider = Provider(server, folder: "/data/backups");
+            var key = new StorageObjectKey($"{Guid.NewGuid():N}/job/run/attempt/backup.bak");
+            var content = RandomNumberGenerator.GetBytes(32 * 1024);
+            using (var upload = new MemoryStream(content))
+                await provider.PutAsync(key, upload, new StoragePutOptions(StorageOverwritePolicy.Fail), null, default);
+            Assert.True(await provider.ExistsAsync(key, default));
+            Assert.True(await provider.DeleteAsync(key, default));
+            Assert.False(await provider.ExistsAsync(key, default));
+        }
+        finally
+        {
+            await ChmodAsync(server, "755", root);
+        }
+    }
+
+    [Fact]
+    public async Task Delete_that_leaves_an_empty_folder_counts_as_deleted()
+    {
+        await using var server = TestContainers.StartFtp(false);
+        var tenant = Guid.NewGuid();
+        var connection = Guid.NewGuid();
+        var provider = Provider(server, tenant: tenant, connection: connection);
+        var options = Options(server, tenant: tenant, connection: connection);
+        var key = new StorageObjectKey($"{Guid.NewGuid():N}/job/run/attempt/backup.bak");
+        var content = RandomNumberGenerator.GetBytes(32 * 1024);
+        using (var upload = new MemoryStream(content))
+            await provider.PutAsync(key, upload, new StoragePutOptions(StorageOverwritePolicy.Fail), null, default);
+        Assert.True(await provider.DeleteAsync(key, default));
+        Assert.False(await provider.ExistsAsync(key, default));
+        var folder = "/" + string.Join('/', options.Prefix.Concat(key.Segments.Take(key.Segments.Count - 1)));
+        var listing = await ((IFolderBrowser)provider).ListFoldersAsync(folder, default);
+        Assert.Empty(listing.Entries);
+    }
+
+    private static async Task CreateContainerFileAsync(FtpServer server, string path, string content = "backup")
+    {
+        var folder = path[..path.LastIndexOf('/')];
+        await ExecAsync(server, "sh", "-c",
+            $"mkdir -p '{folder}' && printf '%s' '{content}' > '{path}' && chown -R ftp:ftp '{folder}' && chmod 755 '{folder}' && chmod 644 '{path}'");
+    }
+
+    private static async Task<string> ExecStdoutAsync(FtpServer server, params string[] command)
+    {
+        var result = await server.Container.ExecAsync(command);
+        Assert.True(result.ExitCode == 0, result.Stderr);
+        return result.Stdout;
     }
 
     private static string ContainerPath(FtpServer server, FtpStorageOptions options, StorageObjectKey key) =>

@@ -15,7 +15,7 @@ public sealed class FtpStorageProvider(FtpStorageOptions configuration,
 {
     private const int BufferSize = 64 * 1024;
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(120);
     private readonly FtpStorageOptions _options = configuration.Validate();
     private readonly FtpNetworkOptions _network = network ?? new FtpNetworkOptions();
     public StorageProviderId Id { get; } = new("ftp");
@@ -202,7 +202,7 @@ public sealed class FtpStorageProvider(FtpStorageOptions configuration,
                 if (await ListedAsync(client, normalized, cancellation).ConfigureAwait(false)) throw AccessDenied();
                 throw new StorageException(StorageFailureKind.NotFound, "The FTP folder does not exist.");
             }
-            var items = await client.GetListing(normalized, FtpListOption.Auto, cancellation).ConfigureAwait(false);
+            var items = await ListDirectoryAsync(client, normalized, cancellation).ConfigureAwait(false);
             var entries = new List<StorageFolderEntry>();
             var truncated = false;
             foreach (var item in items)
@@ -380,7 +380,7 @@ public sealed class FtpStorageProvider(FtpStorageOptions configuration,
                     writeTimeout.CancelAfter(OperationTimeout);
                     try
                     {
-                        await stream.WriteAsync(buffer.AsMemory(0, read), writeTimeout.Token).AsTask().WaitAsync(OperationTimeout, token).ConfigureAwait(false);
+                        await stream.WriteAsync(buffer.AsMemory(0, read), writeTimeout.Token).ConfigureAwait(false);
                     }
                     catch (TimeoutException exception)
                     {
@@ -402,7 +402,7 @@ public sealed class FtpStorageProvider(FtpStorageOptions configuration,
             }
             catch (Exception exception) when (exception is not StorageException and not OperationCanceledException)
             {
-                try { await stream.CloseAsync(CancellationToken.None).AsTask().WaitAsync(OperationTimeout).ConfigureAwait(false); }
+                try { await stream.CloseAsync(CancellationToken.None).ConfigureAwait(false); }
                 catch (FtpCommandException command) { throw FtpExceptionMapper.Map(command); }
                 catch (Exception) { }
                 throw;
@@ -410,8 +410,7 @@ public sealed class FtpStorageProvider(FtpStorageOptions configuration,
         }
         finally
         {
-            try { await stream.DisposeAsync().AsTask().WaitAsync(OperationTimeout).ConfigureAwait(false); }
-            catch (TimeoutException) { }
+            await stream.DisposeAsync().ConfigureAwait(false);
             ArrayPool<byte>.Shared.Return(buffer);
         }
         return (total, ContentChecksum.Sha256(hash.GetHashAndReset()));
@@ -454,27 +453,40 @@ public sealed class FtpStorageProvider(FtpStorageOptions configuration,
     {
         var folder = _options.EffectiveFolder;
         if (await client.DirectoryExists(folder, token).ConfigureAwait(false)) return;
-        if (await ListedAsync(client, folder, token).ConfigureAwait(false)) throw AccessDenied();
         if (createDefault && _options.UsesDefaultFolder)
         {
-            await client.CreateDirectory(folder, true, token).ConfigureAwait(false);
+            try
+            {
+                await client.CreateDirectory(folder, true, token).ConfigureAwait(false);
+            }
+            catch (FtpCommandException exception)
+            {
+                var mapped = FtpExceptionMapper.Map(exception);
+                if (mapped.Kind == StorageFailureKind.TlsSessionReuseRequired) throw mapped;
+                if (await client.DirectoryExists(folder, token).ConfigureAwait(false)) return;
+                throw AccessDenied(exception);
+            }
             if (await client.DirectoryExists(folder, token).ConfigureAwait(false)) return;
-            if (await ListedAsync(client, folder, token).ConfigureAwait(false)) throw AccessDenied();
         }
+        if (await ListedAsync(client, folder.TrimStart('/'), token).ConfigureAwait(false)) throw AccessDenied();
         throw FolderNotFound();
     }
 
-    private static async Task<bool> ObjectExistsAsync(AsyncFtpClient client, string path, CancellationToken token)
+    private async Task<bool> ObjectExistsAsync(AsyncFtpClient client, string path, CancellationToken token)
     {
         if (await client.FileExists(path, token).ConfigureAwait(false)) return true;
-        if (await ListedAsync(client, path, token).ConfigureAwait(false)) throw AccessDenied();
+        var folder = _options.EffectiveFolder;
+        var prefix = folder == "/" ? "/" : folder + "/";
+        if (!path.StartsWith(prefix, StringComparison.Ordinal))
+            throw new InvalidOperationException("The FTP object path is outside the configured folder.");
+        if (await ListedAsync(client, path[prefix.Length..], token, folder).ConfigureAwait(false)) throw AccessDenied();
         return false;
     }
 
-    private static async Task<bool> ListedAsync(AsyncFtpClient client, string path, CancellationToken token)
+    private static async Task<bool> ListedAsync(AsyncFtpClient client, string path, CancellationToken token, string startFolder = "/")
     {
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        var current = "/";
+        var current = startFolder;
         for (var index = 0; index < segments.Length; index++)
         {
             var listing = await ListDirectoryAsync(client, current, token).ConfigureAwait(false);
@@ -487,9 +499,11 @@ public sealed class FtpStorageProvider(FtpStorageOptions configuration,
 
     private static async Task<FtpListItem[]> ListDirectoryAsync(AsyncFtpClient client, string folder, CancellationToken token)
     {
+        FtpListItem[] listing;
+        var target = folder == "/" ? "/" : folder + "/.";
         try
         {
-            return await client.GetListing(folder, FtpListOption.Auto, token).ConfigureAwait(false);
+            listing = await client.GetListing(target, FtpListOption.Auto, token).ConfigureAwait(false);
         }
         catch (FtpCommandException exception)
         {
@@ -497,6 +511,13 @@ public sealed class FtpStorageProvider(FtpStorageOptions configuration,
             if (mapped.Kind == StorageFailureKind.TlsSessionReuseRequired) throw mapped;
             throw AccessDenied(exception);
         }
+        if (listing.Length == 0)
+        {
+            var reply = client.LastReply;
+            if (!reply.Success || reply.Message.Contains("failed to open directory", StringComparison.OrdinalIgnoreCase))
+                throw AccessDenied();
+        }
+        return listing;
     }
 
     private static async Task CreateDirectoryAsync(AsyncFtpClient client, string directory, CancellationToken token)

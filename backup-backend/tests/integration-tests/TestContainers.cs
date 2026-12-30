@@ -238,7 +238,7 @@ internal static class TestContainers
     }
 
     internal static FtpServer StartFtp(bool tls, FtpTlsCertificate? certificate = null, bool small = false, bool requireSessionReuse = false,
-        bool publish = false)
+        bool publish = false, string? deniedCommands = null)
     {
         var dataPort = publish ? FreeTcpPort() : 21100;
         var maxDataPort = publish ? dataPort : 21110;
@@ -274,6 +274,7 @@ internal static class TestContainers
             ssl_sslv2=NO
             ssl_sslv3=NO
             """;
+        if (!string.IsNullOrWhiteSpace(deniedCommands)) config += $"\ncmds_denied={deniedCommands}";
         var setup = "printf '%s\\n' \"$BP_VSFTPD_CONF\" > /etc/vsftpd/vsftpd.conf && chown root:root /etc/vsftpd/vsftpd.conf && chmod 644 /etc/vsftpd/vsftpd.conf; " +
             "if [ -n \"$BP_VSFTPD_PEM\" ]; then mkdir -p /etc/ssl/private && printf '%s\\n' \"$BP_VSFTPD_PEM\" > /etc/ssl/private/vsftpd.pem && chown root:root /etc/ssl/private/vsftpd.pem && chmod 600 /etc/ssl/private/vsftpd.pem; fi; " +
             "exec /usr/sbin/run-vsftpd.sh";
