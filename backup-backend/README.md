@@ -459,8 +459,9 @@ checked control host. CR, LF and NUL are refused in user names, passwords,
 folders and file names; connection tests, backups, restores, downloads, repairs
 and deletions report certificate, TLS-not-offered, missing-folder, authentication
 and session-reuse failures as distinct codes. FTPS servers that require TLS
-session reuse on the data connection are not supported and fail with their own
-message. Private networks need `Backups:Ftp:AllowedPrivateNetworks` on the API
+session reuse on the data connection accept the upload when `host` is a host
+name; a host entered as an IP address can still be refused with its own message
+telling the user to enter the host name instead. Private networks need `Backups:Ftp:AllowedPrivateNetworks` on the API
 (empty by default) and accept `Agent:Backup:Ftp:AllowedPrivateNetworks` on
 agents, which allow private networks by default. Capacity is not measurable.
 Connection tests and folder browsing use the same provider; changing host, port

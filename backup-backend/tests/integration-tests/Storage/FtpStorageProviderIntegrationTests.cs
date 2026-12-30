@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Cryptography;
 using BackupPlatform.StorageProviders.Abstractions;
 using BackupPlatform.StorageProviders.Ftp;
@@ -9,14 +10,14 @@ public sealed class FtpStorageProviderIntegrationTests
 {
     private static FtpStorageOptions Options(FtpServer server, string? password = null, string? folder = null, bool tls = false, string? fingerprint = null,
         Guid? tenant = null, Guid? connection = null, IReadOnlyList<string>? scope = null) =>
-        new(server.Host, 21, server.User, folder, tls ? FtpEncryptionModes.Ftps : FtpEncryptionModes.None,
+        new(server.Host, server.Port, server.User, folder, tls ? FtpEncryptionModes.Ftps : FtpEncryptionModes.None,
             tls ? fingerprint ?? server.Fingerprint : null, tenant ?? Guid.NewGuid(), connection ?? Guid.NewGuid(), scope);
 
     private static FtpStorageProvider Provider(FtpServer server, string? password = null, string? folder = null, bool tls = false, string? fingerprint = null,
         Guid? tenant = null, Guid? connection = null, IReadOnlyList<string>? scope = null) =>
         new(Options(server, password, folder, tls, fingerprint, tenant, connection, scope),
             _ => ValueTask.FromResult(new FtpCredential(password ?? server.Password)),
-            new FtpNetworkOptions([$"{server.Host}/32"]));
+            new FtpNetworkOptions(IPAddress.TryParse(server.Host, out _) ? [$"{server.Host}/32"] : ["127.0.0.0/8"]));
 
     [Theory]
     [InlineData(false)]
@@ -185,16 +186,108 @@ public sealed class FtpStorageProviderIntegrationTests
     }
 
     [Fact]
-    public async Task Server_requiring_tls_session_reuse_fails_with_its_own_failure()
+    public async Task Server_requiring_tls_session_reuse_refuses_an_ip_host_with_its_own_failure()
     {
         var certificate = TestContainers.CreateFtpCertificate();
         await using var server = TestContainers.StartFtp(true, certificate, requireSessionReuse: true);
         var provider = Provider(server, tls: true);
+        var error = await Assert.ThrowsAsync<StorageException>(() => provider.EnsureDefaultFolderAsync(default));
+        Assert.Equal(StorageFailureKind.TlsSessionReuseRequired, error.Kind);
+    }
+
+    [Fact]
+    public async Task Server_requiring_tls_session_reuse_accepts_an_upload_when_the_host_is_a_host_name()
+    {
+        var certificate = TestContainers.CreateFtpCertificate();
+        await using var server = TestContainers.StartFtp(true, certificate, requireSessionReuse: true, publish: true);
+        Assert.False(IPAddress.TryParse(server.Host, out _));
+        var provider = Provider(server, tls: true);
         await provider.EnsureDefaultFolderAsync(default);
         var key = new StorageObjectKey($"{Guid.NewGuid():N}/job/run/attempt/backup.bak");
-        var error = await Assert.ThrowsAsync<StorageException>(() =>
-            provider.PutAsync(key, new MemoryStream(RandomNumberGenerator.GetBytes(64 * 1024)), new StoragePutOptions(StorageOverwritePolicy.Fail), null, default));
-        Assert.Equal(StorageFailureKind.TlsSessionReuseRequired, error.Kind);
+        var content = RandomNumberGenerator.GetBytes(64 * 1024);
+        using (var upload = new MemoryStream(content))
+            await provider.PutAsync(key, upload, new StoragePutOptions(StorageOverwritePolicy.Fail), null, default);
+        Assert.True(await provider.ExistsAsync(key, default));
+    }
+
+    [Fact]
+    public async Task Permission_denied_never_counts_as_missing_or_deleted()
+    {
+        await using var server = TestContainers.StartFtp(false);
+        var tenant = Guid.NewGuid();
+        var connection = Guid.NewGuid();
+        var provider = Provider(server, tenant: tenant, connection: connection);
+        await provider.EnsureDefaultFolderAsync(default);
+        var options = Options(server, tenant: tenant, connection: connection);
+        var root = $"/home/vsftpd/{server.User}";
+        var baseFolder = root + options.EffectiveFolder;
+        var key = new StorageObjectKey($"{Guid.NewGuid():N}/job/run/attempt/backup.bak");
+        var content = RandomNumberGenerator.GetBytes(64 * 1024);
+        var checksum = ContentChecksum.Sha256(SHA256.HashData(content));
+        using (var upload = new MemoryStream(content))
+            await provider.PutAsync(key, upload, new StoragePutOptions(StorageOverwritePolicy.Fail), null, default);
+        var filePath = ContainerPath(server, options, key);
+        var attemptFolder = filePath[..filePath.LastIndexOf('/')];
+        try
+        {
+            await ChmodAsync(server, "000", filePath);
+            var open = await Assert.ThrowsAsync<StorageException>(() => provider.OpenReadAsync(key, default));
+            Assert.Equal(StorageFailureKind.AccessDenied, open.Kind);
+            var verifyError = await Record.ExceptionAsync(async () =>
+            {
+                var result = await provider.VerifyAsync(key, new StorageVerificationExpectation(content.Length, checksum), default);
+                Assert.NotEqual(StorageVerificationStatus.Missing, result.Status);
+            });
+            if (verifyError is not null) Assert.Equal(StorageFailureKind.AccessDenied, Assert.IsType<StorageException>(verifyError).Kind);
+            var existsError = await Record.ExceptionAsync(async () => Assert.True(await provider.ExistsAsync(key, default)));
+            if (existsError is not null) Assert.Equal(StorageFailureKind.AccessDenied, Assert.IsType<StorageException>(existsError).Kind);
+
+            await ChmodAsync(server, "644", filePath);
+            var lockedFolder = $"{baseFolder}/locked";
+            await ExecAsync(server, "mkdir", "-p", lockedFolder);
+            await ChmodAsync(server, "000", lockedFolder);
+            var locked = Provider(server, folder: "/backup-platform/locked", tenant: tenant, connection: connection);
+            await AssertDeniedAsync(() => locked.ExistsAsync(key, default));
+            await AssertDeniedAsync(() => locked.VerifyAsync(key, new StorageVerificationExpectation(content.Length, checksum), default));
+            await AssertDeniedAsync(() => locked.DeleteAsync(key, default));
+            await ChmodAsync(server, "755", lockedFolder);
+
+            await ChmodAsync(server, "000", baseFolder);
+            await AssertDeniedAsync(() => provider.ExistsAsync(key, default));
+            await AssertDeniedAsync(() => provider.VerifyAsync(key, new StorageVerificationExpectation(content.Length, checksum), default));
+            await AssertDeniedAsync(() => provider.DeleteAsync(key, default));
+            await ChmodAsync(server, "755", baseFolder);
+
+            await ChmodAsync(server, "555", attemptFolder);
+            await AssertDeniedAsync(() => provider.DeleteAsync(key, default));
+            await ChmodAsync(server, "755", attemptFolder);
+            Assert.True(await provider.ExistsAsync(key, default));
+        }
+        finally
+        {
+            await server.Container.ExecAsync(["sh", "-c", $"chmod 755 '{baseFolder}' 2>/dev/null; chmod 644 '{filePath}' 2>/dev/null || true"]);
+        }
+    }
+
+    private static string ContainerPath(FtpServer server, FtpStorageOptions options, StorageObjectKey key) =>
+        $"/home/vsftpd/{server.User}/{string.Join('/', options.Prefix.Concat(key.Segments))}";
+
+    private static async Task ChmodAsync(FtpServer server, string mode, string path)
+    {
+        var result = await server.Container.ExecAsync(["chmod", mode, path]);
+        Assert.True(result.ExitCode == 0, result.Stderr);
+    }
+
+    private static async Task ExecAsync(FtpServer server, params string[] command)
+    {
+        var result = await server.Container.ExecAsync(command);
+        Assert.True(result.ExitCode == 0, result.Stderr);
+    }
+
+    private static async Task AssertDeniedAsync<T>(Func<Task<T>> operation)
+    {
+        var error = await Assert.ThrowsAsync<StorageException>(operation);
+        Assert.Equal(StorageFailureKind.AccessDenied, error.Kind);
     }
 
     private sealed class PausingStream(byte[] content, TaskCompletionSource firstWritten, TaskCompletionSource release) : Stream

@@ -131,7 +131,7 @@ The interface supports Turkish and English.
 * Each SMB request waits 60 seconds for its response and data moves in 1 MiB blocks, so an upload or a read-back slower than about 140 kbit/s per transfer cannot finish.
 * First-backup timing and some accessibility measurements are not covered.
 * S3 exposes no capacity or quota to the platform.
-* FTP uses explicit FTPS by default; plain FTP sends credentials and data unencrypted. FTPS servers that require TLS session reuse on the data connection are not supported and fail with a clear message.
+* FTP uses explicit FTPS by default; plain FTP sends credentials and data unencrypted. FTPS servers that require TLS session reuse on the data connection accept the upload when the server is entered by host name; a host entered as an IP address can still be refused with a clear message.
 
 ## Development and tests
 

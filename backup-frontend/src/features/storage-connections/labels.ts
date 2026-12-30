@@ -37,7 +37,7 @@ const testMessages: Record<string, string> = {
   get tls_not_offered() { return tx("FTP sunucusu TLS sunmuyor. Düz FTP'ye geçilmez.") },
   get certificate_untrusted() { return tx("FTP sunucusunun sertifikası güvenilir değil. Onaylamak için SHA256 parmak izini girin.") },
   get certificate_mismatch() { return tx("FTP sunucusunun sertifikası kayıtlı parmak iziyle uyuşmuyor. Sertifika değişmiş olabilir; yeni parmak izini girmeden önce sunucuyu doğrulayın.") },
-  get tls_session_reuse_required() { return tx("FTPS sunucusu veri bağlantısında TLS oturumu yeniden kullanımı istiyor; bu platform bunu desteklemiyor.") },
+  get tls_session_reuse_required() { return tx("FTPS sunucusu veri bağlantısında TLS oturumu yeniden kullanımı istiyor. Sunucu adresini IP adresi yerine ana bilgisayar adıyla girin.") },
   get insufficient_space() { return tx("Depolamada yeterli boş alan yok.") },
   get integrity_mismatch() { return tx("Yazılan veri doğrulanamadı (checksum uyuşmuyor).") },
   get not_supported() { return tx("Depolama bu işlemi desteklemiyor.") },

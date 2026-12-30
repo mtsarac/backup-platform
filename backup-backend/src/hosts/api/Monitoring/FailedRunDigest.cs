@@ -112,7 +112,7 @@ public static class FailedRunDigest
         BackupFailureCodes.StorageTlsNotOffered => "FTP sunucusu TLS sunmuyor",
         BackupFailureCodes.StorageCertificateUntrusted => "FTP sunucusunun sertifikası güvenilir değil",
         BackupFailureCodes.StorageCertificateMismatch => "FTP sunucusunun sertifikası kayıtlı parmak iziyle eşleşmiyor",
-        BackupFailureCodes.StorageTlsSessionReuseRequired => "FTPS sunucusu veri bağlantısında TLS oturumu yeniden kullanımı istiyor",
+        BackupFailureCodes.StorageTlsSessionReuseRequired => "FTPS sunucusu veri bağlantısında TLS oturumu yeniden kullanımı istiyor. Sunucu adresini IP adresi yerine ana bilgisayar adıyla girin",
         BackupFailureCodes.EncryptionRequired => "iş şifreleme istiyor ama yedek şifrelenmedi",
         BackupFailureCodes.ServerCertificateUntrusted => "veritabanı sunucusunun sertifikası doğrulanamadı",
         BackupFailureCodes.ServerTlsUnavailable => "veritabanı sunucusu şifreli bağlantı sunmuyor",

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -236,8 +237,11 @@ internal static class TestContainers
         return new FtpTlsCertificate(fingerprint, pem);
     }
 
-    internal static FtpServer StartFtp(bool tls, FtpTlsCertificate? certificate = null, bool small = false, bool requireSessionReuse = false)
+    internal static FtpServer StartFtp(bool tls, FtpTlsCertificate? certificate = null, bool small = false, bool requireSessionReuse = false,
+        bool publish = false)
     {
+        var dataPort = publish ? FreeTcpPort() : 21100;
+        var maxDataPort = publish ? dataPort : 21110;
         var config = $$"""
             listen=YES
             listen_ipv6=NO
@@ -255,8 +259,8 @@ internal static class TestContainers
             hide_ids=YES
             seccomp_sandbox=NO
             pasv_enable=YES
-            pasv_min_port=21100
-            pasv_max_port=21110
+            pasv_min_port={{ dataPort }}
+            pasv_max_port={{ maxDataPort }}
             xferlog_enable=YES
             xferlog_file=/var/log/vsftpd/vsftpd.log
             ssl_enable={{ (tls ? "YES" : "NO") }}
@@ -281,6 +285,8 @@ internal static class TestContainers
             .WithEnvironment("FTP_USER", FtpUser)
             .WithEnvironment("FTP_PASS", FtpPassword)
             .WithEnvironment("LOG_STDOUT", "Yes.")
+            .WithEnvironment("PASV_MIN_PORT", dataPort.ToString())
+            .WithEnvironment("PASV_MAX_PORT", maxDataPort.ToString())
             .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/21"));
         if (small)
         {
@@ -290,10 +296,23 @@ internal static class TestContainers
                 parameters.HostConfig.Tmpfs = new Dictionary<string, string> { ["/home/vsftpd"] = "size=1m" };
             });
         }
+        if (publish)
+        {
+            builder = builder.WithPortBinding(21, assignRandomHostPort: true).WithPortBinding(dataPort, dataPort);
+        }
         var network = new NetworkBuilder().WithName($"bp1334-ftp-{Guid.NewGuid():N}").Build();
         builder = builder.WithNetwork(network);
         var container = Start(builder.Build);
-        return new FtpServer(container, network, container.IpAddress, FtpUser, FtpPassword, certificate?.Fingerprint);
+        var host = publish ? "localhost" : container.IpAddress;
+        var port = publish ? container.GetMappedPublicPort(21) : 21;
+        return new FtpServer(container, network, host, FtpUser, FtpPassword, certificate?.Fingerprint, port);
+    }
+
+    private static int FreeTcpPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     private static S3TargetServer StartS3()
@@ -331,7 +350,7 @@ internal sealed record SmbServer(IContainer Container, string Host, string Share
 
 internal sealed record FtpTlsCertificate(string Fingerprint, string Pem);
 
-internal sealed record FtpServer(IContainer Container, DotNet.Testcontainers.Networks.INetwork Network, string Host, string User, string Password, string? Fingerprint) : IAsyncDisposable
+internal sealed record FtpServer(IContainer Container, DotNet.Testcontainers.Networks.INetwork Network, string Host, string User, string Password, string? Fingerprint, int Port = 21) : IAsyncDisposable
 {
     public async ValueTask DisposeAsync()
     {

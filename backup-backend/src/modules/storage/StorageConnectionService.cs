@@ -701,7 +701,7 @@ public static class StorageTestMessages
         StorageTestCodes.TlsNotOffered => "The FTP server does not offer TLS. Plain FTP is never used as a fallback.",
         StorageTestCodes.CertificateUntrusted => "The FTP server certificate is not trusted. Enter its SHA256 fingerprint to confirm it.",
         StorageTestCodes.CertificateMismatch => "The FTP server certificate does not match the saved fingerprint. It may have changed; verify the server before entering a new fingerprint.",
-        StorageTestCodes.TlsSessionReuseRequired => "The FTPS server requires TLS session reuse on the data connection, which this platform does not support.",
+        StorageTestCodes.TlsSessionReuseRequired => "The FTPS server requires TLS session reuse on the data connection. Enter the server's host name instead of its IP address.",
         _ => "The connection test failed unexpectedly."
     };
 }

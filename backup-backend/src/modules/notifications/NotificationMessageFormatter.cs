@@ -193,7 +193,7 @@ public static class NotificationMessageFormatter
         BackupFailureCodes.StorageTlsNotOffered => tr ? "FTP sunucusu TLS sunmuyor" : "the FTP server does not offer TLS",
         BackupFailureCodes.StorageCertificateUntrusted => tr ? "FTP sunucusunun sertifikası güvenilir değil" : "the FTP server certificate is not trusted",
         BackupFailureCodes.StorageCertificateMismatch => tr ? "FTP sunucusunun sertifikası kayıtlı parmak iziyle eşleşmiyor" : "the FTP server certificate does not match the saved fingerprint",
-        BackupFailureCodes.StorageTlsSessionReuseRequired => tr ? "FTPS sunucusu veri bağlantısında TLS oturumu yeniden kullanımı istiyor" : "the FTPS server requires TLS session reuse on the data connection",
+        BackupFailureCodes.StorageTlsSessionReuseRequired => tr ? "FTPS sunucusu veri bağlantısında TLS oturumu yeniden kullanımı istiyor. Sunucu adresini IP adresi yerine ana bilgisayar adıyla girin" : "the FTPS server requires TLS session reuse on the data connection. Enter the server's host name instead of its IP address",
         _ => tr ? "ayrıntılar için web konsoluna bakın" : "see the web console for details"
     };
 

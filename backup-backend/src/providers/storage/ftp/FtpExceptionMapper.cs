@@ -13,7 +13,7 @@ public static class FtpExceptionMapper
         if (exception is StorageException alreadyMapped) return alreadyMapped;
         if (certificateFailure is not null && (exception is AuthenticationException || HasAuthentication(exception))) return certificateFailure;
         if (SessionReuse(exception))
-            return new StorageException(StorageFailureKind.TlsSessionReuseRequired, "The FTPS server requires TLS session reuse on the data connection, which this platform does not support.", exception);
+            return new StorageException(StorageFailureKind.TlsSessionReuseRequired, "The FTPS server requires TLS session reuse on the data connection. Enter the server's host name instead of its IP address.", exception);
         if (exception is FtpSecurityNotAvailableException security)
             return new StorageException(StorageFailureKind.TlsNotOffered, "The FTP server does not offer TLS.", security);
         if (exception is FtpAuthenticationException authentication)
@@ -48,7 +48,13 @@ public static class FtpExceptionMapper
             && !message.Contains("not exist", StringComparison.OrdinalIgnoreCase) && !message.Contains("no such", StringComparison.OrdinalIgnoreCase))
             return new StorageException(StorageFailureKind.AlreadyExists, "An object already exists under this key.", command);
         if (code is "550" or "553" or "450")
-            return new StorageException(StorageFailureKind.NotFound, "The stored object does not exist.", command);
+        {
+            if (message.Contains("no such", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("not exist", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("not found", StringComparison.OrdinalIgnoreCase))
+                return new StorageException(StorageFailureKind.NotFound, "The stored object does not exist.", command);
+            return new StorageException(StorageFailureKind.AccessDenied, "The FTP server refused access.", command);
+        }
         return new StorageException(StorageFailureKind.Io, "The FTP server refused the command.", command);
     }
 

@@ -118,14 +118,39 @@ public sealed class FtpStorageProviderTests
     }
 
     [Fact]
+    public async Task Readback_reports_expected_length_after_each_block_and_keeps_a_short_guard_alive()
+    {
+        var content = RandomNumberGenerator.GetBytes(4 * 64 * 1024);
+        using var guard = new CancellationTokenSource();
+        var reports = new List<long>();
+        void Touch(long value)
+        {
+            reports.Add(value);
+            guard.CancelAfter(TimeSpan.FromMilliseconds(150));
+        }
+        Touch(0);
+        using var slow = new SlowReadStream(content, TimeSpan.FromMilliseconds(100));
+        var (length, checksum) = await FtpStorageProvider.HashStreamAsync(slow, guard.Token,
+            new CallbackProgress(Touch), content.Length);
+        Assert.False(guard.IsCancellationRequested);
+        Assert.Equal(content.Length, length);
+        Assert.Equal(ContentChecksum.Sha256(SHA256.HashData(content)), checksum);
+        Assert.Equal(new long[] { content.Length, content.Length, content.Length, content.Length }, reports.Skip(1));
+    }
+
+    [Fact]
     public void ExceptionMapper_ProducesDistinctFailureKinds()
     {
         Assert.Equal(StorageFailureKind.TlsNotOffered, FtpExceptionMapper.Map(new FtpSecurityNotAvailableException("AUTH TLS command failed.")).Kind);
         Assert.Equal(StorageFailureKind.AuthenticationFailed, FtpExceptionMapper.Map(new FtpAuthenticationException("530", "Login incorrect.")).Kind);
         Assert.Equal(StorageFailureKind.InsufficientSpace, FtpExceptionMapper.Map(new FtpCommandException("552", "Disk full.")).Kind);
         Assert.Equal(StorageFailureKind.AccessDenied, FtpExceptionMapper.Map(new FtpCommandException("550", "Permission denied.")).Kind);
-        Assert.Equal(StorageFailureKind.NotFound, FtpExceptionMapper.Map(new FtpCommandException("550", "Failed to open file.")).Kind);
+        Assert.Equal(StorageFailureKind.AccessDenied, FtpExceptionMapper.Map(new FtpCommandException("550", "Failed to open file.")).Kind);
+        Assert.Equal(StorageFailureKind.AccessDenied, FtpExceptionMapper.Map(new FtpCommandException("553", "Could not create file.")).Kind);
+        Assert.Equal(StorageFailureKind.AccessDenied, FtpExceptionMapper.Map(new FtpCommandException("450", "Busy.")).Kind);
         Assert.Equal(StorageFailureKind.NotFound, FtpExceptionMapper.Map(new FtpCommandException("550", "File does not exist.")).Kind);
+        Assert.Equal(StorageFailureKind.NotFound, FtpExceptionMapper.Map(new FtpCommandException("550", "No such file or directory.")).Kind);
+        Assert.Equal(StorageFailureKind.NotFound, FtpExceptionMapper.Map(new FtpCommandException("450", "File not found.")).Kind);
         Assert.Equal(StorageFailureKind.AlreadyExists, FtpExceptionMapper.Map(new FtpCommandException("550", "File already exists.")).Kind);
         Assert.Equal(StorageFailureKind.TlsSessionReuseRequired, FtpExceptionMapper.Map(new FtpCommandException("522", "SSL connection failed: session reuse required")).Kind);
         Assert.Equal(StorageFailureKind.TlsSessionReuseRequired, FtpExceptionMapper.Map(new IOException("session reuse required")).Kind);
@@ -133,5 +158,33 @@ public sealed class FtpStorageProviderTests
         Assert.Equal(StorageFailureKind.Timeout, FtpExceptionMapper.Map(new TimeoutException("Timed out.")).Kind);
         var certificate = new StorageException(StorageFailureKind.CertificateMismatch, "changed");
         Assert.Same(certificate, FtpExceptionMapper.Map(new AuthenticationException("handshake failed"), certificate));
+    }
+
+    private sealed class CallbackProgress(Action<long> report) : IProgress<long>
+    {
+        public void Report(long value) => report(value);
+    }
+
+    private sealed class SlowReadStream(byte[] content, TimeSpan delay) : Stream
+    {
+        private int _offset;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => content.Length;
+        public override long Position { get => _offset; set => throw new NotSupportedException(); }
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(delay, cancellationToken);
+            var count = Math.Min(buffer.Length, content.Length - _offset);
+            content.AsSpan(_offset, count).CopyTo(buffer.Span);
+            _offset += count;
+            return count;
+        }
+        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count)).GetAwaiter().GetResult();
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }
