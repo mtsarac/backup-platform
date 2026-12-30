@@ -59,13 +59,13 @@ def out(**values):
 
 
 def session():
-    accounts = accounts.read_accounts(ACCOUNTS)
+    fixture = accounts.read_accounts(ACCOUNTS)
     platform = Api(SERVER, str(HOME / 'cert.pem'))
-    platform.login(accounts['platform_admin_login'], accounts['platform_admin_password'])
+    platform.login(fixture['platform_admin_login'], fixture['platform_admin_password'])
     _, tenants = platform.call('GET', '/api/platform/tenants?search=Local%20Development%20Tenant&pageSize=100')
     tenant_id = accounts.find_by(tenants['items'], 'name', accounts.TENANT_NAME)['tenantId']
     owner = Api(SERVER, str(HOME / 'cert.pem'))
-    owner.login(accounts['tenant_owner_login'], accounts['tenant_owner_password'])
+    owner.login(fixture['tenant_owner_login'], fixture['tenant_owner_password'])
     return owner, f'/api/tenants/{tenant_id}'
 
 
@@ -119,9 +119,9 @@ def pick_connection(api, tenant, provider):
 def unlimited_while_unsized():
     """A fresh job has no size history, which a hard quota refuses by design (quota_size_unknown); seed it through the documented
     explicit unlimited override and always restore the plan's own limit afterwards."""
-    accounts = accounts.read_accounts(ACCOUNTS)
+    fixture = accounts.read_accounts(ACCOUNTS)
     platform = Api(SERVER, str(HOME / 'cert.pem'))
-    platform.login(accounts['platform_admin_login'], accounts['platform_admin_password'])
+    platform.login(fixture['platform_admin_login'], fixture['platform_admin_password'])
     _, tenants = platform.call('GET', '/api/platform/tenants?search=Local%20Development%20Tenant&pageSize=100')
     tenant_id = accounts.find_by(tenants['items'], 'name', accounts.TENANT_NAME)['tenantId']
     path = f'/api/platform/tenants/{tenant_id}/subscription/storage-limit-override'
