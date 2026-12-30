@@ -4,6 +4,7 @@ using BackupPlatform.Application.Storage;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Storage;
+using BackupPlatform.Domain.Restores;
 using BackupPlatform.Domain.Tenancy;
 using BackupPlatform.Encryption;
 using BackupPlatform.StorageProviders.Abstractions;
@@ -19,7 +20,7 @@ public static class BackupArchiveAccess
         $"{tenantId.Value:N}:{artifactId:N}:{checksum}";
 
     public static async Task<(BackupArtifact Artifact, BackupReplica Replica, IStorageProvider Provider, bool Encrypted)> ResolveAsync(
-        TenantId tenantId, Guid artifactId, IDownloadStore store, IBackupStorageResolver storage, ITenantWrapKeyOperations? keys, CancellationToken cancellationToken)
+        TenantId tenantId, Guid artifactId, IDownloadStore store, IBackupStorageResolver storage, ITenantWrapKeyOperations? keys, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var artifact = await store.GetArtifactAsync(tenantId, artifactId, cancellationToken).ConfigureAwait(false)
             ?? throw new BackupArchiveException("artifact_not_found");
@@ -28,12 +29,9 @@ public static class BackupArchiveAccess
         var replica = artifact.Replicas
             .Where(item => item.TenantId == tenantId && item.ArtifactId == artifactId
                 && item.StorageProvider == CentralProvider && item.ExecutionLocation == BackupStorageExecutionLocation.Backend
-                && item.Status == BackupReplicaStatus.Available && item.VerificationState == "Verified"
-                && item.Checksum == artifact.ArtifactChecksum && item.SizeBytes == artifact.SizeBytes)
+                && SoundCopy.IsSound(RestoreSource.From(artifact, item), now))
             .OrderByDescending(item => item.CreatedAt).FirstOrDefault()
             ?? throw new BackupArchiveException("replica_unavailable");
-        if (replica.StorageProvider != CentralProvider)
-            throw new BackupArchiveException("replica_unavailable");
         var provider = storage.Resolve(tenantId, replica.StorageProvider, replica.StorageTarget);
         if (provider is null || !provider.Capabilities.Supports(StorageCapabilityIds.Read))
             throw new BackupArchiveException("replica_unavailable");

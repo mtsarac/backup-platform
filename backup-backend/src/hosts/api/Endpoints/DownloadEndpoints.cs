@@ -79,7 +79,7 @@ public static class DownloadEndpoints
         if (workspaceLease is null) return BackupArchiveAccess.Error(new BackupArchiveException("storage_moving"));
         await using (workspaceLease)
         {
-            var (artifact, replica, _, encrypted) = await BackupArchiveAccess.ResolveAsync(tenantId, artifactId, store, storage, keys, cancellationToken).ConfigureAwait(false);
+            var (artifact, replica, _, encrypted) = await BackupArchiveAccess.ResolveAsync(tenantId, artifactId, store, storage, keys, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
             var index = await indexService.GetOrLoadAsync(tenantId, artifact, replica, encrypted, cancellationToken).ConfigureAwait(false);
             var jobName = await store.GetJobNameAsync(tenantId, artifactId, cancellationToken).ConfigureAwait(false) ?? "backup";
             var zipDisplayName = $"{jobName} {artifact.CreatedAt:yyyy-MM-dd HHmm}";

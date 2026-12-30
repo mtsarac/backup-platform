@@ -26,8 +26,3 @@ public interface IBackupHealthStore : IBackupHealthReader
 {
 
 }
-
-public interface IBackupHealthPlatformStore : IBackupHealthReader
-{
-    Task<TenantId?> FindJobTenantAsync(Guid jobId, CancellationToken cancellationToken);
-}

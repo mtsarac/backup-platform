@@ -41,11 +41,6 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         await using var context = PlatformOperationsDbContext.Create(options);
         return await context.BackupJobs.AsNoTracking().SingleOrDefaultAsync(job => job.TenantId == tenantId && job.Id == jobId, cancellationToken);
     }
-    public async Task<TenantId?> FindRunTenantAsync(Guid runId, CancellationToken cancellationToken)
-    {
-        await using var context = PlatformOperationsDbContext.Create(options);
-        return await context.BackupRuns.AsNoTracking().Where(x => x.Id == runId).Select(x => x.TenantId).SingleOrDefaultAsync(cancellationToken);
-    }
     public async Task<BackupClaim?> ClaimNextAsync(TenantId tenantId, AgentId agentId, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
@@ -251,21 +246,13 @@ public sealed class PostgreSqlBackupRunPlatformStore(DbContextOptions<PlatformDb
         foreach (var attempt in stale)
         {
             var changed = false;
-            var retained = await scan.Set<TransferCheckpoint>().AnyAsync(x => x.TenantId == attempt.TenantId && x.AttemptId == attempt.Id, cancellationToken);
+            bool? retainTransfer = null;
             var result = await MutateAsync(new BackupLeaseCommand(attempt.TenantId, attempt.AgentId, attempt.Id, Guid.Empty, now),
-                run => changed = run.Expire(now, Jitter(), retained), cancellationToken,
+                run => changed = retainTransfer is { } retain && run.Expire(now, Jitter(), retain), cancellationToken,
                 async (context, run) =>
                 {
-                    var activeUpload = await context.Database.SqlQuery<int>($"""
-                        SELECT 1 AS "Value" FROM central_upload_sessions
-                        WHERE "TenantId" = {attempt.TenantId.Value} AND "AttemptId" = {attempt.Id}
-                          AND "State" IN ('Open', 'Publishing') AND "LeaseUntil" > {now}
-                        LIMIT 1
-                        """).AnyAsync(cancellationToken);
-                    if (activeUpload) throw new InvalidOperationException("An active central upload holds the attempt.");
-                    if (!run.CancellationRequestedAt.HasValue || run.CurrentAttempt.Status is not (BackupStatus.Leased or BackupStatus.Running) || run.CurrentAttempt.LeaseExpiresAt > now) return;
-                    context.Set<TransferCheckpoint>().RemoveRange(await context.Set<TransferCheckpoint>()
-                        .Where(x => x.TenantId == attempt.TenantId && x.AttemptId == attempt.Id).ToListAsync(cancellationToken));
+                    retainTransfer = await BackupAttemptExpiry.PlanRetainTransferAsync(context, attempt.TenantId, run, now, cancellationToken)
+                        ?? throw new InvalidOperationException("An active central upload holds the attempt.");
                 });
             if (result == BackupMutationResult.Accepted && changed) expired++;
         }

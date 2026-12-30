@@ -43,7 +43,7 @@ public static class BackupFileBrowseEndpoints
             try
             {
                 var (artifact, replica, _, encrypted) = await BackupArchiveAccess.ResolveAsync(
-                    tenantId, artifactId, store, storage, keys, cancellationToken).ConfigureAwait(false);
+                    tenantId, artifactId, store, storage, keys, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
                 var index = await indexService.GetOrLoadAsync(
                     tenantId, artifact, replica, encrypted, cancellationToken).ConfigureAwait(false);
                 return Results.Ok(index.List(request));

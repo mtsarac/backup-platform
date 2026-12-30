@@ -12,14 +12,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BackupPlatform.Infrastructure.Backups;
 
-internal sealed class BackupHealthStoreCore(Func<TenantId?, PlatformDbContext> open, AgentConnectivityOptions connectivity, FeatureFlags? flags = null)
+internal sealed class BackupHealthStoreCore(Func<TenantId, PlatformDbContext> open, AgentConnectivityOptions connectivity, FeatureFlags? flags = null)
 {
-    internal async Task<TenantId?> FindJobTenantAsync(Guid jobId, CancellationToken cancellationToken)
-    {
-        await using var db = open(null);
-        return await db.BackupJobs.AsNoTracking().Where(job => job.Id == jobId).Select(job => job.TenantId).SingleOrDefaultAsync(cancellationToken);
-    }
-
     internal async Task<IReadOnlyList<BackupHealthEvidence>> ReadAsync(TenantId tenantId, Guid? jobId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var db = open(tenantId);
@@ -51,8 +45,8 @@ internal sealed class BackupHealthStoreCore(Func<TenantId?, PlatformDbContext> o
         var copies = await (from artifact in db.BackupArtifacts
             join replica in db.BackupReplicas on artifact.Id equals replica.ArtifactId
             where artifact.TenantId == tenantId && replica.TenantId == tenantId && attemptIds.Contains(artifact.AttemptId)
-            select new { artifact.AttemptId, Replica = replica }).AsNoTracking().ToListAsync(cancellationToken);
-        var verifiedByAttempt = copies.Where(copy => copy.Replica.IsRestorable(now)).GroupBy(copy => copy.AttemptId)
+            select new { artifact, Replica = replica }).AsNoTracking().ToListAsync(cancellationToken);
+        var verifiedByAttempt = copies.Where(copy => SoundCopy.IsSound(RestoreSource.From(copy.artifact, copy.Replica), now)).GroupBy(copy => copy.artifact.AttemptId)
             .ToDictionary(group => group.Key, group => group.Select(copy => copy.Replica.StorageConnectionId).Distinct().Count());
         var connections = await db.StorageConnections.AsNoTracking().Where(connection => connection.TenantId == tenantId)
             .Select(connection => new { connection.Id, connection.ProviderType, connection.IsDefault }).ToListAsync(cancellationToken);

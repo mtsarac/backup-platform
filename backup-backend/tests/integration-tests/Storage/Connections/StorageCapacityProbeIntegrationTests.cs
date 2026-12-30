@@ -72,7 +72,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             await context.SaveChangesAsync();
         }
 
-        using var probeResponse = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var probeResponse = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal(HttpStatusCode.OK, probeResponse.StatusCode);
 
         var probeJson = AgentWorld.ReadJson(probeResponse);
@@ -81,7 +81,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(used, probeJson.GetProperty("usedBytes").GetInt64());
         Assert.Equal(free, probeJson.GetProperty("freeBytes").GetInt64());
 
-        using var getResponse = await setup.Admin.GetAsync($"/api/v1/storage/connections/{connectionId}/capacity");
+        using var getResponse = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/capacity");
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
 
         var getJson = AgentWorld.ReadJson(getResponse);
@@ -114,10 +114,10 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         var setup = await world.CreateTenantAsync();
         var connectionId = await AddConnectionAsync(world, setup, provider, new());
 
-        using var probe = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var probe = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal(HttpStatusCode.OK, probe.StatusCode);
         Assert.Equal("NotMeasurable", AgentWorld.ReadJson(probe).GetProperty("status").GetString());
-        using var read = await setup.Admin.GetAsync($"/api/v1/storage/connections/{connectionId}/capacity");
+        using var read = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/capacity");
         Assert.Equal("NotMeasurable", AgentWorld.ReadJson(read).GetProperty("status").GetString());
 
         await using var db = fixture.CreatePlatformContext();
@@ -144,7 +144,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             await db.SaveChangesAsync();
         }
 
-        using var probe = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var probe = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal(HttpStatusCode.OK, probe.StatusCode);
 
         await using var check = fixture.CreatePlatformContext();
@@ -169,7 +169,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             await db.SaveChangesAsync();
         }
 
-        using var probe = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var probe = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal("CapacityUnavailable", AgentWorld.ReadJson(probe).GetProperty("status").GetString());
 
         await using var check = fixture.CreatePlatformContext();
@@ -186,12 +186,12 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         var agent = await ReadyAgentAsync(world, setup);
         var root = Path.GetPathRoot(Environment.CurrentDirectory)!;
         var connectionId = await AddConnectionAsync(world, setup, "local", new() { ["volume"] = "test-disk" });
-        using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal(HttpStatusCode.Accepted, queued.StatusCode);
         var pending = AgentWorld.ReadJson(queued);
         Assert.Equal("Pending", pending.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, pending.GetProperty("totalBytes").ValueKind);
-        using var duplicate = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var duplicate = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal(pending.GetProperty("taskId").GetGuid(), AgentWorld.ReadJson(duplicate).GetProperty("taskId").GetGuid());
         var measured = await ExecuteWorkerAsync(world, setup, agent, connectionId, new CapacityProbeTaskHandler(localVolumeDirectories: new Dictionary<string, string> { ["test-disk"] = root }));
         Assert.Contains(measured.GetProperty("status").GetString(), new[] { "Available", "Warning", "Critical" });
@@ -201,7 +201,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         var snapshot = Assert.Single(await db.StorageCapacitySnapshots.Where(s => s.TenantId == setup.Tenant.Id && s.ConnectionId == connectionId).ToListAsync());
         Assert.Equal(measured.GetProperty("totalBytes").GetInt64(), snapshot.TotalBytes);
         world.Clock.Advance(TimeSpan.FromSeconds(121));
-        using var offline = await setup.Admin.GetAsync($"/api/v1/storage/connections/{connectionId}/capacity");
+        using var offline = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/capacity");
         var unavailable = AgentWorld.ReadJson(offline);
         Assert.Equal("CapacityUnavailable", unavailable.GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, unavailable.GetProperty("totalBytes").ValueKind);
@@ -220,7 +220,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             ["host"] = "sftp.lan", ["port"] = "22", ["username"] = "backupuser",
             ["remoteBaseDirectory"] = "/backups", ["hostKeyFingerprint"] = "SHA256:abcd"
         });
-        using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal(HttpStatusCode.Accepted, queued.StatusCode);
         var measured = await ExecuteWorkerAsync(world, setup, agent, connectionId,
             new CapacityProbeTaskHandler(new FakeSftpCapacityProbeExecutor(total, used, free)));
@@ -256,7 +256,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             await context.SaveChangesAsync();
         }
 
-        using var probeResponse = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var probeResponse = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal(HttpStatusCode.OK, probeResponse.StatusCode);
 
         var probeJson = AgentWorld.ReadJson(probeResponse);
@@ -293,7 +293,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             await context.SaveChangesAsync();
         }
 
-        using var unmeasured = await setup.Admin.GetAsync($"/api/v1/storage/connections/{connectionId}/capacity");
+        using var unmeasured = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/capacity");
         using var tenantRoute = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/capacity");
         using var missing = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{Guid.NewGuid()}/capacity");
 
@@ -302,7 +302,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal(HttpStatusCode.OK, tenantRoute.StatusCode);
         Assert.Equal("CapacityUnavailable", AgentWorld.ReadJson(tenantRoute).GetProperty("status").GetString());
         await ReadyAgentAsync(world, setup);
-        using var withAgent = await setup.Admin.GetAsync($"/api/v1/storage/connections/{connectionId}/capacity");
+        using var withAgent = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/capacity");
         Assert.Equal(HttpStatusCode.NoContent, withAgent.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
@@ -332,22 +332,22 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             await context.SaveChangesAsync();
         }
 
-        using var probeResponse = await tenantB.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionAId}/probe");
+        using var probeResponse = await tenantB.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{tenantB.Tenant.Id.Value}/storage-connections/{connectionAId}/probe");
         Assert.Equal(HttpStatusCode.NotFound, probeResponse.StatusCode);
 
-        using var getResponse = await tenantB.Admin.GetAsync($"/api/v1/storage/connections/{connectionAId}/capacity");
+        using var getResponse = await tenantB.Admin.GetAsync($"/api/tenants/{tenantB.Tenant.Id.Value}/storage-connections/{connectionAId}/capacity");
         Assert.Equal(HttpStatusCode.NotFound, getResponse.StatusCode);
 
         var platform = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
-        using var platformProbe = await platform.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionAId}/probe");
+        using var platformProbe = await platform.SendAsync(HttpMethod.Post, $"/api/tenants/{tenantA.Tenant.Id.Value}/storage-connections/{connectionAId}/probe");
         Assert.Contains(platformProbe.StatusCode, new[] { HttpStatusCode.OK, HttpStatusCode.Accepted });
-        using var platformCapacity = await platform.GetAsync($"/api/v1/storage/connections/{connectionAId}/capacity");
+        using var platformCapacity = await platform.GetAsync($"/api/tenants/{tenantA.Tenant.Id.Value}/storage-connections/{connectionAId}/capacity");
         Assert.Equal(HttpStatusCode.OK, platformCapacity.StatusCode);
 
         var memberAccount = await world.SeedUserAsync();
         await world.GrantAsync(tenantA.Tenant, memberAccount);
         var member = await world.SignInAsync(memberAccount);
-        using var memberCapacity = await member.GetAsync($"/api/v1/storage/connections/{connectionAId}/capacity");
+        using var memberCapacity = await member.GetAsync($"/api/tenants/{tenantA.Tenant.Id.Value}/storage-connections/{connectionAId}/capacity");
         Assert.Equal(HttpStatusCode.OK, memberCapacity.StatusCode);
         await using (var context = fixture.CreatePlatformContext())
         {
@@ -355,10 +355,10 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             context.TenantMemberships.Remove(membership);
             await context.SaveChangesAsync();
         }
-        using var revokedProbe = await member.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionAId}/probe");
-        using var revokedCapacity = await member.GetAsync($"/api/v1/storage/connections/{connectionAId}/capacity");
-        Assert.Equal(HttpStatusCode.NotFound, revokedProbe.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, revokedCapacity.StatusCode);
+        using var revokedProbe = await member.SendAsync(HttpMethod.Post, $"/api/tenants/{tenantA.Tenant.Id.Value}/storage-connections/{connectionAId}/probe");
+        using var revokedCapacity = await member.GetAsync($"/api/tenants/{tenantA.Tenant.Id.Value}/storage-connections/{connectionAId}/capacity");
+        Assert.Equal(HttpStatusCode.Forbidden, revokedProbe.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, revokedCapacity.StatusCode);
     }
 
     [Fact]
@@ -377,7 +377,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             foreign = await ReadyAgentAsync(original, await original.CreateTenantAsync());
             connectionId = await AddConnectionAsync(original, setup, "local", new() { ["volume"] = "local" });
             await AddWriterAsync(original, setup, agent, connectionId);
-            using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+            using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
             Assert.Equal(HttpStatusCode.Accepted, queued.StatusCode);
             first = await ClaimAsync(original, agent);
             using var empty = await original.PollAsync(agent);
@@ -414,7 +414,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             });
         Assert.Equal(HttpStatusCode.Conflict, altered.StatusCode);
         var admin = await restarted.SignInAsync(setup.Account);
-        using var capacity = await admin.GetAsync($"/api/v1/storage/connections/{connectionId}/capacity");
+        using var capacity = await admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/capacity");
         Assert.Equal("Available", AgentWorld.ReadJson(capacity).GetProperty("status").GetString());
         Assert.Equal(20, AgentWorld.ReadJson(capacity).GetProperty("usedBytes").GetInt64());
         await using var db = fixture.CreatePlatformContext();
@@ -432,7 +432,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         var connectionId = await AddConnectionAsync(world, setup, "local", new() { ["volume"] = "local" });
         await AddWriterAsync(world, setup, first, connectionId);
         await AddWriterAsync(world, setup, second, connectionId);
-        using (var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe"))
+        using (var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe"))
             Assert.Equal(HttpStatusCode.Accepted, queued.StatusCode);
         var firstTask = await ClaimAsync(world, first);
         var secondTask = await ClaimAsync(world, second);
@@ -441,7 +441,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
         await world.Factory.Services.GetRequiredService<StorageCapacityPeriodicProbeWorker>().RunPeriodicSweepAsync(default);
 
-        using var capacity = await setup.Admin.GetAsync($"/api/v1/storage/connections/{connectionId}/capacity");
+        using var capacity = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/capacity");
         Assert.Equal(HttpStatusCode.OK, capacity.StatusCode);
         var json = AgentWorld.ReadJson(capacity);
         Assert.Equal("Available", json.GetProperty("status").GetString());
@@ -452,7 +452,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             Assert.Equal(40, (await db.StorageCapacitySnapshots.SingleAsync(s => s.TenantId == setup.Tenant.Id && s.ConnectionId == connectionId)).FreeBytes);
         }
 
-        using var next = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var next = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal(HttpStatusCode.Accepted, next.StatusCode);
         Assert.Equal(second.AgentId, (await ClaimAsync(world, second)).AgentId);
     }
@@ -464,17 +464,17 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         var setup = await world.CreateTenantAsync();
         var first = await ReadyAgentAsync(world, setup);
         var connectionId = await AddConnectionAsync(world, setup, "local", new() { ["volume"] = "local" });
-        using (var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe"))
+        using (var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe"))
             Assert.Equal(HttpStatusCode.Accepted, queued.StatusCode);
         var second = await world.EnrollAsync(setup, installationId: Guid.NewGuid());
         await DeclareCapacityAsync(world, second);
 
-        using (var capacity = await setup.Admin.GetAsync($"/api/v1/storage/connections/{connectionId}/capacity"))
+        using (var capacity = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/capacity"))
         {
             Assert.Equal(HttpStatusCode.OK, capacity.StatusCode);
             Assert.Equal("CapacityUnavailable", AgentWorld.ReadJson(capacity).GetProperty("status").GetString());
         }
-        using (var manual = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe"))
+        using (var manual = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe"))
             Assert.Equal("CapacityUnavailable", AgentWorld.ReadJson(manual).GetProperty("status").GetString());
         using (var poll = await world.PollAsync(first))
             Assert.Empty(AgentWorld.ReadJson(poll).GetProperty("tasks").EnumerateArray());
@@ -501,12 +501,12 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
                 setup.Tenant.Id, connectionId, 100, 90, 10, world.Clock.GetUtcNow().AddHours(-1)));
             await db.SaveChangesAsync();
         }
-        using (var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe"))
+        using (var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe"))
             Assert.Equal(HttpStatusCode.Accepted, queued.StatusCode);
         await ClaimAsync(world, agent);
         world.Clock.Advance(TimeSpan.FromMinutes(11));
         await world.Factory.Services.GetRequiredService<StorageCapacityPeriodicProbeWorker>().RunPeriodicSweepAsync(default);
-        using var capacity = await setup.Admin.GetAsync($"/api/v1/storage/connections/{connectionId}/capacity");
+        using var capacity = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/capacity");
         Assert.Equal(HttpStatusCode.OK, capacity.StatusCode);
         Assert.Single(AgentWorld.ReadJson(capacity).GetProperty("history").EnumerateArray());
         await using var read = fixture.CreatePlatformContext();
@@ -528,7 +528,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             agent = await ReadyAgentAsync(original, setup);
             connectionId = await AddConnectionAsync(original, setup, "local", new() { ["volume"] = "local" });
             await AddWriterAsync(original, setup, agent, connectionId);
-            using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+            using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
             Assert.Equal(HttpStatusCode.Accepted, queued.StatusCode);
             task = await ClaimAsync(original, agent);
         }
@@ -540,12 +540,12 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         await using (var db = fixture.CreatePlatformContext())
             Assert.Null((await db.StorageCapacityTasks.SingleAsync(t => t.Id == task.TaskId)).CompletedAt);
 
-        using (var capacity = await admin.GetAsync($"/api/v1/storage/connections/{connectionId}/capacity"))
+        using (var capacity = await admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/capacity"))
         {
             Assert.Equal(HttpStatusCode.OK, capacity.StatusCode);
             Assert.Equal("CapacityUnavailable", AgentWorld.ReadJson(capacity).GetProperty("status").GetString());
         }
-        using (var manual = await admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe"))
+        using (var manual = await admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe"))
         {
             Assert.Equal(HttpStatusCode.OK, manual.StatusCode);
             Assert.Equal("CapacityUnavailable", AgentWorld.ReadJson(manual).GetProperty("status").GetString());
@@ -659,13 +659,13 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         using (await world.HeartbeatAsync(old)) { }
         var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         var connectionId = await AddConnectionAsync(world, setup, "local", new() { ["volume"] = "missing-disk" });
-        using var refused = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var refused = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal("CapacityUnavailable", AgentWorld.ReadJson(refused).GetProperty("status").GetString());
         using var oldPoll = await world.PollAsync(old);
         Assert.Empty(AgentWorld.ReadJson(oldPoll).GetProperty("tasks").EnumerateArray());
         world.Clock.Advance(TimeSpan.FromSeconds(1));
         await DeclareCapacityAsync(world, old);
-        using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connectionId}/probe");
+        using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal(HttpStatusCode.Accepted, queued.StatusCode);
         var measured = await ExecuteWorkerAsync(world, setup, old, connectionId, new CapacityProbeTaskHandler(localVolumeDirectories: new Dictionary<string, string> { ["missing-disk"] = missing }));
         Assert.Equal("CapacityUnavailable", measured.GetProperty("status").GetString());
@@ -674,7 +674,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
     }
 
     [Fact]
-    public async Task CentralCapacity_IsHiddenFromTenantRoutes_AndKeptOnPlatformRoutes()
+    public async Task CentralCapacity_IsHiddenFromTenantRoutes()
     {
         var root = Path.Combine(Path.GetTempPath(), "bp-capacity-" + Guid.NewGuid().ToString("N"));
         var target = Path.Combine(root, "tenants", "capacity-test");
@@ -684,7 +684,6 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             await using var world = await AgentWorld.CreateAsync(fixture);
             var setup = await world.CreateTenantAsync();
             var foreign = await world.CreateTenantAsync();
-            var platform = await world.SignInAsync(await world.SeedUserAsync(platformAdmin: true));
             var options = world.Factory.Services.GetRequiredService<BackupStorageOptions>();
             options.Central = new BackupCentralStorageSettings
             {
@@ -693,34 +692,19 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             await StorageAreaFixture.BindAsync(fixture, setup.Tenant.Id.Value, root);
             await world.Factory.Services.GetRequiredService<StorageAreaCatalog>().RefreshAsync(CancellationToken.None);
             var id = await AddConnectionAsync(world, setup, "central", new());
-            foreach (var path in new[] { $"/api/v1/storage/connections/{id}/probe", $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{id}/probe" })
-            {
-                using var probed = await setup.Admin.SendAsync(HttpMethod.Post, path);
-                Assert.Equal(HttpStatusCode.OK, probed.StatusCode);
-                AssertNoCentralNumbers(AgentWorld.ReadJson(probed));
-            }
-            using var platformProbe = await platform.SendAsync(HttpMethod.Post, $"/api/platform/storage-connections/{id}/probe");
-            Assert.True(AgentWorld.ReadJson(platformProbe).GetProperty("totalBytes").GetInt64() > 0);
+            using var probed = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{id}/probe");
+            Assert.Equal(HttpStatusCode.OK, probed.StatusCode);
+            AssertNoCentralNumbers(AgentWorld.ReadJson(probed));
             await using (var db = fixture.CreatePlatformContext())
             {
                 for (var index = 1; index <= 35; index++)
                     db.StorageCapacitySnapshots.Add(StorageCapacitySnapshot.AvailableResult(setup.Tenant.Id, id, 100, index, 100 - index, world.Clock.GetUtcNow().AddSeconds(index)));
                 await db.SaveChangesAsync();
             }
-            foreach (var path in new[] { $"/api/v1/storage/connections/{id}/capacity", $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{id}/capacity" })
-            {
-                using var tenantView = await setup.Admin.GetAsync(path);
-                AssertNoCentralNumbers(AgentWorld.ReadJson(tenantView));
-            }
-            using var history = await platform.GetAsync($"/api/platform/storage-connections/{id}/capacity");
-            var json = AgentWorld.ReadJson(history);
-            Assert.Equal(30, json.GetProperty("historyLimit").GetInt32());
-            var entries = json.GetProperty("history").EnumerateArray().ToArray();
-            Assert.Equal(30, entries.Length);
-            Assert.Equal(35, entries[0].GetProperty("usedBytes").GetInt64());
-            Assert.Equal(6, entries[^1].GetProperty("usedBytes").GetInt64());
-            using var denied = await foreign.Admin.GetAsync($"/api/v1/storage/connections/{id}/capacity");
-            Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+            using var tenantView = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{id}/capacity");
+            AssertNoCentralNumbers(AgentWorld.ReadJson(tenantView));
+            using var denied = await foreign.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{id}/capacity");
+            Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
         }
         finally { Directory.Delete(root, recursive: true); }
     }
@@ -742,7 +726,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         await notifications.EnableAsync(setup.Tenant.Id, eventTypes: [BackupPlatform.Domain.Notifications.NotificationEventTypes.StorageCapacityCritical], severity: "warning");
         await notifications.AddWebhookAsync(setup.Tenant.Id, "https://webhook.example.com/capacity", "Capacity webhook");
         var id = await AddConnectionAsync(world, setup, "local", new() { ["volume"] = "local" });
-        using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{id}/probe");
+        using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{id}/probe");
         Assert.Equal(HttpStatusCode.Accepted, queued.StatusCode);
         var task = await ClaimAsync(world, agent);
         var body = new CapacityProbeCompletionRequest
@@ -781,7 +765,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         using var replay = await world.SendAgentAsync(HttpMethod.Post, $"/api/agent/capacity-probes/{task.TaskId}/complete",
             agent.CredentialId, agent.Secret, body: body);
         Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
-        using var capacity = await setup.Admin.GetAsync($"/api/v1/storage/connections/{id}/capacity");
+        using var capacity = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{id}/capacity");
         Assert.Equal("Critical", AgentWorld.ReadJson(capacity).GetProperty("status").GetString());
         await using (var db = fixture.CreatePlatformContext())
         {
@@ -801,16 +785,16 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         var setup = await world.CreateTenantAsync();
         var agent = await ReadyAgentAsync(world, setup);
         var id = await AddConnectionAsync(world, setup, "local", new() { ["volume"] = "local" });
-        using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{id}/probe");
+        using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{id}/probe");
         var task = await ClaimAsync(world, agent);
         world.Clock.Advance(TimeSpan.FromMinutes(11));
         await DeclareCapacityAsync(world, agent);
-        using var capacity = await setup.Admin.GetAsync($"/api/v1/storage/connections/{id}/capacity");
+        using var capacity = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{id}/capacity");
         Assert.Equal("CapacityUnavailable", AgentWorld.ReadJson(capacity).GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, AgentWorld.ReadJson(capacity).GetProperty("totalBytes").ValueKind);
         using var stale = await CompleteAsync(world, agent, task);
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
-        using var next = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{id}/probe");
+        using var next = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{id}/probe");
         Assert.Equal(HttpStatusCode.Accepted, next.StatusCode);
         Assert.NotEqual(task.TaskId, AgentWorld.ReadJson(next).GetProperty("taskId").GetGuid());
     }
@@ -826,7 +810,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         Assert.Equal("storage.capacity-probe", CapacityProbeProtocol.Capability);
         await DeclareCapacityAsync(world, agent);
         var id = await AddConnectionAsync(world, setup, "local", new() { ["volume"] = "local" });
-        using var probe = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{id}/probe");
+        using var probe = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{id}/probe");
         Assert.Equal(HttpStatusCode.Accepted, probe.StatusCode);
         Assert.Equal("capacity-probe", CapacityProbeProtocol.TaskType);
         Assert.Equal(agent.AgentId, (await ClaimAsync(world, agent)).AgentId);
@@ -851,11 +835,11 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             var writer = first.AgentId.CompareTo(second.AgentId) > 0 ? first : second;
             var other = writer == first ? second : first;
             var connection = await AddConnectionAsync(world, setup, "local", new() { ["volume"] = "writer-disk" }, defaultConnection);
-            using (var ambiguous = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connection}/probe"))
+            using (var ambiguous = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connection}/probe"))
                 Assert.Equal("CapacityUnavailable", AgentWorld.ReadJson(ambiguous).GetProperty("status").GetString());
             await AddWriterAsync(world, setup, writer, defaultConnection ? null : connection);
             world.Clock.Advance(TimeSpan.FromSeconds(1));
-            using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connection}/probe");
+            using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connection}/probe");
             Assert.Equal(HttpStatusCode.Accepted, queued.StatusCode);
             using (var wrongHost = await world.PollAsync(other))
                 Assert.Empty(AgentWorld.ReadJson(wrongHost).GetProperty("tasks").EnumerateArray());
@@ -868,13 +852,13 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             Assert.Contains(measured.GetProperty("status").GetString(), new[] { "Available", "Warning", "Critical" });
             world.Clock.Advance(TimeSpan.FromSeconds(121));
             await DeclareCapacityAsync(world, other);
-            using (var unavailable = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connection}/probe"))
+            using (var unavailable = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connection}/probe"))
                 Assert.Equal("CapacityUnavailable", AgentWorld.ReadJson(unavailable).GetProperty("status").GetString());
             using (var wrongHost = await world.PollAsync(other))
                 Assert.Empty(AgentWorld.ReadJson(wrongHost).GetProperty("tasks").EnumerateArray());
             await DeclareCapacityAsync(world, writer);
             await AddWriterAsync(world, setup, other, defaultConnection ? null : connection);
-            using var multipleWriters = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connection}/probe");
+            using var multipleWriters = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connection}/probe");
             Assert.Equal("Pending", AgentWorld.ReadJson(multipleWriters).GetProperty("status").GetString());
             Assert.Equal(writer.AgentId, (await ClaimAsync(world, writer)).AgentId);
             Assert.Equal(other.AgentId, (await ClaimAsync(world, other)).AgentId);
@@ -894,15 +878,15 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         await AddWriterAsync(world, setup, first, null);
         await AddWriterAsync(world, setup, second, null);
 
-        using (var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connection}/probe"))
+        using (var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connection}/probe"))
             Assert.Equal("Pending", AgentWorld.ReadJson(queued).GetProperty("status").GetString());
         var firstTask = await ClaimAsync(world, first);
         var secondTask = await ClaimAsync(world, second);
         using (await CompleteAsync(world, second, secondTask, free: 30)) { }
-        using (var waiting = await setup.Admin.GetAsync($"/api/v1/storage/connections/{connection}/capacity"))
+        using (var waiting = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connection}/capacity"))
             Assert.Equal("Pending", AgentWorld.ReadJson(waiting).GetProperty("status").GetString());
         using (await CompleteAsync(world, first, firstTask, free: 80)) { }
-        using (var done = await setup.Admin.GetAsync($"/api/v1/storage/connections/{connection}/capacity"))
+        using (var done = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connection}/capacity"))
         {
             var capacity = AgentWorld.ReadJson(done);
             Assert.Equal("Available", capacity.GetProperty("status").GetString());
@@ -911,10 +895,10 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
 
         world.Clock.Advance(TimeSpan.FromSeconds(121));
         await DeclareCapacityAsync(world, first);
-        using (var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connection}/probe"))
+        using (var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connection}/probe"))
             Assert.Equal("Pending", AgentWorld.ReadJson(queued).GetProperty("status").GetString());
         using (await CompleteAsync(world, first, await ClaimAsync(world, first), free: 80)) { }
-        using var final = await setup.Admin.GetAsync($"/api/v1/storage/connections/{connection}/capacity");
+        using var final = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connection}/capacity");
         Assert.Equal(80, AgentWorld.ReadJson(final).GetProperty("freeBytes").GetInt64());
     }
 
@@ -948,12 +932,12 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         if (document is not null)
             await world.Factory.Services.GetRequiredService<BackupPlatform.SecretProviders.Abstractions.ISecretStore>()
                 .SetAsync(new BackupPlatform.SecretProviders.Abstractions.SecretReference(reference), new BackupPlatform.SecretProviders.Abstractions.SecretValue(document), default);
-        using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/v1/storage/connections/{connection}/probe");
+        using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connection}/probe");
         Assert.Equal(HttpStatusCode.Accepted, queued.StatusCode);
         using var poll = await world.PollAsync(agent);
         Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
         Assert.Empty(AgentWorld.ReadJson(poll).GetProperty("tasks").EnumerateArray());
-        using var capacity = await setup.Admin.GetAsync($"/api/v1/storage/connections/{connection}/capacity");
+        using var capacity = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connection}/capacity");
         Assert.Equal("CapacityUnavailable", AgentWorld.ReadJson(capacity).GetProperty("status").GetString());
         Assert.Equal(CapacityProbeFailureCodes.AuthenticationFailed, AgentWorld.ReadJson(capacity).GetProperty("errorMessage").GetString());
     }
@@ -1021,7 +1005,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             while (true)
             {
                 stop.Token.ThrowIfCancellationRequested();
-                using var response = await setup.Admin.GetAsync($"/api/v1/storage/connections/{connectionId}/capacity");
+                using var response = await setup.Admin.GetAsync($"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/capacity");
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
                 var capacity = AgentWorld.ReadJson(response);
                 if (capacity.GetProperty("status").GetString() != "Pending") return capacity;

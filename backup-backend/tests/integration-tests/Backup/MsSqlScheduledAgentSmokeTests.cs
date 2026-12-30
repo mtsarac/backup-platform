@@ -2,7 +2,9 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Domain.Backups;
 using BackupPlatform.IntegrationTests.Scheduling;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Xunit.Abstractions;
 
@@ -65,8 +67,8 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
 
         var instants = runs.Select(r => r.GetProperty("scheduledFor").GetDateTimeOffset()).ToList();
         Assert.Equal(instants.Count, instants.Distinct().Count());
-        var occurrences = await OccurrencesAsync(tenant, jobId);
-        Assert.Equal(runs.Count, occurrences.Count(o => o.GetProperty("outcome").GetString() == "RunCreated"));
+        var occurrences = await OccurrencesAsync(database, jobId);
+        Assert.Equal(runs.Count, occurrences.Count(o => o.Outcome == BackupOccurrenceOutcome.RunCreated));
         Assert.Equal(runs.Count(r => Status(r) == "Succeeded"), await sql.FullBackupCountAsync());
         Assert.Equal(runs.Count(r => Status(r) == "Succeeded"), Directory.GetFiles(host.StorageDirectory, "*", SearchOption.AllDirectories).Length);
         Assert.Empty(await QuartzNode.WakeUpsAsync(database, jobId));
@@ -114,19 +116,19 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
         await DisableAsync(tenant, jobId);
         runs = await WaitForRunsAsync(tenant, jobId, host, all => all.All(IsTerminal));
 
-        var missed = (await OccurrencesAsync(tenant, jobId)).Where(o => o.GetProperty("scheduledAt").GetDateTimeOffset() <= restartAt).ToList();
+        var missed = (await OccurrencesAsync(database, jobId)).Where(o => o.ScheduledAt <= restartAt).ToList();
         Assert.True(missed.Count >= 2, $"at least two occurrences must have passed while down; saw {missed.Count}");
-        var latestMissed = missed.Max(o => o.GetProperty("scheduledAt").GetDateTimeOffset());
+        var latestMissed = missed.Max(o => o.ScheduledAt);
         var catchUp = Assert.Single(runs, run => run.GetProperty("scheduledFor").GetDateTimeOffset() <= restartAt);
         Assert.Equal(latestMissed, catchUp.GetProperty("scheduledFor").GetDateTimeOffset());
         Assert.Equal("Succeeded", Status(catchUp));
         Assert.Equal("Scheduled", catchUp.GetProperty("triggerType").GetString());
-        Assert.Equal(missed.Count - 1, missed.Count(o => o.GetProperty("outcome").GetString() is "MissedSuperseded" or "MissedGraceExpired"));
-        Assert.All(missed.Where(o => o.GetProperty("outcome").GetString() != "RunCreated"), o => Assert.Equal(JsonValueKind.Null, o.GetProperty("runId").ValueKind));
+        Assert.Equal(missed.Count - 1, missed.Count(o => o.Outcome is BackupOccurrenceOutcome.MissedSuperseded or BackupOccurrenceOutcome.MissedGraceExpired));
+        Assert.All(missed.Where(o => o.Outcome != BackupOccurrenceOutcome.RunCreated), o => Assert.Null(o.RunId));
         Assert.True(catchUp.GetProperty("scheduleDelaySeconds").GetDouble() >= 1, "created after the outage, not on time");
         Assert.Equal(runs.Count(run => Status(run) == "Succeeded"), await sql.FullBackupCountAsync());
         output.WriteLine("Restart smoke: backend down {0:F0}s, {1} occurrences passed ({2}); after restart ONE catch-up run for {3:O}, the others recorded Missed*, run Succeeded on the real agent; {4} SQL backup(s).",
-            (restartAt - shutdownAt).TotalSeconds, missed.Count, string.Join(",", missed.Select(o => o.GetProperty("outcome").GetString())), latestMissed, await sql.FullBackupCountAsync());
+            (restartAt - shutdownAt).TotalSeconds, missed.Count, string.Join(",", missed.Select(o => o.Outcome.ToString())), latestMissed, await sql.FullBackupCountAsync());
     }
 
 
@@ -146,27 +148,26 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
         var jobId = job.GetProperty("id").GetGuid();
 
         await WaitForRunsAsync(tenant, jobId, host, runs => runs.Any(run => Status(run) is "Running"));
-        await WaitForOccurrencesAsync(tenant, jobId, host, occurrences => occurrences.Count(o => o.GetProperty("outcome").GetString() == "SkippedOverlap") >= 3);
+        await WaitForOccurrencesAsync(database, jobId, host, occurrences => occurrences.Count(o => o.Outcome == BackupOccurrenceOutcome.SkippedOverlap) >= 3);
         await DisableAsync(tenant, jobId);
         var runs = await WaitForRunsAsync(tenant, jobId, host, all => all.All(IsTerminal));
-        var occurrences = await OccurrencesAsync(tenant, jobId);
+        var occurrences = await OccurrencesAsync(database, jobId);
 
         var intervals = runs.Select(run => (Id: run.GetProperty("id").GetGuid(), Created: run.GetProperty("createdAt").GetDateTimeOffset(),
             Completed: run.GetProperty("completedAt").GetDateTimeOffset())).OrderBy(interval => interval.Created).ToList();
         for (var index = 1; index < intervals.Count; index++)
             Assert.True(intervals[index].Created >= intervals[index - 1].Completed, $"run {intervals[index].Id} was created while {intervals[index - 1].Id} was still active");
         var first = intervals[0];
-        var skipped = occurrences.Where(o => o.GetProperty("outcome").GetString() == "SkippedOverlap").ToList();
-        Assert.Contains(skipped, o => o.GetProperty("runId").GetGuid() == first.Id);
+        var skipped = occurrences.Where(o => o.Outcome == BackupOccurrenceOutcome.SkippedOverlap).ToList();
+        Assert.Contains(skipped, o => o.RunId == first.Id);
         Assert.All(skipped, o =>
         {
-            var blocking = intervals.Single(interval => interval.Id == o.GetProperty("runId").GetGuid());
-            var decided = o.GetProperty("decidedAt").GetDateTimeOffset();
-            Assert.True(decided >= blocking.Created && decided <= blocking.Completed, "a skip must name the run that was active when it was decided");
-            Assert.Equal("active_run", o.GetProperty("reason").GetString());
+            var blocking = intervals.Single(interval => interval.Id == o.RunId!.Value);
+            Assert.True(o.DecidedAt >= blocking.Created && o.DecidedAt <= blocking.Completed, "a skip must name the run that was active when it was decided");
+            Assert.Equal("active_run", o.Reason);
         });
         Assert.All(runs, run => Assert.Equal("Succeeded", Status(run)));
-        Assert.Equal(runs.Count, occurrences.Count(o => o.GetProperty("outcome").GetString() == "RunCreated"));
+        Assert.Equal(runs.Count, occurrences.Count(o => o.Outcome == BackupOccurrenceOutcome.RunCreated));
         Assert.Equal(runs.Count, await sql.FullBackupCountAsync());
         Assert.Equal(runs.Count, Directory.GetFiles(host.StorageDirectory, "*", SearchOption.AllDirectories).Length);
         output.WriteLine("Skip smoke: first real backup ran {0:F1}s; {1} occurrence(s) recorded SkippedOverlap while a run was active; {2} run(s), never overlapping; {2} SQL backup(s).",
@@ -234,11 +235,11 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
         return AgentWorld.ReadJson(response).GetProperty("items").EnumerateArray().OrderBy(run => run.GetProperty("createdAt").GetDateTimeOffset()).ToList();
     }
 
-    private static async Task<List<JsonElement>> OccurrencesAsync(TenantSetup tenant, Guid jobId)
+    private static async Task<List<BackupScheduleOccurrence>> OccurrencesAsync(PostgreSqlFixture database, Guid jobId)
     {
-        using var response = await tenant.Admin.GetAsync($"/api/tenants/{tenant.Tenant.Id.Value}/backup-jobs/{jobId}/schedule/occurrences?limit=100");
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        return AgentWorld.ReadJson(response).EnumerateArray().OrderBy(o => o.GetProperty("scheduledAt").GetDateTimeOffset()).ToList();
+        await using var context = database.CreatePlatformContext();
+        return await context.BackupScheduleOccurrences.AsNoTracking().Where(o => o.JobId == jobId)
+            .OrderBy(o => o.ScheduledAt).ToListAsync();
     }
 
     private static async Task<List<JsonElement>> WaitForRunsAsync(TenantSetup tenant, Guid jobId, AgentHostSmokeProcess host, Func<List<JsonElement>, bool> reached)
@@ -261,7 +262,7 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
         }
     }
 
-    private static async Task<List<JsonElement>> WaitForOccurrencesAsync(TenantSetup tenant, Guid jobId, AgentHostSmokeProcess host, Func<List<JsonElement>, bool> reached)
+    private static async Task<List<BackupScheduleOccurrence>> WaitForOccurrencesAsync(PostgreSqlFixture database, Guid jobId, AgentHostSmokeProcess host, Func<List<BackupScheduleOccurrence>, bool> reached)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
         try
@@ -269,7 +270,7 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
             while (true)
             {
                 host.AssertAlive();
-                var occurrences = await OccurrencesAsync(tenant, jobId);
+                var occurrences = await OccurrencesAsync(database, jobId);
                 if (reached(occurrences)) return occurrences;
                 await Task.Delay(250, timeout.Token);
             }

@@ -1,6 +1,7 @@
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Identity;
+using BackupPlatform.Domain.Restores;
 using BackupPlatform.Domain.Tenancy;
 
 namespace BackupPlatform.Domain.Downloads;
@@ -17,9 +18,8 @@ public sealed class DownloadSession : ITenantOwned
         if (decrypted && artifact.Format != BackupArtifact.BpeFormat)
             throw new ArgumentException("Only an encrypted artifact can be downloaded decrypted.");
         if (id == Guid.Empty || userId == Guid.Empty || lifetime <= TimeSpan.Zero) throw new ArgumentException("Invalid download identity or lifetime.");
-        if (replica.TenantId != artifact.TenantId || replica.ArtifactId != artifact.Id || replica.Status != BackupReplicaStatus.Available ||
-            replica.VerificationState != "Verified" || replica.Checksum != artifact.ArtifactChecksum || replica.SizeBytes != artifact.SizeBytes ||
-            artifact.ChecksumAlgorithm != "sha256") throw new ArgumentException("The replica cannot be downloaded.");
+        if (replica.TenantId != artifact.TenantId || replica.ArtifactId != artifact.Id ||
+            !SoundCopy.IsSound(RestoreSource.From(artifact, replica), now)) throw new ArgumentException("The replica cannot be downloaded.");
         Id = id; TenantId = artifact.TenantId; ArtifactId = artifact.Id; ReplicaId = replica.Id; UserId = userId;
         Decrypted = decrypted; ShareId = shareId; IsSelection = isSelection; IsAutomaticReplica = isAutomaticReplica;
         SelectedPathsJson = selectedPathsJson; SelectedPathsSalt = selectedPathsSalt;
@@ -88,8 +88,7 @@ public sealed class DownloadSession : ITenantOwned
     {
         if (!IsPinned(now) || LeaseOwner != expectedOwner || TransferredBytes != 0 ||
             (State != DownloadState.Ready && State != DownloadState.Streaming) || newReplica.ExecutionLocation != BackupStorageExecutionLocation.Backend) return false;
-        if (newReplica.TenantId != TenantId || newReplica.ArtifactId != ArtifactId || newReplica.Status != BackupReplicaStatus.Available ||
-            newReplica.VerificationState != "Verified" || newReplica.Checksum != Checksum || newReplica.SizeBytes != SizeBytes) return false;
+        if (newReplica.TenantId != TenantId || newReplica.ArtifactId != ArtifactId || !IsSound(newReplica, now)) return false;
         ReplicaId = newReplica.Id;
         AgentId = newReplica.ExecutionLocation == BackupStorageExecutionLocation.Agent ? newReplica.OwningAgentId : null;
         StorageProvider = newReplica.StorageProvider;
@@ -103,8 +102,7 @@ public sealed class DownloadSession : ITenantOwned
         if (!IsAutomaticReplica || !IsPinned(now) || LeaseOwner != expectedOwner || TransferredBytes != 0 || State != DownloadState.Preparing ||
             agentId == Guid.Empty || (newReplica.ExecutionLocation == BackupStorageExecutionLocation.Agent
                 ? newReplica.OwningAgentId != agentId : !StorageProviderTypes.AgentTransfer(newReplica.StorageProvider))) return false;
-        if (newReplica.TenantId != TenantId || newReplica.ArtifactId != ArtifactId || newReplica.Status != BackupReplicaStatus.Available ||
-            newReplica.VerificationState != "Verified" || newReplica.Checksum != Checksum || newReplica.SizeBytes != SizeBytes) return false;
+        if (newReplica.TenantId != TenantId || newReplica.ArtifactId != ArtifactId || !IsSound(newReplica, now)) return false;
         ReplicaId = newReplica.Id;
         AgentId = agentId;
         StorageProvider = newReplica.StorageProvider;
@@ -121,8 +119,7 @@ public sealed class DownloadSession : ITenantOwned
     {
         if (!IsAutomaticReplica || !IsPinned(now) || LeaseOwner != expectedOwner || TransferredBytes != 0 || State != DownloadState.Preparing) return false;
         if (newReplica.ExecutionLocation != BackupStorageExecutionLocation.Backend) return false;
-        if (newReplica.TenantId != TenantId || newReplica.ArtifactId != ArtifactId || newReplica.Status != BackupReplicaStatus.Available ||
-            newReplica.VerificationState != "Verified" || newReplica.Checksum != Checksum || newReplica.SizeBytes != SizeBytes) return false;
+        if (newReplica.TenantId != TenantId || newReplica.ArtifactId != ArtifactId || !IsSound(newReplica, now)) return false;
         ReplicaId = newReplica.Id;
         AgentId = null;
         StorageProvider = newReplica.StorageProvider;
@@ -134,6 +131,11 @@ public sealed class DownloadSession : ITenantOwned
         FailureCode = null;
         return true;
     }
+
+    private bool IsSound(BackupReplica replica, DateTimeOffset now) =>
+        SoundCopy.IsSound(new RestoreSource("", "{}", replica.Status, replica.DeleteAfter, replica.VerificationState, replica.VerifiedAt,
+            replica.ChecksumAlgorithm, replica.Checksum.Length, replica.ExecutionLocation, replica.OwningAgentId, replica.StorageProvider,
+            replica.StorageTarget, replica.StorageConnectionId, replica.Checksum, replica.SizeBytes, Checksum, SizeBytes, "sha256"), now);
 
     public bool Expire(DateTimeOffset now)
     {

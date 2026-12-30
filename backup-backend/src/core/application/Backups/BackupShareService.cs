@@ -177,14 +177,6 @@ public sealed class BackupShareService(
         return await platformStore.ListPlatformAsync(tenantId, status, now, cancellationToken);
     }
 
-    public async Task<BackupShareView?> GetPlatformShareAsync(
-        Guid shareId,
-        CancellationToken cancellationToken)
-    {
-        var now = timeProvider.GetUtcNow();
-        return await platformStore.GetPlatformAsync(shareId, now, cancellationToken);
-    }
-
     public Task<PagedResult<DownloadAttemptView>> ListTenantDownloadAttemptsAsync(
         TenantId tenantId, DownloadAttemptFilter filter, ListQuery query, CancellationToken cancellationToken) =>
         store.ListDownloadAttemptsAsync(filter with { TenantId = tenantId }, query, cancellationToken);

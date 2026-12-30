@@ -134,7 +134,6 @@ public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : ICl
             ("GET", "/api/agent-dist/packages/{platform}"), ("HEAD", "/api/agent-dist/packages/{platform}"),
             ("GET", "/api/agent-dist/status"),
             ("GET", "/api/notifications/recipient/{route}"), ("POST", "/api/notifications/recipient/{route}"), ("GET", "/api/notifications/recipient/script.js"),
-            ("GET", "/api/tenants/{tenantId:guid}/storage-connections/google-drive/callback"),
             ("GET", "/api/platform/google-drive/oauth/callback"),
             ("POST", "/api/auth/passkeys/login/options"), ("POST", "/api/auth/passkeys/login"),
             ("GET", "/api/auth/email-recovery"), ("POST", "/api/auth/password-reset/request"),
@@ -154,10 +153,7 @@ public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : ICl
             ("POST", "/api/auth/passkeys/second-factor/options"), ("POST", "/api/auth/passkeys/second-factor"),
             ("GET", "/api/notifications/in-app/"), ("POST", "/api/notifications/in-app/{id:guid}/read"), ("POST", "/api/notifications/in-app/{id:guid}/recognize"),
             ("GET", "/api/me"), ("GET", "/api/me/tenants"),
-            ("GET", "/api/me/deletion"), ("POST", "/api/me/deletion"), ("DELETE", "/api/me/deletion"),
-            ("POST", "/api/backups/runs/{runId:guid}/pause"), ("POST", "/api/backups/runs/{runId:guid}/resume"),
-            ("GET", "/api/v1/backups/jobs/{id:guid}/health"), ("GET", "/api/v1/observability/health-summary"),
-            ("GET", "/api/v1/storage/connections/{id:guid}/capacity"), ("POST", "/api/v1/storage/connections/{id:guid}/probe")
+            ("GET", "/api/me/deletion"), ("POST", "/api/me/deletion"), ("DELETE", "/api/me/deletion")
         };
         var artifactContent = new HashSet<(string Method, string Pattern)>
         {

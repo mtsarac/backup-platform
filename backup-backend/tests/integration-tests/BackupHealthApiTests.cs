@@ -32,18 +32,12 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
         Assert.Equal(30, factors.GetProperty("replication").GetProperty("score").GetInt32());
         Assert.Equal(20, factors.GetProperty("restoreVerification").GetProperty("score").GetInt32());
         Assert.Equal(10, factors.GetProperty("storageCapacity").GetProperty("score").GetInt32());
-        using var versioned = await scenario.Admin.GetAsync($"/api/v1/backups/jobs/{job}/health");
-        Assert.Equal(HttpStatusCode.OK, versioned.StatusCode);
-        Assert.Equal(100, AgentWorld.ReadJson(versioned).GetProperty("score").GetInt32());
         using var summary = await scenario.Admin.GetAsync(scenario.Root + "/observability/health-summary");
         var json = AgentWorld.ReadJson(summary);
         Assert.Equal(1, json.GetProperty("totalJobs").GetInt32());
         Assert.Equal(100, json.GetProperty("averageScore").GetDouble());
         Assert.Equal(1, json.GetProperty("healthy").GetInt32());
         Assert.Equal(job, Assert.Single(json.GetProperty("jobs").EnumerateArray()).GetProperty("jobId").GetGuid());
-        using var summaryV1 = await scenario.Admin.GetAsync($"/api/v1/observability/health-summary?tenantId={scenario.Setup.Tenant.Id.Value}");
-        Assert.Equal(HttpStatusCode.OK, summaryV1.StatusCode);
-        Assert.Equal(100, AgentWorld.ReadJson(summaryV1).GetProperty("averageScore").GetDouble());
     }
 
     [Fact]
@@ -104,7 +98,7 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
         Assert.Equal(status, factor.GetProperty("status").GetString());
         await using var db = fixture.CreatePlatformContext();
         var connection = await db.StorageConnections.Where(c => c.TenantId == scenario.Setup.Tenant.Id && c.ProviderType == "local" && c.IsDefault).Select(c => c.Id).SingleAsync();
-        using var capacity = await scenario.Admin.GetAsync($"/api/v1/storage/connections/{connection}/capacity");
+        using var capacity = await scenario.Admin.GetAsync(scenario.Root + $"/storage-connections/{connection}/capacity");
         Assert.Equal(status, AgentWorld.ReadJson(capacity).GetProperty("status").GetString());
     }
 
@@ -184,41 +178,6 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
     }
 
     [Fact]
-    public async Task VersionedHealthAllowsMembersAndPlatformSupport()
-    {
-        await using var scenario = await CreateScenarioAsync();
-        var job = await scenario.CreateJobAsync();
-        var account = await scenario.World.SeedUserAsync();
-        await scenario.World.GrantAsync(scenario.Setup.Tenant, account);
-        var member = await scenario.World.SignInAsync(account);
-        var platform = await scenario.World.SignInAsync(await scenario.World.SeedUserAsync(platformAdmin: true));
-        var jobPath = $"/api/v1/backups/jobs/{job}/health";
-        var summaryPath = $"/api/v1/observability/health-summary?tenantId={scenario.Setup.Tenant.Id.Value}";
-
-        using var jobResponse = await member.GetAsync(jobPath);
-        using var summaryResponse = await member.GetAsync(summaryPath);
-        Assert.Equal(HttpStatusCode.OK, jobResponse.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, summaryResponse.StatusCode);
-        using var platformJob = await platform.GetAsync(jobPath);
-        using var platformSummary = await platform.GetAsync(summaryPath);
-        Assert.Equal(HttpStatusCode.OK, platformJob.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, platformSummary.StatusCode);
-
-        using var missingTenant = await platform.GetAsync($"/api/v1/observability/health-summary?tenantId={Guid.NewGuid()}");
-        Assert.Equal(HttpStatusCode.NotFound, missingTenant.StatusCode);
-        await using (var context = fixture.CreatePlatformContext())
-        {
-            var membership = await context.TenantMemberships.SingleAsync(row => row.TenantId == scenario.Setup.Tenant.Id && row.UserId == account.UserId);
-            context.TenantMemberships.Remove(membership);
-            await context.SaveChangesAsync();
-        }
-        using var revokedJob = await member.GetAsync(jobPath);
-        using var revokedSummary = await member.GetAsync(summaryPath);
-        Assert.Equal(HttpStatusCode.NotFound, revokedJob.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, revokedSummary.StatusCode);
-    }
-
-    [Fact]
     public async Task MissingEvidenceIsTruthfulTenantIsolatedAndNeverBlocksManualOrScheduledRuns()
     {
         await using var scenario = await CreateScenarioAsync();
@@ -230,15 +189,13 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
         var viewer = await scenario.SessionAsync();
         using var read = await viewer.GetAsync(scenario.Root + $"/backup-jobs/{job}/health");
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
-        using var anonymous = await scenario.World.Anonymous.GetAsync($"/api/v1/backups/jobs/{job}/health");
+        using var anonymous = await scenario.World.Anonymous.GetAsync(scenario.Root + $"/backup-jobs/{job}/health");
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
         var other = await scenario.World.CreateTenantAsync();
         using var hidden = await other.Admin.GetAsync(BackupApiScenario.RootOf(other) + $"/backup-jobs/{job}/health");
-        using var hiddenV1 = await other.Admin.GetAsync($"/api/v1/backups/jobs/{job}/health");
-        using var deniedSummary = await other.Admin.GetAsync($"/api/v1/observability/health-summary?tenantId={scenario.Setup.Tenant.Id.Value}");
+        using var deniedSummary = await other.Admin.GetAsync(scenario.Root + "/observability/health-summary");
         Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, hiddenV1.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, deniedSummary.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, deniedSummary.StatusCode);
         using var empty = await other.Admin.GetAsync(BackupApiScenario.RootOf(other) + "/observability/health-summary");
         var summary = AgentWorld.ReadJson(empty);
         Assert.Equal(0, summary.GetProperty("totalJobs").GetInt32());
@@ -335,7 +292,7 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
             db.StorageCapacityTasks.Add(new StorageCapacityTask(scenario.Setup.Tenant.Id, connection, scenario.Agent.AgentId, scenario.Clock.GetUtcNow().AddMinutes(-11)));
             await db.SaveChangesAsync();
         }
-        using var capacity = await scenario.Admin.GetAsync($"/api/v1/storage/connections/{connection}/capacity");
+        using var capacity = await scenario.Admin.GetAsync(scenario.Root + $"/storage-connections/{connection}/capacity");
         Assert.Equal(HttpStatusCode.OK, capacity.StatusCode);
         Assert.Equal("CapacityUnavailable", AgentWorld.ReadJson(capacity).GetProperty("status").GetString());
         Assert.Equal(JsonValueKind.Null, AgentWorld.ReadJson(capacity).GetProperty("totalBytes").ValueKind);

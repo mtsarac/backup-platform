@@ -28,10 +28,7 @@ def schedule(t, fa):
         while time.time() < end and len(runs) < 2:
             time.sleep(10); runs = [r for r in t.call("GET", f"/backup-jobs/{job['id']}/runs") if True] if isinstance(t.call("GET", f"/backup-jobs/{job['id']}/runs"), list) else t.call("GET", f"/backup-jobs/{job['id']}/runs")["items"]
         assert len(runs) >= 2, f"expected >=2 scheduled runs within 200s, got {len(runs)}"
-        occ = t.call("GET", f"/backup-jobs/{job['id']}/schedule/occurrences")
-        occ = occ["items"] if isinstance(occ, dict) else occ
-        assert occ and all(o["Outcome" if "Outcome" in o else "outcome"] for o in occ)
-        return {"runs": len(runs), "occurrences": len(occ)}
+        return {"runs": len(runs)}
     finally:
         t.call("DELETE", f"/backup-jobs/{job['id']}/schedule", expect=(200, 204, 404)); t.call("POST", f"/backup-jobs/{job['id']}/disable", expect=(200, 204, 404))
 

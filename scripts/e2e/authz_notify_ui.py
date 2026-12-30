@@ -91,7 +91,7 @@ def probes():
         ("token.get", "GET", f"/agent-enrollment-tokens/{tk}", None), ("token.revoke", "DELETE", f"/agent-enrollment-tokens/{tk}", None),
         ("job.get", "GET", f"/backup-jobs/{j}", None), ("job.put", "PUT", f"/backup-jobs/{j}", job_body),
         ("job.schedule.put", "PUT", f"/backup-jobs/{j}/schedule", {"cron": "0 3 * * *"}), ("job.schedule.delete", "DELETE", f"/backup-jobs/{j}/schedule", None),
-        ("job.occurrences", "GET", f"/backup-jobs/{j}/schedule/occurrences", None), ("job.retention", "PUT", f"/backup-jobs/{j}/retention", {"enabled": False}),
+        ("job.retention", "PUT", f"/backup-jobs/{j}/retention", {"enabled": False}),
         ("job.disable", "POST", f"/backup-jobs/{j}/disable", {}), ("job.enable", "POST", f"/backup-jobs/{j}/enable", {}),
         ("job.run", "POST", f"/backup-jobs/{j}/runs", {}), ("job.runs", "GET", f"/backup-jobs/{j}/runs", None), ("job.health", "GET", f"/backup-jobs/{j}/health", None),
         ("job.bw", "PUT", f"/upload-bandwidth/jobs/{j}", {"bytesPerSecond": 1000000}),
@@ -118,9 +118,9 @@ def probes():
     ]
 
 
-LISTS = ["/agents", "/agents/connectivity-summary", "/backup-jobs", "/backup-runs", "/backup-artifacts", "/restores", "/storage-connections", "/storage-quota",
+LISTS = ["/agents", "/backup-jobs", "/backup-runs", "/backup-artifacts", "/restores", "/storage-connections", "/storage-quota",
          "/notifications/channels", "/notifications/deliveries", "/notifications/policy", "/agent-enrollment-tokens", "/agent-enrollment", "/dashboard",
-         "/observability/health-summary", "/reports/backups", "/discovery/instances", "/discovery/agents", "/bandwidth-profiles", "/upload-bandwidth",
+         "/observability/health-summary", "/discovery/instances", "/discovery/agents", "/bandwidth-profiles", "/upload-bandwidth",
          "/encryption", "/context"]
 
 
@@ -156,12 +156,6 @@ def tenancy():
                 OBS.append(f"{label} answers 200 with an empty list for a foreign id (no data, but not 404)"); continue
             if r.status_code not in want or leaks(r.text):
                 bad.append(f"{label} via {'B' if pref == TB else 'A'} prefix -> {r.status_code} leak={leaks(r.text)} {r.text[:120]}")
-    extra = [("GET", f"/api/v1/backups/jobs/{F['job']['id']}/health", None), ("GET", f"/api/v1/observability/health-summary?tenantId={TA}", None),
-             ("GET", f"/api/v1/storage/connections/{F['conn']}/capacity", None), ("POST", f"/api/v1/storage/connections/{F['conn']}/probe", {}),
-             ("POST", f"/api/backups/runs/{F['run']}/pause", {}), ("POST", f"/api/backups/runs/{F['run']}/resume", {})]
-    for m, p, body in extra:
-        r = call(tb.s, m, p, body); n += 1
-        if r.status_code not in (403, 404) or leaks(r.text): bad.append(f"{m} {p.split('?')[0]} -> {r.status_code} {r.text[:120]}")
     for p in LISTS:
         r = call(tb.s, "GET", f"/api/tenants/{TB}{p}"); n += 1
         if r.status_code != 200 or leaks(r.text): bad.append(f"list {p} via B -> {r.status_code} leak={leaks(r.text)}")
@@ -209,7 +203,7 @@ def role_matrix():
         ("quota/bandwidth", "GET", "/storage-quota", None, V), ("quota/bandwidth", "GET", "/upload-bandwidth", None, V), ("quota/bandwidth", "PUT", "/upload-bandwidth/tenant", {}, A),
         ("quota/bandwidth", "POST", "/bandwidth-profiles", {}, A), ("quota/bandwidth", "GET", "/bandwidth-profiles", None, V),
         ("encryption", "GET", "/encryption", None, A), ("encryption", "PUT", "/encryption/recovery-key", {}, A),
-        ("reports", "GET", "/reports/backups", None, V), ("reports", "GET", "/dashboard", None, V), ("reports", "GET", "/context", None, V),
+        ("reports", "GET", "/dashboard", None, V), ("reports", "GET", "/context", None, V),
     ]
 
 
@@ -273,7 +267,7 @@ def unauth_csrf():
     tokens = anon.get(BASE + "/api/auth/antiforgery").json(); anon.headers[tokens["headerName"]] = tokens["requestToken"]
     for m, p in [("GET", f"/api/tenants/{TA}/agents"), ("GET", f"/api/tenants/{TA}/backup-jobs"), ("POST", f"/api/tenants/{TA}/backup-jobs"), ("GET", "/api/me"),
                  ("GET", "/api/me/tenants"), ("GET", "/api/platform/users"), ("GET", "/api/platform/audit"), ("POST", "/api/auth/logout"),
-                 ("GET", f"/api/v1/backups/jobs/{guid()}/health"), ("POST", f"/api/backups/runs/{guid()}/pause"), ("GET", f"/api/tenants/{TA}/context")]:
+                 ("GET", f"/api/tenants/{TA}/context")]:
         r = call(anon, m, p, {} if m == "POST" else None)
         if r.status_code != 401: bad.append(f"anonymous {m} {p} -> {r.status_code}")
     bare = requests.Session(); bare.verify = False
@@ -292,7 +286,7 @@ def unauth_csrf():
     r = call(no_csrf(s), "POST", "/api/auth/logout")
     if r.status_code != 400: bad.append(f"logout without CSRF -> {r.status_code}")
     check(not bad, " | ".join(bad))
-    return {"anonymous_routes": 11}
+    return {"anonymous_routes": 9}
 
 
 @scenario("authz/8.4 platform-admin routes refused to tenant users; admin has no implicit tenant role")

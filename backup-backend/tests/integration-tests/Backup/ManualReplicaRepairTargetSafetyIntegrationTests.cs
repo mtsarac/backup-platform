@@ -1,6 +1,7 @@
 using BackupPlatform.Agents.Capabilities;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Contracts.Backups;
+using BackupPlatform.Domain.Restores;
 using BackupPlatform.Domain.Capabilities;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.StorageProviders.Abstractions;
@@ -455,7 +456,8 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         await using var context = fixture.CreatePlatformContext();
         var target = Assert.Single(await context.BackupReplicas.Where(r => r.TenantId == setup.Agent.TenantId && r.Key == operation.TargetKey).ToListAsync());
         Assert.True(BackupReplicaStorage.Occupies(target.Status));
-        Assert.False(target.IsRestorable(now));
+        var targetArtifact = await context.BackupArtifacts.SingleAsync(a => a.Id == target.ArtifactId);
+        Assert.False(SoundCopy.IsSound(RestoreSource.From(targetArtifact, target), now));
     }
 
     [Fact]

@@ -8,7 +8,6 @@ using BackupPlatform.Domain.Tenancy;
 namespace BackupPlatform.Application.Backups;
 
 public sealed record CreateBackupShareRequest(
-    Guid? ArtifactId = null,
     int? DurationHours = null,
     TimeSpan? Duration = null,
     string? Reason = null);
@@ -167,10 +166,6 @@ public interface IBackupSharePlatformStore
     Task<IReadOnlyList<BackupShareView>> ListPlatformAsync(
         TenantId? tenantId,
         BackupShareStatus? status,
-        DateTimeOffset now,
-        CancellationToken cancellationToken);
-    Task<BackupShareView?> GetPlatformAsync(
-        Guid shareId,
         DateTimeOffset now,
         CancellationToken cancellationToken);
     Task<PagedResult<DownloadAttemptView>> ListPlatformDownloadAttemptsAsync(

@@ -182,7 +182,7 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.NotEqual(shareId1, shareId2);
 
             using var artifactSharesResponse = await scenario.Admin.GetAsync(
-                $"{scenario.Root}/backup-artifacts/{artifactId}/shares");
+                $"{scenario.Root}/backup-shares?artifactId={artifactId}");
             Assert.Equal(HttpStatusCode.OK, artifactSharesResponse.StatusCode);
             var artifactSharesDoc = AgentWorld.ReadJson(artifactSharesResponse);
             var listForArtifact = artifactSharesDoc.EnumerateArray().ToList();
@@ -292,12 +292,6 @@ public sealed class BackupShareApiIntegrationTests(PostgreSqlFixture fixture) : 
             Assert.Equal(HttpStatusCode.OK, listExpiredResponse.StatusCode);
             var expiredShares = AgentWorld.ReadJson(listExpiredResponse).EnumerateArray().ToList();
             Assert.DoesNotContain(expiredShares, s => s.GetProperty("id").GetGuid() == shareId);
-
-            using var platformDetailResponse = await platformSession.GetAsync($"/api/platform/backup-shares/{shareId}");
-            Assert.Equal(HttpStatusCode.OK, platformDetailResponse.StatusCode);
-            var platformDetail = AgentWorld.ReadJson(platformDetailResponse);
-            Assert.Equal(shareId, platformDetail.GetProperty("id").GetGuid());
-            Assert.Equal("PlatformAdmin", platformDetail.GetProperty("createdByRole").GetString());
 
             using var tenantUserAdminListResponse = await scenario.Admin.GetAsync($"{scenario.Root}/backup-shares");
             Assert.Equal(HttpStatusCode.OK, tenantUserAdminListResponse.StatusCode);

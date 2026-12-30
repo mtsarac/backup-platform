@@ -14,7 +14,6 @@ public sealed class BackupsOpenApiContractTests
         { "/api/tenants/{tenantId}/backup-jobs/health-timeline", "get", "200" },
         { "/api/tenants/{tenantId}/backup-jobs/{jobId}/health", "get", "200" },
         { "/api/tenants/{tenantId}/observability/health-summary", "get", "200" },
-        { "/api/tenants/{tenantId}/backup-jobs/{jobId}/schedule/occurrences", "get", "200" },
         { "/api/tenants/{tenantId}/backup-jobs/{jobId}/enable", "post", "200" },
         { "/api/tenants/{tenantId}/backup-jobs/{jobId}/disable", "post", "200" },
         { "/api/tenants/{tenantId}/backup-jobs/{jobId}/runs", "post", "200" },

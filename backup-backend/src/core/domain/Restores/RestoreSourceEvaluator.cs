@@ -13,11 +13,13 @@ public sealed record RestoreSourceDecision(RestoreSourceRejection? Rejection, Re
 
 public readonly record struct RestoreSource(string BackupType, string SourceMetadataJson, BackupReplicaStatus Status, DateTimeOffset? DeleteAfter,
     string VerificationState, DateTimeOffset? VerifiedAt, string ChecksumAlgorithm, int ChecksumLength, BackupStorageExecutionLocation ExecutionLocation,
-    Guid? OwningAgentId, string StorageProvider, string StorageTarget, Guid StorageConnectionId)
+    Guid? OwningAgentId, string StorageProvider, string StorageTarget, Guid StorageConnectionId,
+    string Checksum, long SizeBytes, string ArtifactChecksum, long ArtifactSizeBytes, string ArtifactChecksumAlgorithm)
 {
     public static RestoreSource From(BackupArtifact artifact, BackupReplica replica) => new(artifact.BackupType, artifact.SourceMetadataJson, replica.Status,
         replica.DeleteAfter, replica.VerificationState, replica.VerifiedAt, replica.ChecksumAlgorithm, replica.Checksum.Length, replica.ExecutionLocation,
-        replica.OwningAgentId, replica.StorageProvider, replica.StorageTarget, replica.StorageConnectionId);
+        replica.OwningAgentId, replica.StorageProvider, replica.StorageTarget, replica.StorageConnectionId,
+        replica.Checksum, replica.SizeBytes, artifact.ArtifactChecksum, artifact.SizeBytes, artifact.ChecksumAlgorithm);
 }
 
 public static class RestoreSourceEvaluator
@@ -37,11 +39,10 @@ public static class RestoreSourceEvaluator
     {
         if (!allowChainTypes && source.BackupType != BackupTypes.Full) return RestoreSourceDecision.Reject(RestoreSourceRejection.BackupTypeUnsupported);
         if (BackupArtifactEngine.Read(source.SourceMetadataJson) is null) return RestoreSourceDecision.Reject(RestoreSourceRejection.BackupTypeUnsupported);
-        if (source.Status != BackupReplicaStatus.Available &&
-            !(source.Status == BackupReplicaStatus.DeletePending && source.DeleteAfter > now))
+        if (!SoundCopy.HasUsableState(source, now))
             return RestoreSourceDecision.Reject(RestoreSourceRejection.ReplicaNotRestorable);
-        if (source.VerificationState != "Verified" || source.VerifiedAt is null) return RestoreSourceDecision.Reject(RestoreSourceRejection.ReplicaNotVerified);
-        if (source.ChecksumAlgorithm != "sha256" || source.ChecksumLength != 64) return RestoreSourceDecision.Reject(RestoreSourceRejection.ChecksumUnavailable);
+        if (!SoundCopy.IsVerified(source)) return RestoreSourceDecision.Reject(RestoreSourceRejection.ReplicaNotVerified);
+        if (!SoundCopy.HasMatchingChecksum(source)) return RestoreSourceDecision.Reject(RestoreSourceRejection.ChecksumUnavailable);
         if (source.ExecutionLocation == BackupStorageExecutionLocation.Agent)
         {
             return source.OwningAgentId == targetAgent.Value
