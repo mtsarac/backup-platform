@@ -198,11 +198,10 @@ BackupPlatform.IntegrationTests.RetentionStoreQueryTests 9.8
 BackupPlatform.IntegrationTests.RetentionStoreRaceTests 58.4
 BackupPlatform.IntegrationTests.RuntimeRolePostureIntegrationTests 8.0
 BackupPlatform.IntegrationTests.Scheduling.BackupPlanPersistenceTests 0.3
-BackupPlatform.IntegrationTests.Scheduling.QuartzSchedulerTests 19.3
 BackupPlatform.IntegrationTests.Scheduling.ScheduleApiTests 52.3
 BackupPlatform.IntegrationTests.Scheduling.ScheduleAuditFindingsTests 2.9
+BackupPlatform.IntegrationTests.Scheduling.SchedulePlanChangeTests 2.2
 BackupPlatform.IntegrationTests.Scheduling.ScheduleRaceTests 31.8
-BackupPlatform.IntegrationTests.Scheduling.ScheduleSynchronizationTests 2.2
 BackupPlatform.IntegrationTests.Scheduling.ScheduledBackupHostTests 32.7
 BackupPlatform.IntegrationTests.Scheduling.ScheduledOccurrenceTests 6.4
 BackupPlatform.IntegrationTests.Scheduling.TypedScheduledOccurrenceTests 2.4

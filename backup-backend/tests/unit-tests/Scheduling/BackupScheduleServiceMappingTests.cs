@@ -76,23 +76,7 @@ public sealed class BackupScheduleServiceMappingTests
     }
 
     [Fact]
-    public void AJobNeedsAWakeUpOnlyWhileItIsScheduledAndItIsAimedAtItsNextOccurrence()
-    {
-        var schedule = BackupSchedule.Create(true, "0 * * * *", "UTC", TimeSpan.FromMinutes(30), Now);
-        var scheduled = Job(schedule);
-        var target = BackupScheduleService.TargetFor(scheduled, Clock);
-        Assert.NotNull(target);
-        Assert.Equal((scheduled.Id, scheduled.TenantId, new DateTimeOffset(2026, 10, 5, 9, 0, 0, TimeSpan.Zero), "Full:" + schedule.Fingerprint), (target.JobId, target.TenantId, target.FireAt, target.Fingerprint));
-
-        Assert.Null(BackupScheduleService.TargetFor(Job(null), Clock));
-        var disabled = Job(schedule);
-        disabled.Disable();
-        Assert.Null(BackupScheduleService.TargetFor(disabled, Clock));
-        Assert.Null(BackupScheduleService.TargetFor(Job(BackupSchedule.Create(false, "0 * * * *", "UTC", null, Now)), Clock));
-    }
-
-    [Fact]
-    public void TheViewShowsTheNextOccurrenceOnlyForAScheduledJobAndNeverTheWakeUp()
+    public void TheViewShowsTheNextOccurrenceOnlyForAScheduledJob()
     {
         var schedule = BackupSchedule.Create(true, "30 3 * * *", "Europe/Istanbul", TimeSpan.FromMinutes(90), Now);
         var view = BackupOrchestrator.ToView(Job(schedule, BackupOverlapPolicy.Queue), Clock);
@@ -105,7 +89,6 @@ public sealed class BackupScheduleServiceMappingTests
         job.Disable();
         Assert.Null(BackupOrchestrator.ToView(job, Clock).Plan!.Entries.Single().Schedule.NextOccurrenceAt);
         Assert.False(BackupOrchestrator.ToView(Job(null), Clock).Plan!.Entries.Single().Schedule.Enabled);
-        Assert.DoesNotContain("Fingerprint", string.Join(",", typeof(BackupScheduleView).GetProperties().Select(p => p.Name)));
     }
 
     [Fact]
