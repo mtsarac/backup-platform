@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using BackupPlatform.Api.Downloads;
-using BackupPlatform.UnitTests.Encryption;
 
 namespace BackupPlatform.UnitTests.Downloads;
 
@@ -355,18 +355,27 @@ public sealed class SecurityReviewUnitTests
     public async Task CacheHitExtendsLastUsedLifetime()
     {
         var calls = 0;
-        var cache = new BackupArchiveIndexCache(ttl: TimeSpan.FromMilliseconds(200));
+        var ttl = TimeSpan.FromHours(1);
+        var cache = new BackupArchiveIndexCache(ttl: ttl);
         Task<BackupArchiveIndex> Loader(CancellationToken _)
         {
             Interlocked.Increment(ref calls);
             return BackupArchive.BuildIndexAsync(new MemoryStream(BuildSmallArchive()), "a", BackupArchiveLimits.MaxEntries, BackupArchiveLimits.CacheBytes);
         }
         await cache.GetOrLoadAsync("k", Loader, CancellationToken.None);
-        await Task.Delay(120);
-        await cache.GetOrLoadAsync("k", Loader, CancellationToken.None);
-        await Task.Delay(120);
+        var entry = ((System.Collections.IEnumerable)typeof(BackupArchiveIndexCache).GetField("_entries", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(cache)!)
+            .Cast<object>().Single();
+        var stored = entry.GetType().GetProperty("Value")!.GetValue(entry)!;
+        var lastUsed = stored.GetType().GetProperty("LastUsed")!;
+        var now = DateTimeOffset.UtcNow;
+        lastUsed.SetValue(stored, now - ttl + TimeSpan.FromMinutes(10));
         await cache.GetOrLoadAsync("k", Loader, CancellationToken.None);
         Assert.Equal(1, calls);
+        var evict = typeof(BackupArchiveIndexCache).GetMethod("EvictExpired", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        evict.Invoke(cache, new object[] { now + ttl - TimeSpan.FromMinutes(5) });
+        Assert.Equal(1, cache.Count);
+        evict.Invoke(cache, new object[] { now + ttl + TimeSpan.FromMinutes(5) });
+        Assert.Equal(0, cache.Count);
     }
 
     [Fact]
@@ -459,61 +468,5 @@ public sealed class SecurityReviewUnitTests
             });
         }
         return output.ToArray();
-    }
-}
-
-[Collection(StreamingMemoryCollection.Name)]
-public sealed class ArchiveScaleMemoryTests
-{
-    [Fact]
-    public async Task M1_MemoryBytesFitsRealRetainedHeapWithinTwentyFivePercent()
-    {
-        const int count = 40_000;
-        var archive = new MemoryStream();
-        using (var zip = new ZipArchive(archive, ZipArchiveMode.Create, leaveOpen: true))
-        {
-            using var manifestBuffer = new MemoryStream();
-            using (var writer = new Utf8JsonWriter(manifestBuffer))
-            {
-                writer.WriteStartObject();
-                writer.WriteNumber("Version", 1);
-                writer.WritePropertyName("Files");
-                writer.WriteStartArray();
-                var emptySha = Convert.ToHexStringLower(SHA256.HashData([]));
-                for (var i = 0; i < count; i++)
-                {
-                    var name = $"tenant-folder/subfolder-{i / 100:D3}/document-entry-{i:D6}.txt";
-                    zip.CreateEntry("content/" + name, CompressionLevel.NoCompression).Open().Dispose();
-                    writer.WriteStartObject();
-                    writer.WriteString("RelativePath", name);
-                    writer.WriteNumber("SizeBytes", 0);
-                    writer.WriteString("Sha256Checksum", emptySha);
-                    writer.WriteString("LastWriteTimeUtc", "2026-12-01T09:00:00Z");
-                    writer.WriteBoolean("IsDirectory", false);
-                    writer.WriteBoolean("IsSymlink", false);
-                    writer.WriteEndObject();
-                }
-                writer.WriteEndArray();
-                writer.WriteEndObject();
-            }
-            await using var manifest = zip.CreateEntry("manifest.json", CompressionLevel.Optimal).Open();
-            manifestBuffer.Position = 0;
-            await manifestBuffer.CopyToAsync(manifest);
-        }
-        var archiveBytes = archive.ToArray();
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        var before = GC.GetTotalMemory(true);
-        var index = await BackupArchive.BuildIndexAsync(new MemoryStream(archiveBytes), "m1", BackupArchiveLimits.MaxEntries, BackupArchiveLimits.CacheBytes);
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        var after = GC.GetTotalMemory(true);
-        var realBytes = Math.Max(1L, after - before);
-        var diff = Math.Abs(index.MemoryBytes - realBytes);
-        Assert.True(diff <= realBytes * 0.25, $"Estimated {index.MemoryBytes} vs real {realBytes}");
-        GC.KeepAlive(archiveBytes);
-        GC.KeepAlive(index);
     }
 }

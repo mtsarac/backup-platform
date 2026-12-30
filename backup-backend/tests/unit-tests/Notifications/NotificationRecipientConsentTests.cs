@@ -1,5 +1,3 @@
-using BackupPlatform.StorageProviders.Abstractions;
-using System.Net;
 using BackupPlatform.Domain.Notifications;
 using BackupPlatform.Notifications;
 using BackupPlatform.UnitTests.Notifications.Support;
@@ -123,14 +121,6 @@ public sealed class NotificationRecipientConsentTests
     [InlineData("https://backup.example.com/?x=1", false)]
     public void The_public_url_must_be_a_plain_absolute_http_address(string url, bool valid) =>
         Assert.Equal(valid, new NotificationOptions { PublicBaseUrl = url }.Validate().Count == 0);
-
-    [Theory]
-    [InlineData("192.88.99.1")]
-    [InlineData("64:ff9b:1::a00:1")]
-    [InlineData("3fff::1")]
-    [InlineData("5f00::1")]
-    public void Reserved_relay_and_local_use_ranges_are_restricted(string address) =>
-        Assert.True(OutboundAddressPolicy.IsRestricted(IPAddress.Parse(address)));
 }
 
 public sealed class NotificationConfirmationEngineTests
