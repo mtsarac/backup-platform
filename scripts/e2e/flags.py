@@ -85,26 +85,6 @@ def smb_flag(t):
         if created: t.call("DELETE", f"/storage-connections/{created}")
         set_flags()
 
-@scenario("flags/size-anomaly-off-rejects-on-works")
-def size_anomaly_flag(t):
-    anomaly = "backup_size_anomaly"
-    policy = lambda: t.call("GET", "/notifications/policy")
-    keys = ("enabled", "eventTypes", "minimumSeverity", "channelKinds", "recoveryNotifications", "staleAfterHours", "agentOfflineAfterMinutes", "reminderIntervalHours", "maxNotificationsPerHour")
-    set_flags(sizeAnomaly=False)
-    original = None
-    try:
-        assert anomaly not in policy()["eventTypes"], "policy still lists the size anomaly event while off"
-        r = t.raw("PUT", "/notifications/policy", {"eventTypes": [anomaly]}); assert r.status_code == 404, f"size anomaly event accepted while off: {r.status_code}"
-        set_flags(sizeAnomaly=True)
-        original = {k: policy()[k] for k in keys}
-        r = t.raw("PUT", "/notifications/policy", {**original, "eventTypes": sorted({*original["eventTypes"], anomaly})})
-        assert r.status_code == 200, f"size anomaly event rejected while on: {r.status_code} {r.text[:200]}"
-        assert anomaly in policy()["eventTypes"], "policy hides the size anomaly event while on"
-        return {"offStatus": 404}
-    finally:
-        if original: t.raw("PUT", "/notifications/policy", original)
-        set_flags()
-
 @scenario("flags/replica-repair-default-on-off-rejects")
 def repair_flag(t):
     artifact = t.call("GET", "/backup-artifacts?pageSize=1")["items"][0]["id"]

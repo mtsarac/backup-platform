@@ -719,7 +719,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         var setup = await world.CreateTenantAsync();
         var agent = await ReadyAgentAsync(world, setup);
         var notifications = new BackupPlatform.IntegrationTests.Notifications.NotificationWorld(fixture);
-        await notifications.EnableAsync(setup.Tenant.Id, eventTypes: [BackupPlatform.Domain.Notifications.NotificationEventTypes.StorageCapacityCritical], severity: "warning");
+        await notifications.EnableAsync(setup.Tenant.Id);
         await notifications.AddWebhookAsync(setup.Tenant.Id, "https://webhook.example.com/capacity", "Capacity webhook");
         var id = await AddConnectionAsync(world, setup, "local", new() { ["volume"] = "local" });
         using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{id}/probe");

@@ -4656,58 +4656,6 @@
         }
       }
     },
-    "/api/platform/alert-settings": {
-      "get": {
-        "tags": [
-          "PlatformAlertSettingsEndpoints"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformAlertSettingsView"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "PlatformAlertSettingsEndpoints"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "type": "null"
-                  },
-                  {
-                    "$ref": "#/components/schemas/PlatformAlertSettingsCommand"
-                  }
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PlatformAlertSettingsView"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/tenants/{tenantId}/storage-providers": {
       "get": {
         "tags": [
@@ -18547,77 +18495,18 @@
               "boolean"
             ]
           },
-          "eventTypes": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
-          "minimumSeverity": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "channelKinds": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
           "recoveryNotifications": {
             "type": [
               "null",
               "boolean"
             ]
-          },
-          "staleAfterHours": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "agentOfflineAfterMinutes": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "reminderIntervalHours": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "maxNotificationsPerHour": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
           }
         }
       },
       "NotificationPolicyResponse": {
         "required": [
           "enabled",
-          "eventTypes",
-          "minimumSeverity",
-          "channelKinds",
           "recoveryNotifications",
-          "staleAfterHours",
-          "agentOfflineAfterMinutes",
-          "reminderIntervalHours",
-          "maxNotificationsPerHour",
           "updatedAt",
           "transports"
         ],
@@ -18626,39 +18515,8 @@
           "enabled": {
             "type": "boolean"
           },
-          "eventTypes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "minimumSeverity": {
-            "type": "string"
-          },
-          "channelKinds": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "recoveryNotifications": {
             "type": "boolean"
-          },
-          "staleAfterHours": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "agentOfflineAfterMinutes": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "reminderIntervalHours": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "maxNotificationsPerHour": {
-            "type": "integer",
-            "format": "int32"
           },
           "updatedAt": {
             "type": [
@@ -19574,62 +19432,6 @@
               "null",
               "string"
             ],
-            "format": "date-time"
-          }
-        }
-      },
-      "PlatformAlertSettingsCommand": {
-        "required": [
-          "reminderHours",
-          "hourlyCap",
-          "recoveryNotificationsEnabled"
-        ],
-        "type": "object",
-        "properties": {
-          "reminderHours": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "hourlyCap": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32"
-          },
-          "recoveryNotificationsEnabled": {
-            "type": [
-              "null",
-              "boolean"
-            ]
-          }
-        }
-      },
-      "PlatformAlertSettingsView": {
-        "required": [
-          "reminderHours",
-          "hourlyCap",
-          "recoveryNotificationsEnabled",
-          "updatedAt"
-        ],
-        "type": "object",
-        "properties": {
-          "reminderHours": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "hourlyCap": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "recoveryNotificationsEnabled": {
-            "type": "boolean"
-          },
-          "updatedAt": {
-            "type": "string",
             "format": "date-time"
           }
         }
@@ -26132,9 +25934,6 @@
     },
     {
       "name": "PlatformSystemStatusEndpoints"
-    },
-    {
-      "name": "PlatformAlertSettingsEndpoints"
     },
     {
       "name": "LocalDiskEndpoints"

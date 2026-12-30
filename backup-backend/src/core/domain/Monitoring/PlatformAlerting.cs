@@ -279,39 +279,12 @@ public sealed class PlatformAlertSettings
         UpdatedBy = null!;
     }
 
-    public PlatformAlertSettings(int reminderHours, int hourlyCap, bool recoveryNotificationsEnabled, UserId updatedBy, DateTimeOffset now)
-    {
-        if (reminderHours is < MinimumReminderHours or > MaximumReminderHours) throw new ArgumentOutOfRangeException(nameof(reminderHours));
-        if (hourlyCap is < MinimumHourlyCap or > MaximumHourlyCap) throw new ArgumentOutOfRangeException(nameof(hourlyCap));
-        ArgumentNullException.ThrowIfNull(updatedBy);
-        Id = SingletonId;
-        ReminderHours = reminderHours;
-        HourlyCap = hourlyCap;
-        RecoveryNotificationsEnabled = recoveryNotificationsEnabled;
-        UpdatedBy = updatedBy;
-        UpdatedAt = BackupGuard.Timestamp(now);
-    }
-
     public int Id { get; private set; } = SingletonId;
     public int ReminderHours { get; private set; }
     public int HourlyCap { get; private set; }
     public bool RecoveryNotificationsEnabled { get; private set; }
     public UserId UpdatedBy { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
-
-    public bool Update(int reminderHours, int hourlyCap, bool recoveryNotificationsEnabled, UserId updatedBy, DateTimeOffset now)
-    {
-        if (reminderHours is < MinimumReminderHours or > MaximumReminderHours) throw new ArgumentOutOfRangeException(nameof(reminderHours));
-        if (hourlyCap is < MinimumHourlyCap or > MaximumHourlyCap) throw new ArgumentOutOfRangeException(nameof(hourlyCap));
-        ArgumentNullException.ThrowIfNull(updatedBy);
-        if (ReminderHours == reminderHours && HourlyCap == hourlyCap && RecoveryNotificationsEnabled == recoveryNotificationsEnabled) return false;
-        ReminderHours = reminderHours;
-        HourlyCap = hourlyCap;
-        RecoveryNotificationsEnabled = recoveryNotificationsEnabled;
-        UpdatedBy = updatedBy;
-        UpdatedAt = BackupGuard.Timestamp(now);
-        return true;
-    }
 }
 
 public sealed class PlatformFailedRunDigestState

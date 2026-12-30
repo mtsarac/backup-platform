@@ -152,10 +152,7 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
         context.RecordAudit(AuditEvent.Record(time.GetUtcNow(), actor.UserId, actor.Kind, NotificationAuditActions.PolicyUpdated, tenantId, NotificationAuditActions.PolicyTarget,
             policy.Id.ToString("D"), new Dictionary<string, object?>
             {
-                ["enabled"] = policy.Enabled, ["eventTypes"] = policy.EventTypes, ["minimumSeverity"] = policy.MinimumSeverity.ToString(),
-                ["channelKinds"] = policy.ChannelKinds.Select(kind => kind.ToString()).ToArray(), ["recoveryNotifications"] = policy.RecoveryNotifications,
-                ["staleAfterHours"] = policy.StaleAfterHours, ["agentOfflineAfterMinutes"] = policy.AgentOfflineAfterMinutes,
-                ["reminderIntervalHours"] = policy.ReminderIntervalHours, ["maxNotificationsPerHour"] = policy.MaxNotificationsPerHour
+                ["enabled"] = policy.Enabled, ["recoveryNotifications"] = policy.RecoveryNotifications
             }));
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -412,7 +409,7 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
             var e = events[delivery.EventId];
             channels.TryGetValue(delivery.ChannelId, out var channel);
             policies.TryGetValue(delivery.TenantId, out var policy);
-            var policyAllows = e.Phase == NotificationPhase.Test || policy is { Enabled: true } && policy.ChannelKinds.Contains(delivery.ChannelKind);
+            var policyAllows = e.Phase == NotificationPhase.Test || policy is { Enabled: true };
             DeliverySkip? skip = channel is null || channel.TenantId != delivery.TenantId ? new(NotificationDeliveryStatus.Cancelled, NotificationDeliveryCodes.ChannelRemoved)
                 : !channel.Enabled ? new(NotificationDeliveryStatus.Suppressed, NotificationDeliveryCodes.ChannelDisabled)
                 : channel.AwaitsConfirmation && e.Type != NotificationEventTypes.RecipientVerification ? new(NotificationDeliveryStatus.Suppressed, NotificationDeliveryCodes.RecipientUnverified)

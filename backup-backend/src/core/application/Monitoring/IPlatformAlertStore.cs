@@ -1,4 +1,3 @@
-using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Monitoring;
 using BackupPlatform.Domain.Notifications;
 
@@ -16,8 +15,6 @@ public static class FailedRunDigestPolicy
     public static readonly TimeSpan Overlap = TimeSpan.FromMinutes(15);
     public static int PassLimit { get; set; } = 10_000;
 }
-
-public sealed record PlatformAlertSettingsDefaults(int ReminderHours, int HourlyCap, bool RecoveryNotificationsEnabled);
 
 public interface IPlatformAlertSession
 {
@@ -45,8 +42,6 @@ public interface IPlatformAlertStore
     Task<(bool Acquired, T Value)> TryInSessionAsync<T>(Func<IPlatformAlertSession, Task<T>> work, T skipped, CancellationToken cancellationToken);
 
     Task<DateTimeOffset> GetNowAsync(CancellationToken cancellationToken);
-    Task<PlatformAlertSettings> GetSettingsAsync(PlatformAlertSettingsDefaults defaults, CancellationToken cancellationToken);
-    Task<PlatformAlertSettings> UpdateSettingsAsync(int reminderHours, int hourlyCap, bool recoveryNotificationsEnabled, UserId actor, DateTimeOffset now, CancellationToken cancellationToken);
     Task<NotificationTransportSettings?> GetTransportAsync(string key, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<PlatformAlertCondition>> ListConditionsAsync(CancellationToken cancellationToken);
