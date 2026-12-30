@@ -41,11 +41,12 @@ public static class FtpExceptionMapper
         if (code is "552" or "452" || message.Contains("disk full", StringComparison.OrdinalIgnoreCase) || message.Contains("quota", StringComparison.OrdinalIgnoreCase)
             || message.Contains("failure writing", StringComparison.OrdinalIgnoreCase))
             return new StorageException(StorageFailureKind.InsufficientSpace, "The FTP server has no space left.", command);
-        if (message.Contains("exist", StringComparison.OrdinalIgnoreCase))
-            return new StorageException(StorageFailureKind.AlreadyExists, "An object already exists under this key.", command);
         if (message.Contains("permission", StringComparison.OrdinalIgnoreCase) || message.Contains("access denied", StringComparison.OrdinalIgnoreCase)
             || message.Contains("not allowed", StringComparison.OrdinalIgnoreCase))
             return new StorageException(StorageFailureKind.AccessDenied, "The FTP server refused access.", command);
+        if (message.Contains("exist", StringComparison.OrdinalIgnoreCase)
+            && !message.Contains("not exist", StringComparison.OrdinalIgnoreCase) && !message.Contains("no such", StringComparison.OrdinalIgnoreCase))
+            return new StorageException(StorageFailureKind.AlreadyExists, "An object already exists under this key.", command);
         if (code is "550" or "553" or "450")
             return new StorageException(StorageFailureKind.NotFound, "The stored object does not exist.", command);
         return new StorageException(StorageFailureKind.Io, "The FTP server refused the command.", command);

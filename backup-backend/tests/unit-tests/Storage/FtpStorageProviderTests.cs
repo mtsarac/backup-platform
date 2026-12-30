@@ -125,6 +125,7 @@ public sealed class FtpStorageProviderTests
         Assert.Equal(StorageFailureKind.InsufficientSpace, FtpExceptionMapper.Map(new FtpCommandException("552", "Disk full.")).Kind);
         Assert.Equal(StorageFailureKind.AccessDenied, FtpExceptionMapper.Map(new FtpCommandException("550", "Permission denied.")).Kind);
         Assert.Equal(StorageFailureKind.NotFound, FtpExceptionMapper.Map(new FtpCommandException("550", "Failed to open file.")).Kind);
+        Assert.Equal(StorageFailureKind.NotFound, FtpExceptionMapper.Map(new FtpCommandException("550", "File does not exist.")).Kind);
         Assert.Equal(StorageFailureKind.AlreadyExists, FtpExceptionMapper.Map(new FtpCommandException("550", "File already exists.")).Kind);
         Assert.Equal(StorageFailureKind.TlsSessionReuseRequired, FtpExceptionMapper.Map(new FtpCommandException("522", "SSL connection failed: session reuse required")).Kind);
         Assert.Equal(StorageFailureKind.TlsSessionReuseRequired, FtpExceptionMapper.Map(new IOException("session reuse required")).Kind);
