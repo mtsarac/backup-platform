@@ -51,7 +51,7 @@ export function FileRestoreWizard({ tenantId, artifact, targets, sourcePaths = [
   const request = {
     agentId, target: localTarget, databaseName: targetReference,
     mode: 'NewDatabase' as const,
-    options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: scope === 'all' ? null : paths, relativeDirectory: '' } },
+    options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true, files: { paths: scope === 'all' ? null : paths } },
   }
   const fingerprint = JSON.stringify(request)
   const current = precheck?.fingerprint === fingerprint

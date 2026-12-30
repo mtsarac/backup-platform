@@ -248,7 +248,7 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
             {
                 TerminateActiveConnections = operation.Options.TerminateActiveConnections, VerifyChecksum = operation.Options.VerifyChecksum,
                 VerifyBackup = operation.Options.VerifyBackup,
-                Files = operation.Options.Files is { } files ? new RestoreFileSelection(files.Paths, files.RelativeDirectory) : null,
+                Files = operation.Options.Files is { } files ? new RestoreFileSelection(files.Paths) : null,
                 SourcePaths = claim.SourcePaths
             },
             StagingReference = StagingReference,
@@ -266,7 +266,7 @@ public sealed class RestoreService(IRestoreStore store, IRestorePlatformStore pl
             operation.OverwritePolicy, operation.SourceAccess, operation.DatabaseName,
             new RestoreTargetView(target.Host, target.Port, target.IntegratedSecurity, target.DatabaseCredentialReference, target.Encrypt, target.TrustServerCertificate),
             new RestoreOptionsView(options.TerminateActiveConnections, options.VerifyChecksum, options.VerifyBackup,
-                options.Files is { } files ? new RestoreFileSelection(files.Paths, files.RelativeDirectory) : null),
+                options.Files is { } files ? new RestoreFileSelection(files.Paths) : null),
             operation.CreatedAt, operation.StartedAt, operation.CompletedAt, operation.CancellationRequestedAt,
             operation.FailureCode, operation.TargetState,
             new RestoreProgressView(current?.ProgressStage, current?.ProgressPercent, current?.ProgressAt),

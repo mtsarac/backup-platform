@@ -211,20 +211,19 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             var folder = ReadyRestoreSubfolder(request.Clock ?? time, request.DatabaseName);
             var readyRoot = readyRestoreDirectory ?? throw new InvalidOperationException("The agent has no ready restore folder; install the agent again.");
             restoredFolder = Path.Combine(readyRoot, folder);
-            await archives.RestoreAsync(path, readyRoot, false, request.Files?.Paths,
+            await archives.RestoreAsync(path, readyRoot, request.Files?.Paths,
                 new InlineProgress<long>(bytes => progress?.Report(new(RestoreExecutionStage.Restoring, null, bytes, null, clock.GetUtcNow()))), deadline.Token,
                 folder).ConfigureAwait(false);
             return new(DatabaseRestoreStatus.Succeeded, null, DatabaseRestoreTargetState.Online, "Restored", started, clock.GetUtcNow(), started, clock.GetUtcNow(), [],
                 [new BackupWarning("ready-restore", restoredFolder)]);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or OperationCanceledException or InvalidOperationException or PlatformNotSupportedException or AggregateException or System.Text.Json.JsonException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or OperationCanceledException or InvalidOperationException or PlatformNotSupportedException or System.IO.InvalidDataException or System.Text.Json.JsonException)
         {
             var cancelled = error is OperationCanceledException && cancellationToken.IsCancellationRequested;
-            var rootError = error is AggregateException aggregate ? aggregate.InnerExceptions.FirstOrDefault() ?? error : error;
             var (kind, reason, cause) = cancelled
                 ? (RestoreFailureKind.Cancelled, "cancelled", BackupFailureCause.Unclassified)
-                : RestoreFailureOf(rootError);
-            var message = "File restore did not complete; inspect retained rollback data if rollback was incomplete.";
+                : RestoreFailureOf(error);
+            var message = "File restore did not complete.";
             if (restoredFolder is not null && Directory.Exists(restoredFolder))
             {
                 try { Directory.Delete(restoredFolder, recursive: true); }
@@ -235,7 +234,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             }
             return new(cancelled ? DatabaseRestoreStatus.Cancelled : DatabaseRestoreStatus.Failed,
                 new(kind, RestoreExecutionStage.Restoring, reason, message, cause),
-                error is AggregateException ? DatabaseRestoreTargetState.Unknown : DatabaseRestoreTargetState.NotModified, null, started, clock.GetUtcNow(), started, null, [], []);
+                DatabaseRestoreTargetState.NotModified, null, started, clock.GetUtcNow(), started, null, [], []);
         }
     }
 
