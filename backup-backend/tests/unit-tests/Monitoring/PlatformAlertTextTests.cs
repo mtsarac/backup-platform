@@ -15,7 +15,6 @@ public sealed class PlatformAlertTextTests
     private const string Base = "https://backup.example.com";
     private static readonly Guid Area = Guid.Parse("55555555-5555-5555-5555-555555555555");
     private static readonly DateTimeOffset Expiry = new(2027, 1, 5, 0, 0, 0, TimeSpan.Zero);
-    private static readonly NotificationLanguage[] Languages = [NotificationLanguage.Turkish, NotificationLanguage.English];
 
     private static readonly string[] Sources =
         [CertificateSources.AgentMtls, CertificateSources.Issuer, CertificateSources.Credential, PublicHttpsCertificateObserver.Source];
@@ -36,12 +35,12 @@ public sealed class PlatformAlertTextTests
             new(Guid.NewGuid(), "Globex", 3), new(Guid.NewGuid(), "Contoso", 2), new(Guid.NewGuid(), "Acme", 1), new(Guid.NewGuid(), "Initech", 1)
         ]);
 
-    private static IReadOnlyList<PlatformAlertObservation> Everything(NotificationLanguage language, string? baseUrl = Base) =>
+    private static IReadOnlyList<PlatformAlertObservation> Everything(string? baseUrl = Base) =>
         PlatformAlertEvaluator.Evaluate(
             [StorageArea(StorageCapacityStatus.Critical), StorageArea(StorageCapacityStatus.Warning), StorageArea(StorageCapacityStatus.CapacityUnavailable, null, null), StorageArea(StorageCapacityStatus.Available)],
             3,
             Sources.SelectMany(source => States.Select(state => Certificate(source, state))).ToList(),
-            Stopped(7, 5), baseUrl, language);
+            Stopped(7, 5), baseUrl);
 
     private static void AssertPlain(string text)
     {
@@ -54,60 +53,41 @@ public sealed class PlatformAlertTextTests
     }
 
     [Fact]
-    public void Every_alert_kind_has_a_plain_title_and_text_in_both_languages()
+    public void Every_alert_kind_has_a_plain_title_and_text()
     {
-        foreach (var language in Languages)
+        var observations = Everything();
+        Assert.Equal(Enum.GetValues<PlatformAlertKind>().Order(), observations.Select(item => item.Kind).Distinct().Order());
+        foreach (var observation in observations)
         {
-            var observations = Everything(language);
-            Assert.Equal(Enum.GetValues<PlatformAlertKind>().Order(), observations.Select(item => item.Kind).Distinct().Order());
-            foreach (var observation in observations)
-            {
-                AssertPlain(observation.Title);
-                AssertPlain(observation.Body);
-                Assert.Contains(Base + "/platform", observation.Body);
-                Assert.True(observation.Title.Length <= PlatformAlertDelivery.MaximumSubjectLength);
-                Assert.True(observation.Body.Length <= PlatformAlertDelivery.MaximumBodyLength);
-            }
-            foreach (var kind in Enum.GetValues<PlatformAlertKind>())
-            {
-                foreach (var key in kind == PlatformAlertKind.CertificateExpiry ? Sources.Select(source => $"certificate:{source}:expiry") : ["key"])
-                {
-                    var (title, body) = PlatformAlertEvaluator.Recovered(kind, key, "Merkez", Base, language);
-                    AssertPlain(title);
-                    AssertPlain(body);
-                    Assert.Contains(Base + "/platform", body);
-                }
-            }
-            var test = PlatformAlertEvaluator.Test(Base, language);
-            AssertPlain(test.Title);
-            AssertPlain(test.Body);
+            AssertPlain(observation.Title);
+            AssertPlain(observation.Body);
+            Assert.Contains(Base + "/platform", observation.Body);
+            Assert.True(observation.Title.Length <= PlatformAlertDelivery.MaximumSubjectLength);
+            Assert.True(observation.Body.Length <= PlatformAlertDelivery.MaximumBodyLength);
         }
+        foreach (var kind in Enum.GetValues<PlatformAlertKind>())
+        {
+            foreach (var key in kind == PlatformAlertKind.CertificateExpiry ? Sources.Select(source => $"certificate:{source}:expiry") : ["key"])
+            {
+                var (title, body) = PlatformAlertEvaluator.Recovered(kind, key, "Merkez", Base);
+                AssertPlain(title);
+                AssertPlain(body);
+                Assert.Contains(Base + "/platform", body);
+            }
+        }
+        var test = PlatformAlertEvaluator.Test(Base);
+        AssertPlain(test.Title);
+        AssertPlain(test.Body);
     }
 
     [Fact]
-    public void The_two_languages_have_their_own_texts_and_turkish_is_the_default()
+    public void A_full_storage_area_is_described_with_readable_sizes()
     {
-        var turkish = Everything(NotificationLanguage.Turkish);
-        var english = Everything(NotificationLanguage.English);
-        Assert.All(turkish.Zip(english), pair =>
-        {
-            Assert.NotEqual(pair.First.Title, pair.Second.Title);
-            Assert.NotEqual(pair.First.Body, pair.Second.Body);
-        });
-        var byDefault = PlatformAlertEvaluator.Evaluate([StorageArea(StorageCapacityStatus.Critical)], 0, [], Stopped(0, 0), Base);
-        Assert.Equal(turkish[0].Body, byDefault[0].Body);
-    }
+        var area = PlatformAlertEvaluator.Evaluate([StorageArea(StorageCapacityStatus.Critical)], 0, [], Stopped(0, 0), Base)[0];
 
-    [Theory]
-    [InlineData(NotificationLanguage.Turkish, "Depolama alanı neredeyse dolu: Merkez", "12,4 GB", "500 GB")]
-    [InlineData(NotificationLanguage.English, "Storage area is nearly full: Merkez", "12.4 GB", "500 GB")]
-    public void A_full_storage_area_is_described_with_readable_sizes(NotificationLanguage language, string title, string free, string total)
-    {
-        var area = PlatformAlertEvaluator.Evaluate([StorageArea(StorageCapacityStatus.Critical)], 0, [], Stopped(0, 0), Base, language)[0];
-
-        Assert.Equal(title, area.Title);
-        Assert.Contains(free, area.Body);
-        Assert.Contains(total, area.Body);
+        Assert.Equal("Depolama alanı neredeyse dolu: Merkez", area.Title);
+        Assert.Contains("12,4 GB", area.Body);
+        Assert.Contains("500 GB", area.Body);
         Assert.EndsWith($"{Base}/platform/storage/areas", area.Body);
     }
 
@@ -118,31 +98,28 @@ public sealed class PlatformAlertTextTests
     [InlineData(999_960L, "1 MB")]
     [InlineData(2_000_000_000_000L, "2 TB")]
     public void Sizes_use_the_largest_fitting_unit(long bytes, string expected) =>
-        Assert.Equal(expected, NotificationMessageFormatter.Size(bytes, NotificationLanguage.Turkish));
+        Assert.Equal(expected, NotificationMessageFormatter.Size(bytes));
 
     [Fact]
     public void No_link_is_written_without_a_public_address()
     {
-        foreach (var language in Languages)
-        {
-            Assert.All(Everything(language, null), observation => Assert.DoesNotContain("/platform", observation.Body));
-            Assert.DoesNotContain("/platform", PlatformAlertEvaluator.Test(null, language).Body);
-            Assert.DoesNotContain("/platform", PlatformAlertEvaluator.Recovered(PlatformAlertKind.SilentAgents, "agents:silent", "Agents", null, language).Body);
-        }
+        Assert.All(Everything(null), observation => Assert.DoesNotContain("/platform", observation.Body));
+        Assert.DoesNotContain("/platform", PlatformAlertEvaluator.Test(null).Body);
+        Assert.DoesNotContain("/platform", PlatformAlertEvaluator.Recovered(PlatformAlertKind.SilentAgents, "agents:silent", "Agents", null).Body);
     }
 
     [Fact]
     public void Stopped_deletions_name_the_workspaces_and_what_can_be_started_again()
     {
-        var body = PlatformAlertEvaluator.Evaluate([], 0, [], Stopped(7, 5), Base, NotificationLanguage.English)[1].Body;
+        var body = PlatformAlertEvaluator.Evaluate([], 0, [], Stopped(7, 5), Base)[1].Body;
 
-        Assert.Contains("Globex (3), Contoso (2), Acme (1) and 1 more", body);
-        Assert.Contains("start the deletion again", body);
-        Assert.Contains("2 of them", body);
+        Assert.Contains("Globex (3), Contoso (2), Acme (1) ve 1 çalışma alanı daha", body);
+        Assert.Contains("İlgili çalışma alanını açıp silmeyi yeniden başlatın.", body);
+        Assert.Contains("Bunların 2 tanesini", body);
     }
 
     [Fact]
-    public void Every_known_failure_code_has_its_own_words_in_both_languages()
+    public void Every_known_failure_code_has_its_own_words()
     {
         var codes = typeof(BackupFailureCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
             .Where(field => field.IsLiteral).Select(field => (string)field.GetRawConstantValue()!).Where(BackupFailureCodes.IsKnown).ToList();
@@ -150,15 +127,11 @@ public sealed class PlatformAlertTextTests
         foreach (var code in codes)
         {
             var row = new FailedRunDigestRow(Guid.NewGuid(), "Acme", code, 1, Guid.NewGuid(), Guid.NewGuid(), Expiry);
-            var turkish = FailedRunDigest.Build([row], 50, null)!.Body;
-            var english = FailedRunDigest.Build([row], 50, null, NotificationLanguage.English)!.Body;
-            Assert.DoesNotContain("diğer nedenler", turkish);
-            Assert.DoesNotContain("other reasons", english);
-            Assert.DoesNotContain(code, turkish);
-            Assert.DoesNotContain(code, english);
-            AssertPlain(turkish);
-            AssertPlain(english);
-            Assert.DoesNotContain("/platform", turkish);
+            var body = FailedRunDigest.Build([row], 50, null)!.Body;
+            Assert.DoesNotContain("diğer nedenler", body);
+            Assert.DoesNotContain(code, body);
+            AssertPlain(body);
+            Assert.DoesNotContain("/platform", body);
         }
     }
 }

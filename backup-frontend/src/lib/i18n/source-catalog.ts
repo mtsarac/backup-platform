@@ -1,4 +1,7 @@
 export const sourceCatalog: Record<string, { tr: string; en: string }> = {
+  "Bildirim dili": { tr: "Bildirim dili", en: "Alert language" },
+  "Türkçe": { tr: "Türkçe", en: "Turkish" },
+  "İngilizce": { tr: "İngilizce", en: "English" },
   "Klasör oluşturuldu": {"tr":"Klasör oluşturuldu","en":"Folder created"},
   "Klasör bir bağlantı; gerçek klasörü girin.": { tr: "Klasör bir bağlantı; gerçek klasörü girin.", en: "The folder is a link; enter the real folder." },
   "Hesaplama modu: {0}": { tr: "Hesaplama modu: {0}", en: "Accounting mode: {0}" },

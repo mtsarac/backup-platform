@@ -21,7 +21,7 @@ vi.mock('@/features/notifications/api')
 const SECRET = 'whsec-very-secret-123'
 
 const policy = (overrides: Partial<NotificationPolicy> = {}): NotificationPolicy => ({
-  enabled: false, recoveryNotifications: true, updatedAt: null,
+  enabled: false, recoveryNotifications: true, language: 'turkish', updatedAt: null,
   transports: { email: { available: true }, sms: { available: false } }, ...overrides,
 })
 const channel = (overrides: Partial<NotificationChannel> = {}): NotificationChannel => ({
@@ -145,6 +145,29 @@ describe('policy', () => {
     expect(screen.getByLabelText('Düzelme bildirimleri gönder')).toBeInTheDocument()
     for (const hidden of ['SMS', 'Boyut anomalisi', /güncel değil eşiği/, /Asgari önem/, /Hatırlatma aralığı/]) expect(screen.queryByLabelText(hidden)).not.toBeInTheDocument()
     expect(screen.queryByText('Teknik ayrıntılar')).not.toBeInTheDocument()
+  })
+
+  it('changes the alert language from the row and shows the returned value', async () => {
+    vi.mocked(api.updatePolicy).mockResolvedValue(policy({ language: 'english' }))
+    const user = userEvent.setup()
+    mount()
+    expect(await screen.findByText('Türkçe')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Değiştir: Bildirim dili' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByLabelText('Bildirim dili')).toHaveValue('turkish')
+    await user.selectOptions(dialog.getByLabelText('Bildirim dili'), 'english')
+    await user.click(dialog.getByRole('button', { name: 'Kaydet' }))
+    await waitFor(() => expect(api.updatePolicy).toHaveBeenCalledWith('tenant-a', { language: 'english' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByText('İngilizce')).toBeInTheDocument()
+  })
+
+  it('shows the alert language as view only on small screens', async () => {
+    setViewport(false)
+    mount()
+    expect(await screen.findByText('Bildirim dili:')).toBeInTheDocument()
+    expect(screen.getByText('Türkçe')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Değiştir: Bildirim dili' })).not.toBeInTheDocument()
   })
 })
 

@@ -77,6 +77,63 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
 
 
     [Fact]
+    public async Task Each_tenant_gets_its_alerts_in_its_chosen_language_without_affecting_another()
+    {
+        await using var smtp = new TestSmtpServer();
+        var english = await Kit.AddAgentAsync();
+        var turkish = await Kit.AddAgentAsync();
+        await _world.AddEmailAsync(english.TenantId, "english@example.com", "English");
+        await _world.AddEmailAsync(turkish.TenantId, "turkish@example.com", "Turkish");
+        await _world.ConfigureSmtpAsync(smtp.Port);
+        await _world.EnableAsync(english.TenantId);
+        await _world.EnableAsync(turkish.TenantId);
+        Assert.True((await _world.Admin().UpdatePolicyAsync(english.TenantId, new PolicyCommand(true, true, "english"), _world.Actor, default)).Succeeded);
+
+        foreach (var (tenant, name) in new[] { (english.TenantId, "english-job"), (turkish.TenantId, "turkish-job") })
+        {
+            await _world.Store().InTenantSessionAsync(tenant, async session =>
+            {
+                var at = Now.AddSeconds(1);
+                await NotificationEngine.ApplyOccurrenceAsync(session, new NotificationObservation($"failed:{name}", NotificationEventTypes.BackupFailed, NotificationSeverity.Critical,
+                    new NotificationSubject("backup_job", Guid.NewGuid(), name), at, new Dictionary<string, string> { ["code"] = "disk_full" }), _world.Options, at);
+                await NotificationEngine.ApplyOccurrenceAsync(session, new NotificationObservation($"stale:{name}", NotificationEventTypes.BackupStale, NotificationSeverity.Warning,
+                    new NotificationSubject("backup_job", Guid.NewGuid(), name), at, new Dictionary<string, string> { ["hours"] = "30" }), _world.Options, at);
+                await NotificationEngine.ApplyOccurrenceAsync(session, new NotificationObservation($"quota:{name}", NotificationEventTypes.QuotaCritical, NotificationSeverity.Warning,
+                    new NotificationSubject("tenant", tenant.Value, name), at, new Dictionary<string, string> { ["percent"] = "80", ["state"] = "warning" }), _world.Options, at);
+            }, default);
+            var channel = (await _world.Admin().ListChannelsAsync(tenant, default))!.Single();
+            Assert.True((await _world.Admin().RequestTestAsync(tenant, channel.Id, _world.Actor, default)).Succeeded);
+        }
+
+        _world.Clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.Equal(8, await _world.DeliverAsync());
+        var messages = smtp.Messages.Select(raw => MimeKit.MimeMessage.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(raw)))).ToList();
+        var englishMessages = messages.Where(message => message.To.Mailboxes.Single().Address == "english@example.com").ToList();
+        var turkishMessages = messages.Where(message => message.To.Mailboxes.Single().Address == "turkish@example.com").ToList();
+        Assert.Equal(4, englishMessages.Count);
+        Assert.Equal(4, turkishMessages.Count);
+        Assert.All(englishMessages, message =>
+        {
+            Assert.DoesNotMatch("[ğüşıöçĞÜŞİÖÇ]", message.Subject + message.TextBody);
+            Assert.Contains("Time (UTC):", message.TextBody);
+            Assert.Contains("To stop receiving these emails, open:", message.TextBody);
+        });
+        Assert.All(turkishMessages, message =>
+        {
+            Assert.Contains("Önem derecesi:", message.TextBody);
+            Assert.Contains("Bu e-postaları almayı bırakmak için şu bağlantıyı açın:", message.TextBody);
+        });
+        Assert.Contains(englishMessages, message => message.Subject!.Contains("Backup failed: english-job"));
+        Assert.Contains(englishMessages, message => message.Subject!.Contains("No recent successful backup: english-job"));
+        Assert.Contains(englishMessages, message => message.Subject!.Contains("Storage quota warning: 80% used"));
+        Assert.Contains(englishMessages, message => message.Subject!.Contains("Test notification"));
+        Assert.Contains(turkishMessages, message => message.Subject!.Contains("Yedekleme başarısız: turkish-job"));
+        Assert.Contains(turkishMessages, message => message.Subject!.Contains("Yakın zamanda başarılı yedekleme yok: turkish-job"));
+        Assert.Contains(turkishMessages, message => message.Subject!.Contains("Depolama kotası uyarı: %80 kullanıldı"));
+        Assert.Contains(turkishMessages, message => message.Subject!.Contains("Test bildirimi"));
+    }
+
+    [Fact]
     public async Task An_offline_agent_reaches_the_inbox_and_the_endpoint_through_an_outage_a_restart_and_repeated_sweeps_and_its_return_is_announced()
     {
         await using var smtp = new TestSmtpServer();

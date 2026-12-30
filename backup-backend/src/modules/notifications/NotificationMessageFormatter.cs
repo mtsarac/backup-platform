@@ -6,8 +6,6 @@ namespace BackupPlatform.Notifications;
 
 public sealed record RenderedMessage(string Subject, string Text, string Short);
 
-public enum NotificationLanguage { Turkish, English }
-
 public static class NotificationLanguages
 {
     public const NotificationLanguage Default = NotificationLanguage.Turkish;

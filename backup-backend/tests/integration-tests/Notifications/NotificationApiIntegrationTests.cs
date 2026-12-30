@@ -211,7 +211,7 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task The_policy_defaults_to_on_and_round_trips_the_two_switches()
+    public async Task The_policy_defaults_to_on_and_turkish_and_round_trips_the_switches_and_language()
     {
         var (world, setup) = await CreateAsync();
         await using var _ = world;
@@ -220,13 +220,19 @@ public sealed class NotificationApiIntegrationTests : IAsyncLifetime
         var initial = await ReadAsync(await setup.Admin.GetAsync(path), HttpStatusCode.OK);
         Assert.True(initial.GetProperty("enabled").GetBoolean());
         Assert.True(initial.GetProperty("recoveryNotifications").GetBoolean());
+        Assert.Equal("turkish", initial.GetProperty("language").GetString());
         Assert.False(initial.GetProperty("transports").GetProperty("email").GetProperty("available").GetBoolean());
         Assert.Equal(JsonValueKind.Null, initial.GetProperty("updatedAt").ValueKind);
 
-        var saved = await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { enabled = true, recoveryNotifications = false }), HttpStatusCode.OK);
+        var saved = await ReadAsync(await setup.Admin.SendAsync(HttpMethod.Put, path, new { enabled = true, recoveryNotifications = false, language = "english" }), HttpStatusCode.OK);
         Assert.True(saved.GetProperty("enabled").GetBoolean());
         Assert.False(saved.GetProperty("recoveryNotifications").GetBoolean());
+        Assert.Equal("english", saved.GetProperty("language").GetString());
         Assert.Equal(JsonValueKind.String, saved.GetProperty("updatedAt").ValueKind);
+        var reloaded = await ReadAsync(await setup.Admin.GetAsync(path), HttpStatusCode.OK);
+        Assert.Equal("english", reloaded.GetProperty("language").GetString());
+        using var invalid = await setup.Admin.SendAsync(HttpMethod.Put, path, new { language = "klingon" });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
     }
 
     [Fact]

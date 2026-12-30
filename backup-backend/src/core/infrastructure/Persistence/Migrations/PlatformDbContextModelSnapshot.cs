@@ -3562,6 +3562,11 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("EventTypesJson");
 
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<int>("MaxNotificationsPerHour")
                         .HasColumnType("integer");
 
@@ -3604,6 +3609,8 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.ToTable("notification_policies", null, t =>
                         {
                             t.HasCheckConstraint("ck_notification_policies_id", "\"Id\" <> '00000000-0000-0000-0000-000000000000'::uuid");
+
+                            t.HasCheckConstraint("ck_notification_policies_language", "\"Language\" IN ('Turkish','English')");
 
                             t.HasCheckConstraint("ck_notification_policies_severity", "\"MinimumSeverity\" IN ('Info','Warning','Critical')");
 

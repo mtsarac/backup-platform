@@ -123,7 +123,7 @@ public sealed class NotificationEngineTests
     [Fact]
     public async Task A_policy_that_is_off_creates_no_event()
     {
-        _session.Policy = EnabledPolicy(Start, policy => policy.Update(false, true, Start));
+        _session.Policy = EnabledPolicy(Start, policy => policy.Update(false, true, NotificationLanguage.Turkish, Start));
         await ApplyAsync(Offline("agent_offline:a"));
 
         Assert.Empty(_session.Events);
@@ -184,7 +184,7 @@ public sealed class NotificationEngineTests
     [Fact]
     public async Task A_new_policy_admitting_a_waiting_condition_announces_it_without_waiting_for_the_next_change()
     {
-        _session.Policy = EnabledPolicy(Start, policy => policy.Update(false, true, Start));
+        _session.Policy = EnabledPolicy(Start, policy => policy.Update(false, true, NotificationLanguage.Turkish, Start));
         await ApplyAsync(Offline("agent_offline:a"));
         Assert.Empty(_session.Events);
 

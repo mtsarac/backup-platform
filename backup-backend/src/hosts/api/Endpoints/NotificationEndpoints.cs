@@ -19,6 +19,7 @@ public sealed class NotificationPolicyRequest
 {
     public bool? Enabled { get; init; }
     public bool? RecoveryNotifications { get; init; }
+    public string? Language { get; init; }
 }
 
 public sealed class CreateNotificationChannelRequest
@@ -87,7 +88,7 @@ public sealed record NotificationTransportAvailability(bool Available);
 public sealed record NotificationTransportsAvailability(NotificationTransportAvailability Email, NotificationTransportAvailability Sms);
 
 public sealed record NotificationPolicyResponse(
-    bool Enabled, bool RecoveryNotifications, DateTimeOffset? UpdatedAt,
+    bool Enabled, bool RecoveryNotifications, string Language, DateTimeOffset? UpdatedAt,
     NotificationTransportsAvailability Transports);
 
 public sealed record NotificationTestResponse(Guid DeliveryId);
@@ -218,13 +219,13 @@ public static class NotificationEndpoints
     private static Task<IResult> PutPolicyAsync(NotificationPolicyRequest request, FeatureFlags flags, ITenantContext tenant, ICurrentUser user, NotificationAdministrationService service, CancellationToken cancellationToken) =>
         GuardAsync(async () =>
         {
-            var command = new PolicyCommand(request.Enabled, request.RecoveryNotifications);
+            var command = new PolicyCommand(request.Enabled, request.RecoveryNotifications, request.Language);
             var result = await service.UpdatePolicyAsync(tenant.TenantId!, command, TenantActor(user), cancellationToken);
             return result.Succeeded ? Results.Ok(ToResponse(result.Value!, flags)) : Failure(result.Outcome);
         });
 
     private static NotificationPolicyResponse ToResponse(NotificationPolicyView view, FeatureFlags flags) => new(
-        view.Enabled, view.RecoveryNotifications, view.UpdatedAt,
+        view.Enabled, view.RecoveryNotifications, view.Language.ToString().ToLowerInvariant(), view.UpdatedAt,
         new NotificationTransportsAvailability(new NotificationTransportAvailability(view.EmailAvailable), new NotificationTransportAvailability(flags.IsEnabled(Features.Sms) && view.SmsAvailable)));
 
 

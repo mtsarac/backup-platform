@@ -18391,6 +18391,12 @@
               "null",
               "boolean"
             ]
+          },
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -18398,6 +18404,7 @@
         "required": [
           "enabled",
           "recoveryNotifications",
+          "language",
           "updatedAt",
           "transports"
         ],
@@ -18408,6 +18415,9 @@
           },
           "recoveryNotifications": {
             "type": "boolean"
+          },
+          "language": {
+            "type": "string"
           },
           "updatedAt": {
             "type": [
