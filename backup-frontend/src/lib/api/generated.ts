@@ -15767,8 +15767,6 @@ export interface components {
         };
         RestoreFileSelection: {
             paths?: null | string[];
-            /** @default  */
-            relativeDirectory: string;
         };
         /** @enum {unknown} */
         RestoreMode: "NewDatabase" | "ReplaceExistingDatabase";
