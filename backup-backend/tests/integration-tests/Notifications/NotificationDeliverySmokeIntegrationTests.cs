@@ -135,12 +135,11 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
         await _world.AddWebhookAsync(agent.TenantId, hook.Url());
         await _world.EnableAsync(agent.TenantId);
         var store = quota.RunStore();
-        var job = await quota.JobAsync(agent);
         var central = new[] { new ReplicaSpec("central", "default") };
 
         foreach (var bytes in new long[] { 7_900_000_000, 100_000_000, 1_000_000_000, 1_000_000_000 })
         {
-            await quota.PublishAsync(store, agent, job, bytes, central, Now);
+            await quota.PublishAsync(store, agent, await quota.JobAsync(agent, createdAt: Now), bytes, central, Now);
             await _world.Engine().SweepAsync(default);
             await _world.Engine().SweepAsync(default);
             await _world.DeliverAsync();

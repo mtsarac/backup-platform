@@ -361,21 +361,19 @@ public sealed class NotificationDetectionIntegrationTests : IAsyncLifetime
         await _world.AddEmailAsync(agent.TenantId);
         await _world.EnableAsync(agent.TenantId);
         var store = quota.RunStore();
-        var earlierJob = await quota.JobAsync(agent, createdAt: Now);
-        var job = await quota.JobAsync(agent, createdAt: Now);
         var central = new[] { new ReplicaSpec("central", "default") };
 
         async Task<List<string>> StatesAsync() => [.. (await _world.EventsAsync(agent.TenantId)).Where(e => e.Phase == NotificationPhase.Raised).Select(e => e.Facts["state"])];
 
-        await quota.PublishAsync(store, agent, earlierJob, 7_900_000_000, central, Now);
+        await quota.PublishAsync(store, agent, await quota.JobAsync(agent, createdAt: Now), 7_900_000_000, central, Now);
         Assert.Equal(0, await SweepAsync());
-        await quota.PublishAsync(store, agent, job, 100_000_000, central, Now);
+        await quota.PublishAsync(store, agent, await quota.JobAsync(agent, createdAt: Now), 100_000_000, central, Now);
         Assert.Equal(1, await SweepAsync());
         Assert.Equal(0, await SweepAsync());
         Assert.Equal(["warning"], await StatesAsync());
-        await quota.PublishAsync(store, agent, job, 1_000_000_000, central, Now);
+        await quota.PublishAsync(store, agent, await quota.JobAsync(agent, createdAt: Now), 1_000_000_000, central, Now);
         Assert.Equal(1, await SweepAsync());
-        await quota.PublishAsync(store, agent, job, 1_000_000_000, central, Now);
+        await quota.PublishAsync(store, agent, await quota.JobAsync(agent, createdAt: Now), 1_000_000_000, central, Now);
         Assert.Equal(1, await SweepAsync());
         Assert.Equal(0, await SweepAsync());
         Assert.Equal(["critical", "exceeded", "warning"], (await StatesAsync()).Order().ToArray());
