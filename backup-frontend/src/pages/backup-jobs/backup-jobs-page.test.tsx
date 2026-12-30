@@ -9,7 +9,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { LocationProbe } from '@/features/platform/location-probe'
 import { setViewport } from '@/test/viewport'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { BackupJobsPage } from './backup-jobs-page'
+import { BackupJobList } from '@/features/backup-jobs/backup-job-list'
 import { getBackupJobs, getHealthTimeline } from '@/features/backup-jobs/api'
 import { healthyJobHealth, savedJob } from '@/features/backup-jobs/test-fixtures'
 import { getAgents } from '@/features/agents/api'
@@ -64,7 +64,7 @@ beforeEach(() => {
 function mount(url = '/tenants/tenant-a/backup-jobs') {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const router = createMemoryRouter([
-    { path: '/tenants/:tenantId/backup-jobs', element: <><BackupJobsPage /><LocationProbe /></> },
+    { path: '/tenants/:tenantId/backup-jobs', element: <><BackupJobList /><LocationProbe /></> },
     { path: '/tenants/:tenantId/backup-jobs/:id', element: <><p>job detail page</p><LocationProbe /></> },
   ], { initialEntries: [url] })
   return render(<QueryClientProvider client={cache}><RouterProvider router={router} /></QueryClientProvider>)

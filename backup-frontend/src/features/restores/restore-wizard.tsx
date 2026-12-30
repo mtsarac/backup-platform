@@ -4,7 +4,8 @@ import { Loader2 } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Stepper } from '@/components/ui/stepper'
-import { Section } from '@/components/ui/section'
+import { Fact, Section } from '@/components/ui/section'
+import { Why } from '@/features/backup-jobs/job-form-fields'
 import type { BackupArtifact } from '@/features/artifacts/types'
 import { useRestore, useStartRestore, useStartRestoreDiscovery, useStartRestorePrecheck } from './hooks'
 import type { RestoreMode, RestoreOptions, RestoreTarget, RestoreTargetsResponse, RestoreView, StartRestoreDiscoveryVariables, StartRestorePrecheckVariables, StartRestoreVariables } from './types'
@@ -14,7 +15,7 @@ import { RestoreSourceStep } from './restore-source-step'
 import { RestoreTargetStep } from './restore-target-step'
 import { RestoreModeStep } from './restore-mode-step'
 import { PrecheckResults } from './precheck-results'
-import { isActiveRestore } from './presentation'
+import { isActiveRestore, restoreModeLabel } from './presentation'
 import { RestoreConfirmStep } from './restore-confirm-step'
 import { Notice } from '@/components/ui/notice'
 import type { RestorePrefill } from './types'
@@ -295,13 +296,12 @@ export function RestoreWizard({ tenantId, artifact, targets, prefill }: RestoreW
       {shown === 'source' && (
         <RestoreSourceStep
           instancePrefix={instancePrefix}
-          engineName={engineName}
+          description={<Why>{tx("Yedek dosyasını alıp {0} sunucusuna aktaracak yedekleme bilgisayarını seçmeniz gerekir.", { "0": engineName })}</Why>}
           targets={targets}
-          activeAgent={activeAgent}
+          agent={activeAgent}
           selectedAgentId={selectedAgentId}
-          eligibleForRestore={Boolean(eligibleForRestore)}
-          invalidateDiscovery={invalidateDiscovery}
-          setSelectedAgentId={(id) => { setTrustCertificate(false); setSelectedAgentId(id) }}
+          eligible={Boolean(eligibleForRestore)}
+          onAgentChange={(id) => { invalidateDiscovery(); setTrustCertificate(false); setSelectedAgentId(id) }}
           onContinue={() => setStep('target')}
         />
       )}
@@ -359,19 +359,23 @@ export function RestoreWizard({ tenantId, artifact, targets, prefill }: RestoreW
 
       {shown === 'confirm' && (
         <RestoreConfirmStep
-          isPg={isPg}
-          mode={mode}
-          targetDatabaseName={targetDatabaseName}
-          activeAgent={activeAgent}
-          selectedAgentId={selectedAgentId}
-          effectiveTarget={effectiveTarget}
+          agentId={selectedAgentId}
+          facts={<>
+            <Fact label={tx("Hedef sunucu")}>{effectiveTarget.host}{effectiveTarget.port ? `:${effectiveTarget.port}` : ''}</Fact>
+            <Fact label={tx("Geri yüklenecek veritabanı")}>{targetDatabaseName.trim()}</Fact>
+            <Fact label={tx("Yedekleme bilgisayarı")}>{activeAgent?.hostName ?? selectedAgentId}</Fact>
+            <Fact label={tx("Yöntem")}>{restoreModeLabel(mode)}</Fact>
+            <Fact label={tx("Ön kontrol")}>{precheckPassed ? tx('Geçti') : tx('Başarılı ön kontrol bekleniyor')}</Fact>
+          </>}
+          replace={mode === 'ReplaceExistingDatabase' ? { databaseName: targetDatabaseName, isPg } : undefined}
           precheckData={precheckData}
           precheckPassed={precheckPassed}
           precheckStarting={startPrecheck.isPending}
           restoreStarting={startRestore.isPending}
           executionError={executionError}
           executionRetryable={executionRetryable}
-          eligibleForRestore={Boolean(eligibleForRestore)}
+          eligible={Boolean(eligibleForRestore)}
+          startLabel={tx("Geri yüklemeyi başlat")}
           onRecheck={() => void triggerPrecheck(true)}
           onBack={() => setConfirming(false)}
           onStart={() => void triggerExecution()}
