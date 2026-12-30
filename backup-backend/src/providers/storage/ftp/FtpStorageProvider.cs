@@ -394,7 +394,8 @@ public sealed class FtpStorageProvider(FtpStorageOptions configuration,
                     progress?.Report(total);
                 }
                 await stream.FlushAsync(token).ConfigureAwait(false);
-                await stream.CloseAsync(token).ConfigureAwait(false);
+                try { await Task.Run(() => stream.CloseAsync(token).AsTask()).WaitAsync(OperationTimeout).ConfigureAwait(false); }
+                catch (TimeoutException) { }
             }
             catch (FtpCommandException command)
             {
@@ -402,15 +403,17 @@ public sealed class FtpStorageProvider(FtpStorageOptions configuration,
             }
             catch (Exception exception) when (exception is not StorageException and not OperationCanceledException)
             {
-                try { await stream.CloseAsync(CancellationToken.None).ConfigureAwait(false); }
+                try { await Task.Run(() => stream.CloseAsync(CancellationToken.None).AsTask()).WaitAsync(OperationTimeout).ConfigureAwait(false); }
                 catch (FtpCommandException command) { throw FtpExceptionMapper.Map(command); }
+                catch (TimeoutException) { }
                 catch (Exception) { }
                 throw;
             }
         }
         finally
         {
-            await stream.DisposeAsync().ConfigureAwait(false);
+            try { await Task.Run(() => stream.DisposeAsync().AsTask()).WaitAsync(OperationTimeout).ConfigureAwait(false); }
+            catch (TimeoutException) { }
             ArrayPool<byte>.Shared.Return(buffer);
         }
         return (total, ContentChecksum.Sha256(hash.GetHashAndReset()));
