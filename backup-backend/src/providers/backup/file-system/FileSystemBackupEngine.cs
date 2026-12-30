@@ -5,7 +5,7 @@ using BackupPlatform.SnapshotProviders.Abstractions;
 namespace BackupPlatform.BackupProviders.FileSystem;
 
 public sealed record FileSystemRoot(string RootDirectory, SnapshotKind? SnapshotKind = null, string? SnapshotSource = null,
-    string SnapshotRelativePath = ".", string? LvmSize = null, IReadOnlyList<string>? ExcludedPaths = null);
+    IReadOnlyList<string>? ExcludedPaths = null);
 
 public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSystemRoot> roots, FileSystemBackupProvider archives, TimeProvider time, double stagingSpaceMultiplier = 2.0, string? readyRestoreDirectory = null)
     : IDatabaseBackupProvider, IDatabaseRestoreProvider
@@ -80,7 +80,7 @@ public sealed class FileSystemBackupEngine(IReadOnlyDictionary<string, FileSyste
             var selection = request.Options.Files ?? throw new ArgumentException("File selection is required.");
             if (!Enum.TryParse<FileSymlinkPolicy>(selection.SymlinkPolicy, out var links) || !Enum.IsDefined(links)) throw new ArgumentException("Invalid symbolic link policy.");
             var source = new FileSystemBackupSource(root.RootDirectory, selection.Includes, selection.Excludes, links, selection.Paths,
-                root.SnapshotKind, root.SnapshotSource, root.SnapshotRelativePath, root.LvmSize, request.DatabaseName, request.Options.Compression != BackupOptionMode.Off, root.ExcludedPaths);
+                root.SnapshotKind, root.SnapshotSource, request.DatabaseName, request.Options.Compression != BackupOptionMode.Off, root.ExcludedPaths);
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(request.BackupTimeout);
             var (manifest, temporary) = await archives.CreateBackupAsync(source, request.Staging.AgentDirectory.Value,

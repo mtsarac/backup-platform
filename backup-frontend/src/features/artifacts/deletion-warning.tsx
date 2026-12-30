@@ -12,7 +12,7 @@ export function DeletionWarning({ checking, check, refused }: { checking: boolea
   if (checking) return <p role="status" className="text-sm text-muted-foreground">{tx('Diğer yedekler kontrol ediliyor…')}</p>
   if (!check?.warning) return null
   const last = check.warning === 'last_backup'
-  const lastTitle = check.reason === 'download_only' ? tx('Bu, son yedek') : tx('Bu, geri yüklenebilir son yedek')
+  const lastTitle = tx('Bu, geri yüklenebilir son yedek')
   return <div ref={warningRef} tabIndex={-1} className="rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
     <Notice tone="warning" role="alert" title={last ? lastTitle : tx('Diğer yedeklerin yerinde olduğu şu an doğrulanamıyor')}>
       {refused && <p className="font-medium">{tx('Silinmedi: siz bu pencereyi açtıktan sonra durum değişti. Uyarıyı okuyup yeniden onaylayın.')}</p>}

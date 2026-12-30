@@ -26,9 +26,6 @@ public sealed class OptionsValidationTests
 
     [Theory]
     [InlineData(BackupPlatform.SnapshotProviders.Abstractions.SnapshotKind.Vss, "windowsVss")]
-    [InlineData(BackupPlatform.SnapshotProviders.Abstractions.SnapshotKind.Lvm, "linuxSnapshots")]
-    [InlineData(BackupPlatform.SnapshotProviders.Abstractions.SnapshotKind.Btrfs, "linuxSnapshots")]
-    [InlineData(BackupPlatform.SnapshotProviders.Abstractions.SnapshotKind.Zfs, "linuxSnapshots")]
     public void A_snapshot_file_source_never_fails_startup_validation(BackupPlatform.SnapshotProviders.Abstractions.SnapshotKind kind, string feature)
     {
         var options = new AgentHostOptions { Backend = { BaseUri = "https://backup.example.test/" } };
