@@ -16,13 +16,6 @@ public sealed class PostgreSqlBackupScheduleStore(DbContextOptions<PlatformDbCon
 {
     private PlatformDbContext Open(TenantId tenantId) => PlatformDbContext.ForTenant(options, tenant, tenantId);
 
-    public async Task<IReadOnlyList<BackupScheduleOccurrence>> ListOccurrencesAsync(TenantId tenantId, Guid jobId, int limit, CancellationToken cancellationToken)
-    {
-        await using var context = Open(tenantId);
-        return await context.BackupScheduleOccurrences.AsNoTracking().Where(occurrence => occurrence.TenantId == tenantId && occurrence.JobId == jobId)
-            .OrderByDescending(occurrence => occurrence.ScheduledAt).Take(Math.Clamp(limit, 1, 200)).ToListAsync(cancellationToken);
-    }
-
     public async Task<BackupJob?> ModifyJobAsync(TenantId tenantId, Guid jobId, Action<BackupJob> change, CancellationToken cancellationToken, UserId? actor = null, DateTimeOffset? now = null, uint? expectedVersion = null)
     {
         var at = now ?? DateTimeOffset.UtcNow;

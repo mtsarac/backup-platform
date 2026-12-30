@@ -15,7 +15,6 @@ public sealed class PlatformOperationsContextTests
         "core/infrastructure/Backups/BackupCapacityLedger.cs",
         "core/infrastructure/Backups/BackupTransferLease.cs",
         "core/infrastructure/Backups/PostgreSqlAgentReplicaDeletionStore.cs",
-        "core/infrastructure/Backups/PostgreSqlBackupHealthPlatformStore.cs",
         "core/infrastructure/Backups/PostgreSqlBackupRetentionPlatformStore.cs",
         "core/infrastructure/Backups/DatabaseRetentionClock.cs",
         "core/infrastructure/Backups/PostgreSqlBackupRunPlatformStore.cs",

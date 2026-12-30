@@ -161,7 +161,6 @@ public static class SecurityServiceCollectionExtensions
         services.AddSingleton<BackupPlatform.Api.Endpoints.CentralUploadFaults>();
         services.AddScoped<IBackupUiStore, PostgreSqlBackupUiStore>();
         services.AddScoped<IBackupHealthStore, PostgreSqlBackupHealthStore>();
-        services.AddScoped<IBackupHealthPlatformStore, PostgreSqlBackupHealthPlatformStore>();
         services.AddScoped<BackupHealthEvaluator>();
         services.AddScoped<ITenantWrapKeyStore, PostgreSqlTenantWrapKeyStore>();
         services.AddScoped<ITenantWrapKeyPlatformStore, PostgreSqlTenantWrapKeyPlatformStore>();

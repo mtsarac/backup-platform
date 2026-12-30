@@ -144,7 +144,6 @@ public sealed class BackupJobArchiveApiTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(artifactId, Assert.Single(artifacts.GetProperty("items").EnumerateArray()).GetProperty("id").GetGuid());
         Assert.Equal("Available", (await ArtifactAsync(scenario, artifactId)).GetProperty("state").GetString());
         Assert.Single((await ReadAsync(scenario.Admin, scenario.Root + "/backup-shares")).EnumerateArray());
-        Assert.Single((await ReadAsync(scenario.Admin, scenario.Root + $"/backup-artifacts/{artifactId}/shares")).EnumerateArray());
         var targets = await ReadAsync(scenario.Admin, scenario.Root + $"/backup-artifacts/{artifactId}/restore-targets");
         Assert.Equal(jobId, Assert.Single(targets.GetProperty("targets").EnumerateArray()).GetProperty("jobId").GetGuid());
         Assert.Equal(JsonValueKind.Object, (await ReadAsync(scenario.Admin, scenario.Root + "/restores")).ValueKind);

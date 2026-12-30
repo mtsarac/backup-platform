@@ -10,12 +10,11 @@ public sealed record BackupPlanEntryRequest(string BackupType, BackupScheduleReq
 public sealed record BackupPlanRequest(IReadOnlyList<BackupPlanEntryRequest> Entries, bool ConfirmNextFullIsAnchor = false, string? Version = null);
 public sealed record BackupPlanEntryView(string BackupType, BackupScheduleView Schedule);
 public sealed record BackupPlanView(IReadOnlyList<BackupPlanEntryView> Entries);
-public sealed record BackupOccurrenceView(Guid Id, DateTimeOffset ScheduledAt, string BackupType, string Outcome, string Reason, Guid? RunId, DateTimeOffset DecidedAt, double DelaySeconds);
 
 public sealed record BackupSweepReport(int JobsEvaluated, int RunsCreated, int RunsExpired, BackupScheduleReconciliation? Reconciliation, IReadOnlyList<Exception> Errors);
 
 public sealed class BackupScheduleService(
-    IBackupScheduleStore schedules, IBackupSchedulePlatformStore platformSchedules, IBackupRunStore runs, IBackupRunPlatformStore platformRuns, IBackupScheduleCoordinator coordinator, IBackupWorkSignal signal,
+    IBackupScheduleStore schedules, IBackupSchedulePlatformStore platformSchedules, IBackupRunPlatformStore platformRuns, IBackupScheduleCoordinator coordinator, IBackupWorkSignal signal,
     TimeProvider time, BackupSchedulingOptions options, ILogger<BackupScheduleService> logger)
 {
     public async Task<BackupScheduleEvaluation> EvaluateAsync(TenantId tenantId, Guid jobId, CancellationToken cancellationToken)
@@ -122,15 +121,6 @@ public sealed class BackupScheduleService(
         await TrySynchronizeAsync(tenantId, jobId, cancellationToken);
         return true;
     }
-
-    public async Task<IReadOnlyList<BackupOccurrenceView>?> ListOccurrencesAsync(TenantId tenantId, Guid jobId, int limit, CancellationToken cancellationToken)
-    {
-        if (await runs.GetJobAsync(tenantId, jobId, cancellationToken) is null) return null;
-        return (await schedules.ListOccurrencesAsync(tenantId, jobId, limit, cancellationToken)).Select(ToView).ToArray();
-    }
-
-    public static BackupOccurrenceView ToView(BackupScheduleOccurrence occurrence) => new(occurrence.Id, occurrence.ScheduledAt, occurrence.BackupType, occurrence.Outcome.ToString(),
-        occurrence.Reason, occurrence.RunId, occurrence.DecidedAt, Math.Max(0, (occurrence.DecidedAt - occurrence.ScheduledAt).TotalSeconds));
 
     public static BackupScheduleTarget? TargetFor(BackupJob job, DateTimeOffset now)
     {

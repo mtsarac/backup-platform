@@ -19,13 +19,7 @@ public static class BackupShareEndpoints
         tenant.MapPost("/backup-artifacts/{artifactId:guid}/shares", CreateShareForArtifactAsync)
             .RequireAuthorization(AuthorizationPolicies.TenantAccess)
             .Produces<BackupShareView>(StatusCodes.Status201Created);
-        tenant.MapPost("/backup-shares", CreateShareAsync)
-            .RequireAuthorization(AuthorizationPolicies.TenantAccess)
-            .Produces<BackupShareView>(StatusCodes.Status201Created);
         tenant.MapGet("/backup-shares", ListSharesAsync)
-            .RequireAuthorization(AuthorizationPolicies.TenantAccess)
-            .Produces<BackupShareView[]>();
-        tenant.MapGet("/backup-artifacts/{artifactId:guid}/shares", ListSharesForArtifactAsync)
             .RequireAuthorization(AuthorizationPolicies.TenantAccess)
             .Produces<BackupShareView[]>();
         tenant.MapGet("/backup-shares/{shareId:guid}", GetShareAsync)
@@ -35,12 +29,6 @@ public static class BackupShareEndpoints
             .RequireAuthorization(AuthorizationPolicies.TenantAccess)
             .Produces<BackupShareView>();
         tenant.MapPost("/backup-shares/{shareId:guid}/revoke", RevokeShareAsync)
-            .RequireAuthorization(AuthorizationPolicies.TenantAccess)
-            .Produces<BackupShareView>();
-        tenant.MapPost("/backup-artifacts/{artifactId:guid}/shares/{shareId:guid}/extend", ExtendShareForArtifactAsync)
-            .RequireAuthorization(AuthorizationPolicies.TenantAccess)
-            .Produces<BackupShareView>();
-        tenant.MapPost("/backup-artifacts/{artifactId:guid}/shares/{shareId:guid}/revoke", RevokeShareForArtifactAsync)
             .RequireAuthorization(AuthorizationPolicies.TenantAccess)
             .Produces<BackupShareView>();
         tenant.MapGet("/backup-shares/download-attempts", ListTenantDownloadAttemptsAsync)
@@ -53,7 +41,6 @@ public static class BackupShareEndpoints
 
         platform.MapPost("", CreatePlatformShareAsync).Produces<BackupShareView>(StatusCodes.Status201Created);
         platform.MapGet("", ListPlatformSharesAsync).Produces<BackupShareView[]>();
-        platform.MapGet("/{shareId:guid}", GetPlatformShareAsync).Produces<BackupShareView>();
 
         var platformRoot = endpoints.MapGroup("/api/platform")
             .RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
@@ -73,21 +60,6 @@ public static class BackupShareEndpoints
         CancellationToken cancellationToken)
     {
         return await HandleCreateAsync(tenant.TenantId!, artifactId, request, user, service, cancellationToken);
-    }
-
-    private static async Task<IResult> CreateShareAsync(
-        CreateBackupShareRequest request,
-        ITenantContext tenant,
-        ICurrentUser user,
-        BackupShareService service,
-        CancellationToken cancellationToken)
-    {
-        if (!request.ArtifactId.HasValue || request.ArtifactId.Value == Guid.Empty)
-        {
-            return Results.BadRequest(new { error = "invalid_request", message = "ArtifactId is required." });
-        }
-
-        return await HandleCreateAsync(tenant.TenantId!, request.ArtifactId.Value, request, user, service, cancellationToken);
     }
 
     private static async Task<IResult> HandleCreateAsync(
@@ -151,16 +123,6 @@ public static class BackupShareEndpoints
 
     private static async Task<IResult> ListSharesAsync(
         Guid? artifactId,
-        ITenantContext tenant,
-        BackupShareService service,
-        CancellationToken cancellationToken)
-    {
-        var shares = await service.ListSharesAsync(tenant.TenantId!, artifactId, cancellationToken);
-        return Results.Ok(shares);
-    }
-
-    private static async Task<IResult> ListSharesForArtifactAsync(
-        Guid artifactId,
         ITenantContext tenant,
         BackupShareService service,
         CancellationToken cancellationToken)
@@ -237,7 +199,7 @@ public static class BackupShareEndpoints
         return result.Outcome switch
         {
             BackupShareCreateOutcome.Success =>
-                Results.Created($"/api/platform/backup-shares/{result.Share!.Id}", result.Share),
+                Results.Created("/api/platform/backup-shares", result.Share),
             BackupShareCreateOutcome.ArtifactNotFound =>
                 Results.NotFound(new { error = "artifact_not_found", message = "The artifact was not found." }),
             BackupShareCreateOutcome.NoDownloadableReplica =>
@@ -275,17 +237,6 @@ public static class BackupShareEndpoints
         return Results.Ok(shares);
     }
 
-    private static async Task<IResult> GetPlatformShareAsync(
-        Guid shareId,
-        BackupShareService service,
-        CancellationToken cancellationToken)
-    {
-        var share = await service.GetPlatformShareAsync(shareId, cancellationToken);
-        return share is not null
-            ? Results.Ok(share)
-            : Results.NotFound(new { error = "share_not_found", message = "Backup share not found." });
-    }
-
     private static async Task<IResult> ExtendShareAsync(
         Guid shareId,
         ExtendBackupShareRequest request,
@@ -303,18 +254,6 @@ public static class BackupShareEndpoints
         return MapModifyResult(result);
     }
 
-    private static async Task<IResult> ExtendShareForArtifactAsync(
-        Guid artifactId,
-        Guid shareId,
-        ExtendBackupShareRequest request,
-        ITenantContext tenant,
-        ICurrentUser user,
-        BackupShareService service,
-        CancellationToken cancellationToken)
-    {
-        return await ExtendShareAsync(shareId, request, tenant, user, service, cancellationToken);
-    }
-
     private static async Task<IResult> RevokeShareAsync(
         Guid shareId,
         RevokeBackupShareRequest? request,
@@ -330,18 +269,6 @@ public static class BackupShareEndpoints
 
         var result = await service.RevokeShareAsync(tenant.TenantId!, shareId, actor, request ?? new RevokeBackupShareRequest(), cancellationToken);
         return MapModifyResult(result);
-    }
-
-    private static async Task<IResult> RevokeShareForArtifactAsync(
-        Guid artifactId,
-        Guid shareId,
-        RevokeBackupShareRequest? request,
-        ITenantContext tenant,
-        ICurrentUser user,
-        BackupShareService service,
-        CancellationToken cancellationToken)
-    {
-        return await RevokeShareAsync(shareId, request, tenant, user, service, cancellationToken);
     }
 
     private static IResult MapModifyResult(BackupShareModifyResult result)

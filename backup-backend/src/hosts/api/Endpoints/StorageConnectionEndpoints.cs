@@ -127,7 +127,6 @@ public static class StorageConnectionEndpoints
         tenant.MapPost("/storage-connections/{id:guid}/google-drive/authorize-url", GoogleDriveAuthorizeAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<GoogleDriveAuthorizeUrlResponse>();
         tenant.MapPost("/storage-connections/{id:guid}/google-drive/disconnect", GoogleDriveDisconnectAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<GoogleDriveDisconnectResponse>();
         tenant.MapPost("/storage-connections/{id:guid}/google-drive/reconcile", GoogleDriveReconcileAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
-        tenant.MapGet("/storage-connections/google-drive/callback", GoogleDriveOAuthCallbackAsync).AllowAnonymous();
 
         var platform = endpoints.MapGroup("/api/platform").RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
         platform.AddEndpointFilter(async (context, next) =>
@@ -150,18 +149,12 @@ public static class StorageConnectionEndpoints
         platform.MapPut("/storage-connections/{id:guid}/secret", SetSecretForPlatformAsync).Produces<StorageConnectionResponse>();
         platform.MapDelete("/storage-connections/{id:guid}/secret", ClearSecretForPlatformAsync).Produces<StorageConnectionResponse>();
         platform.MapPost("/storage-connections/{id:guid}/test", TestForPlatformAsync).Produces<StorageConnectionTestResponse>();
-        platform.MapGet("/storage-connections/{id:guid}/capacity", GetCapacityForPlatformAsync).Produces<StorageCapacityResponse>();
-        platform.MapPost("/storage-connections/{id:guid}/probe", ProbeForPlatformAsync).Produces<StorageCapacityResponse>();
         platform.MapPost("/storage-connections/{id:guid}/enable", (Guid id, ICurrentUser u, StorageConnectionService s, CancellationToken c) =>
             ToggleAsync(StorageScope.Platform, id, true, u, s, c)).Produces<StorageConnectionResponse>();
         platform.MapPost("/storage-connections/{id:guid}/disable", (Guid id, ICurrentUser u, StorageConnectionService s, CancellationToken c) =>
             ToggleAsync(StorageScope.Platform, id, false, u, s, c)).Produces<StorageConnectionResponse>();
         platform.MapDelete("/storage-connections/{id:guid}", DeleteForPlatformAsync);
         endpoints.MapGet("/api/platform/google-drive/oauth/callback", GoogleDriveOAuthCallbackAsync).AllowAnonymous();
-
-        var v1 = endpoints.MapGroup("/api/v1/storage/connections/{id:guid}");
-        v1.MapGet("/capacity", GetCapacityV1Async).RequireAuthorization();
-        v1.MapPost("/probe", ProbeV1Async).RequireAuthorization();
         return endpoints;
     }
 
@@ -438,62 +431,6 @@ public static class StorageConnectionEndpoints
         Guid id, ITenantContext tenant, StorageCapacityProbeService service, CancellationToken cancellationToken)
     {
         var capacity = await service.ProbeForTenantAsync(tenant.TenantId!, id, cancellationToken);
-        return capacity is null ? Results.NotFound(new { error = "storage_connection_not_found" })
-            : capacity.Status == "Pending" ? Results.Json(capacity, statusCode: StatusCodes.Status202Accepted) : Results.Ok(capacity);
-    }
-
-    private static async Task<IResult> GetCapacityForPlatformAsync(
-        Guid id, IStorageConnectionPlatformStore store, StorageCapacityProbeService service, CancellationToken cancellationToken)
-    {
-        var record = await store.FindAsync(id, null, cancellationToken);
-        if (record is null) return Results.NotFound(new { error = "storage_connection_not_found" });
-        var capacity = await service.GetCapacityAsync(record.Connection.TenantId, id, cancellationToken);
-        return capacity is null ? Results.NoContent() : Results.Ok(capacity);
-    }
-
-    private static async Task<IResult> ProbeForPlatformAsync(
-        Guid id, IStorageConnectionPlatformStore store, StorageCapacityProbeService service, CancellationToken cancellationToken)
-    {
-        var record = await store.FindAsync(id, null, cancellationToken);
-        if (record is null) return Results.NotFound(new { error = "storage_connection_not_found" });
-        var capacity = await service.ProbeAsync(record.Connection.TenantId, id, cancellationToken);
-        return capacity is null ? Results.NotFound(new { error = "storage_connection_not_found" })
-            : capacity.Status == "Pending" ? Results.Json(capacity, statusCode: StatusCodes.Status202Accepted) : Results.Ok(capacity);
-    }
-
-    private static async Task<IResult> GetCapacityV1Async(
-        Guid id, ICurrentUser user, TenantResolutionService resolution, HttpContext context, IAuthorizationService authorization,
-        IStorageConnectionPlatformStore store, StorageCapacityProbeService service, FeatureFlags flags, CancellationToken cancellationToken)
-    {
-        if (!user.IsAuthenticated || user.UserId is null) return Results.Unauthorized();
-        var record = await store.FindAsync(id, null, cancellationToken);
-        if (record is null) return Results.NotFound(new { error = "storage_connection_not_found" });
-
-        if (!await BackupHealthEndpoints.AuthorizeResolvedTenantAsync(record.Connection.TenantId, resolution, context, authorization, cancellationToken))
-        {
-            return Results.NotFound(new { error = "storage_connection_not_found" });
-        }
-        if (SmbOff(flags, record.Connection.ProviderType)) return FeatureDisabled;
-
-        var capacity = await service.GetTenantCapacityAsync(record.Connection.TenantId, id, cancellationToken);
-        return capacity is null ? Results.NoContent() : Results.Ok(capacity);
-    }
-
-    private static async Task<IResult> ProbeV1Async(
-        Guid id, ICurrentUser user, TenantResolutionService resolution, HttpContext context, IAuthorizationService authorization,
-        IStorageConnectionPlatformStore store, StorageCapacityProbeService service, FeatureFlags flags, CancellationToken cancellationToken)
-    {
-        if (!user.IsAuthenticated || user.UserId is null) return Results.Unauthorized();
-        var record = await store.FindAsync(id, null, cancellationToken);
-        if (record is null) return Results.NotFound(new { error = "storage_connection_not_found" });
-
-        if (!await BackupHealthEndpoints.AuthorizeResolvedTenantAsync(record.Connection.TenantId, resolution, context, authorization, cancellationToken))
-        {
-            return Results.NotFound(new { error = "storage_connection_not_found" });
-        }
-        if (SmbOff(flags, record.Connection.ProviderType)) return FeatureDisabled;
-
-        var capacity = await service.ProbeForTenantAsync(record.Connection.TenantId, id, cancellationToken);
         return capacity is null ? Results.NotFound(new { error = "storage_connection_not_found" })
             : capacity.Status == "Pending" ? Results.Json(capacity, statusCode: StatusCodes.Status202Accepted) : Results.Ok(capacity);
     }

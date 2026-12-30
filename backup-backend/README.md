@@ -74,9 +74,7 @@ periodically and download the displayed (up to 1,000) records as JSON.
 ### Advisory backup health
 
 Tenant members and platform administrators can read `GET /api/tenants/{tenantId}/backup-jobs/{jobId}/health`
-and `GET /api/tenants/{tenantId}/observability/health-summary`. The versioned
-equivalents are `GET /api/v1/backups/jobs/{id}/health` and
-`GET /api/v1/observability/health-summary?tenantId={tenantId}`; tenant membership
+and `GET /api/tenants/{tenantId}/observability/health-summary`; tenant membership
 or platform administrator access is checked before reading that tenant's data.
 
 The deterministic score weights freshness (40), usable verified replicas of the
@@ -242,8 +240,7 @@ existing checkpoint and staged artifact are retained, completion records
 obtains a fresh lease, and pauses again without uploading if the window is
 still active. Leaving a pause window does not automatically resume a run.
 
-Operators pause and resume a run with `POST /api/tenants/{tenantId}/backup-runs/{runId}/pause` and `/resume`
-(also `POST /api/backups/runs/{runId}/pause` and `/resume`, which resolve the tenant from the run). Each
+Operators pause and resume a run with `POST /api/tenants/{tenantId}/backup-runs/{runId}/pause` and `/resume`. Each
 request writes a `backup_run.pause_requested` or `backup_run.resumed` audit event with the acting user
 in the same transaction as the change.
 
@@ -603,7 +600,7 @@ symlink components. Link chains are rejected rather than resolved, including
 chains planned by the selected manifest and paths hidden by `.`/`..` normalization.
 All selected links are checked before replacing any destination file.
 
-## Sealed audit and backup reports
+## Sealed audit
 
 Enable new audit signatures with `Audit:SigningKeyPemPath` (absolute path to an
 operator-provisioned ECDSA P-256 private key) and `Audit:SigningKeyId`. Keep the key
@@ -616,8 +613,3 @@ optional `after` and `limit` (1–1000), to distinguish Verified, Invalid,
 UnknownKey and Unsealed records. Per-record signatures detect changed payloads,
 not deletion of whole records; export records and public keys to independently
 controlled storage for deletion-resistant audit retention.
-
-Tenant members and platform administrators can query `/api/tenants/{tenantId}/reports/backups` with optional
-`from`/`to` timestamps. The default interval is the last 30 days; the maximum is
-366 days. Results include succeeded, failed and cancelled totals plus daily and
-per-job outcomes, restricted to that tenant.
