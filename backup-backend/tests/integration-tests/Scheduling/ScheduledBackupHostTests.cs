@@ -1,158 +1,32 @@
-using BackupPlatform.Application.Tenancy;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using BackupPlatform.Infrastructure.Backups;
 using System.Net;
 using System.Text.Json;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Contracts.Backups;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Quartz;
-using Xunit.Abstractions;
+using static BackupPlatform.IntegrationTests.Scheduling.ScheduleKit;
 
 namespace BackupPlatform.IntegrationTests.Scheduling;
 
-public sealed class ScheduledBackupHostTests(PostgreSqlFixture database, ITestOutputHelper output) : IClassFixture<PostgreSqlFixture>
+public sealed class ScheduledBackupHostTests(PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>
 {
     private static readonly Dictionary<string, string?> Quick = new()
     {
         ["Backups:Scheduling:Enabled"] = "true",
-        ["Backups:Scheduling:AllowSecondPrecisionCron"] = "true",
-        ["Backups:Scheduling:ReconcileInterval"] = "00:30:00"
+        ["Backups:Scheduling:ReconcileInterval"] = "00:00:01"
     };
 
     [Fact]
-    public async Task FactoryDisposalWaitsForReconciliationCleanupAndJoinsCancelledRepeatedStops()
+    public async Task TheHostedSweepCreatesExactlyOneScheduledRun()
     {
-        for (var iteration = 0; iteration < 8; iteration++)
-        {
-            using var probe = new SchedulerLifecycleProbe();
-            probe.ReleaseShutdown();
-            probe.ReleaseFire();
-            await using var original = new AuthApiFactory(database.ConnectionString, new MutableClock(live: true), configuration: Quick);
-            await using var factory = original.WithWebHostBuilder(builder => builder.ConfigureServices(probe.ConfigureServices));
-            try
-            {
-                var provider = factory.Services;
-                _ = provider.GetRequiredService<SchedulerLifecycleProbe.ProviderDisposalProbe>();
-                var runtime = SchedulerRuntime(provider);
-                var scheduler = await provider.GetRequiredService<ISchedulerFactory>().GetScheduler();
-                scheduler.ListenerManager.AddSchedulerListener(new SchedulerCallbackProbe(probe, provider, Guid.Empty));
-                await probe.WaitAsync("reconciliation-active");
-
-                provider.GetRequiredService<IHostApplicationLifetime>().StopApplication();
-                var stop = runtime.StopAsync(new CancellationToken(canceled: true));
-                await probe.WaitAsync("reconciliation-cancelled");
-                var repeatedStop = runtime.StopAsync(new CancellationToken(canceled: true));
-                Assert.False(stop.IsCompleted, probe.Trace);
-                Assert.False(repeatedStop.IsCompleted, probe.Trace);
-                var disposal = factory.DisposeAsync().AsTask();
-                Assert.False(probe.Checkpoint("provider-disposed").IsCompleted, probe.Trace);
-
-                probe.ReleaseReconciliation();
-                await Task.WhenAll(stop, repeatedStop, disposal).WaitAsync(SchedulerLifecycleProbe.Timeout);
-                Assert.True(runtime.ExecuteTask!.IsCompleted, probe.Trace);
-                Assert.Equal(SchedulerStatus.Shutdown, scheduler.Status);
-                probe.AssertOrder("host-stopping", "runtime-stopping", "reconciliation-cancelled",
-                    "reconciliation-cleanup-completed", "reconciliation-stopped", "quartz-shutdown-requested",
-                    "quartz-stopping-callback", "quartz-shutdown-callback", "quartz-shutdown-completed", "runtime-stopped", "provider-disposed");
-            }
-            finally
-            {
-                probe.ReleaseAll();
-                output.WriteLine("Reconciliation lifecycle iteration {0}: {1}", iteration + 1, probe.Trace);
-            }
-        }
-    }
-
-    [Fact]
-    public async Task FactoryDisposalDrainsRealBackupFiringsAndQuartzCallbacksBeforeProviderDisposal()
-    {
-        var kit = new ScheduleKit(database);
-        for (var iteration = 0; iteration < 8; iteration++)
-        {
-            var clock = new MutableClock();
-            var agent = await kit.Runs.AddAgentAsync();
-            await ManagedService.ManagedServiceTestSupport.GrantUnlimitedAsync(database, agent.TenantId);
-            var job = await kit.AddJobAsync(agent, from: clock.GetUtcNow());
-            var next = job.FullEntry.Schedule.NextOccurrenceAfter(clock.GetUtcNow())!.Value;
-            using var probe = new SchedulerLifecycleProbe();
-            await using var original = new AuthApiFactory(database.ConnectionString, clock, configuration: Quick);
-            await using var factory = original.WithWebHostBuilder(builder => builder.ConfigureServices(probe.ConfigureServices));
-            try
-            {
-                var provider = factory.Services;
-                _ = provider.GetRequiredService<SchedulerLifecycleProbe.ProviderDisposalProbe>();
-                var runtime = SchedulerRuntime(provider);
-                var scheduler = await provider.GetRequiredService<ISchedulerFactory>().GetScheduler();
-                var callbacks = new SchedulerCallbackProbe(probe, provider, job.Id);
-                scheduler.ListenerManager.AddSchedulerListener(callbacks);
-                scheduler.ListenerManager.AddJobListener(callbacks);
-                await probe.WaitAsync("reconciliation-active");
-                Assert.Single(await QuartzNode.WakeUpsAsync(database, job.Id));
-
-                clock.Advance(next - clock.GetUtcNow());
-                await kit.SeenAsync(agent, clock.GetUtcNow());
-                await scheduler.TriggerJob(new JobKey(job.Id.ToString("N"), "backup-schedule"));
-                await probe.WaitAsync("fire-active");
-                var disposal = factory.DisposeAsync().AsTask();
-                await probe.WaitAsync("reconciliation-cancelled");
-                Assert.False(disposal.IsCompleted, probe.Trace);
-                Assert.False(probe.Checkpoint("provider-disposed").IsCompleted, probe.Trace);
-                probe.ReleaseReconciliation();
-                await probe.WaitAsync("quartz-stopping-callback");
-
-                var repeatedStop = runtime.StopAsync(CancellationToken.None);
-                Assert.False(repeatedStop.IsCompleted, probe.Trace);
-                Assert.False(disposal.IsCompleted, probe.Trace);
-                Assert.False(probe.Checkpoint("provider-disposed").IsCompleted, probe.Trace);
-                probe.ReleaseShutdown();
-                await probe.WaitAsync("quartz-stopping-callback-completed");
-                Assert.False(disposal.IsCompleted, probe.Trace);
-                probe.ReleaseFire();
-                await Task.WhenAll(disposal, repeatedStop).WaitAsync(SchedulerLifecycleProbe.Timeout);
-
-                Assert.Equal(SchedulerStatus.Shutdown, scheduler.Status);
-                Assert.True(runtime.ExecuteTask!.IsCompleted, probe.Trace);
-                var run = Assert.Single(await kit.RunsOfAsync(job));
-                Assert.Equal("Scheduled", run.TriggerType.ToString());
-                Assert.Equal("Pending", run.Status.ToString());
-                Assert.Equal(next, run.ScheduledOccurrence);
-                probe.AssertOrder("reconciliation-active", "fire-active", "host-stopping", "runtime-stopping",
-                    "reconciliation-cancelled", "reconciliation-stopped", "quartz-shutdown-requested",
-                    "quartz-stopping-callback", "quartz-stopping-callback-completed", "fire-completed",
-                    "quartz-shutdown-callback", "quartz-shutdown-completed", "runtime-stopped", "provider-disposed");
-            }
-            finally
-            {
-                probe.ReleaseAll();
-                await kit.DisableAsync(job);
-                output.WriteLine("Firing lifecycle iteration {0}: {1}", iteration + 1, probe.Trace);
-            }
-        }
-    }
-
-    private static BackgroundService SchedulerRuntime(IServiceProvider provider) => provider.GetServices<IHostedService>()
-        .OfType<BackgroundService>().Single(service => service.GetType().Name == "BackupSchedulerRuntime");
-
-    [Fact]
-    public async Task QuartzWakesUpAndCreatesExactlyOneScheduledRun()
-    {
-        await using var scenario = await BackupApiScenario.CreateAsync(database, Quick, new MutableClock(live: true));
-        using (var poll = await scenario.World.PollAsync(scenario.Agent)) Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
-        var body = new
-        {
-            name = "Scheduled",
-            agentId = scenario.Agent.AgentId,
-            configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalAgent, EncryptionPolicy = "Off" },
-            plan = new { entries = new[] { new { backupType = "Full", schedule = new { cronExpression = "*/2 * * * * *", timeZone = "UTC", missedRunGraceSeconds = 60 } } } }
-        };
-        using var created = await scenario.CreateJobRawAsync(body);
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        var job = AgentWorld.ReadJson(created);
+        var clock = new MutableClock(H(0, 59, 59));
+        await using var scenario = await BackupApiScenario.CreateAsync(database, Quick, clock);
+        var job = await CreateQuickJobAsync(scenario);
         var jobId = job.GetProperty("id").GetGuid();
         Assert.Equal("UTC", job.GetProperty("plan").GetProperty("entries")[0].GetProperty("schedule").GetProperty("timeZone").GetString());
+        Assert.Equal(0, await RunCountAsync(jobId));
+        clock.Advance(TimeSpan.FromSeconds(2));
 
         var runs = await WaitAsync(async () =>
         {
@@ -163,11 +37,9 @@ public sealed class ScheduledBackupHostTests(PostgreSqlFixture database, ITestOu
         var run = Assert.Single(runs);
         Assert.Equal("Scheduled", run.GetProperty("triggerType").GetString());
         Assert.Equal("Pending", run.GetProperty("status").GetString());
-
-        Assert.Equal([jobId.ToString("N")], await QuartzNode.JobDetailsAsync(database, jobId));
     }
 
-    private static async Task<JsonElement> CreateQuickJobAsync(BackupApiScenario scenario, string cron = "*/2 * * * * *", string overlap = "Queue")
+    private static async Task<JsonElement> CreateQuickJobAsync(BackupApiScenario scenario)
     {
         using var poll = await scenario.World.PollAsync(scenario.Agent);
         Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
@@ -176,8 +48,8 @@ public sealed class ScheduledBackupHostTests(PostgreSqlFixture database, ITestOu
             name = "Scheduled",
             agentId = scenario.Agent.AgentId,
             configuration = new BackupExecutionConfiguration { Database = "master", Host = "sql-server", IntegratedSecurity = true, Destinations = BackupTestDestinations.LocalAgent, EncryptionPolicy = "Off" },
-            overlapPolicy = overlap,
-            plan = new { entries = new[] { new { backupType = "Full", schedule = new { cronExpression = cron, timeZone = "UTC", missedRunGraceSeconds = 60 } } } }
+            overlapPolicy = "Queue",
+            plan = new { entries = new[] { new { backupType = "Full", schedule = new { cronExpression = "0 * * * *", timeZone = "UTC", missedRunGraceSeconds = 60 } } } }
         };
         using var created = await scenario.CreateJobRawAsync(body);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -199,18 +71,19 @@ public sealed class ScheduledBackupHostTests(PostgreSqlFixture database, ITestOu
     }
 
     [Fact]
-    public async Task DisablingAJobRemovesItsTriggerAndNoRunIsCreatedAfterwardsEvenIfAStaleWakeUpFires()
+    public async Task DisablingAJobPreventsLaterRuns()
     {
-        await using var scenario = await BackupApiScenario.CreateAsync(database, Quick, new MutableClock(live: true));
+        var clock = new MutableClock(H(0, 59, 59));
+        await using var scenario = await BackupApiScenario.CreateAsync(database, Quick, clock);
         var jobId = (await CreateQuickJobAsync(scenario)).GetProperty("id").GetGuid();
+        clock.Advance(TimeSpan.FromSeconds(2));
         await WaitAsync(async () => await RunCountAsync(jobId) >= 1 ? "ready" : null);
 
         using var disabled = await scenario.Admin.SendAsync(HttpMethod.Post, scenario.Root + $"/backup-jobs/{jobId}/disable");
         Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
 
-        Assert.Empty(await QuartzNode.WakeUpsAsync(database, jobId));
-        Assert.Empty(await QuartzNode.JobDetailsAsync(database, jobId));
         var runsWhenDisabled = await RunCountAsync(jobId);
+        clock.Advance(TimeSpan.FromHours(1));
 
         await using var scope = scenario.World.Factory.Services.CreateAsyncScope();
         var late = await scope.ServiceProvider.GetRequiredService<BackupScheduleService>().EvaluateAsync(scenario.Setup.Tenant.Id, jobId, default);
@@ -219,10 +92,12 @@ public sealed class ScheduledBackupHostTests(PostgreSqlFixture database, ITestOu
     }
 
     [Fact]
-    public async Task ChangingTheCronReplacesTheTriggerAndKeepsTheRunsAlreadyCreated()
+    public async Task ChangingTheCronKeepsTheRunsAlreadyCreated()
     {
-        await using var scenario = await BackupApiScenario.CreateAsync(database, Quick, new MutableClock(live: true));
+        var clock = new MutableClock(H(0, 59, 59));
+        await using var scenario = await BackupApiScenario.CreateAsync(database, Quick, clock);
         var jobId = (await CreateQuickJobAsync(scenario)).GetProperty("id").GetGuid();
+        clock.Advance(TimeSpan.FromSeconds(2));
         await WaitAsync(async () => await RunCountAsync(jobId) >= 1 ? "ready" : null);
         var first = (await RunsAsync(scenario, jobId)).OrderBy(run => run.CreatedAt).First();
 
@@ -230,24 +105,10 @@ public sealed class ScheduledBackupHostTests(PostgreSqlFixture database, ITestOu
             new { entries = new[] { new { backupType = "Full", schedule = new { cronExpression = "17 * * * *", timeZone = "UTC", missedRunGraceSeconds = 60 } } } });
         Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
 
-        var wakeUp = Assert.Single(await QuartzNode.WakeUpsAsync(database, jobId));
         var next = AgentWorld.ReadJson(changed).GetProperty("plan").GetProperty("entries")[0].GetProperty("schedule").GetProperty("nextOccurrenceAt").GetDateTimeOffset();
         Assert.Equal(17, next.Minute);
-        Assert.Equal(next.ToUnixTimeMilliseconds(), wakeUp.StartTime.ToUnixTimeMilliseconds());
         var again = (await RunsAsync(scenario, jobId)).Single(run => run.Id == first.Id);
         Assert.Equal((first.ScheduledOccurrence, first.CreatedAt, first.TriggerType), (again.ScheduledOccurrence, again.CreatedAt, again.TriggerType));
-    }
-
-    [Fact]
-    public async Task CreatingAJobPutsAWakeUpInTheDatabaseBackedStoreImmediately()
-    {
-        await using var scenario = await BackupApiScenario.CreateAsync(database, Quick, new MutableClock(live: true));
-        var job = await CreateQuickJobAsync(scenario, cron: "5 4 * * *");
-        var jobId = job.GetProperty("id").GetGuid();
-
-        var wakeUp = Assert.Single(await QuartzNode.WakeUpsAsync(database, jobId));
-        Assert.Equal(job.GetProperty("plan").GetProperty("entries")[0].GetProperty("schedule").GetProperty("nextOccurrenceAt").GetDateTimeOffset().ToUnixTimeMilliseconds(), wakeUp.StartTime.ToUnixTimeMilliseconds());
-        Assert.Equal(0, await RunCountAsync(jobId));
     }
 
     private static async Task<T> WaitAsync<T>(Func<Task<T?>> probe) where T : class

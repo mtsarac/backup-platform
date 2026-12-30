@@ -68,8 +68,6 @@ public sealed class ScheduleApiTests(PostgreSqlFixture fixture) : IClassFixture<
         using var read = await scenario.Admin.GetAsync(scenario.Root + $"/backup-jobs/{jobId}");
         var text = await read.Content.ReadAsStringAsync();
         Assert.Equal(created.GetProperty("plan").GetRawText(), JsonDocument.Parse(text).RootElement.GetProperty("plan").GetRawText());
-        foreach (var internalName in new[] { "quartz", "trigger", "fingerprint", "qrtz", "triggerId", "jobKey" })
-            Assert.DoesNotContain(internalName, text, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

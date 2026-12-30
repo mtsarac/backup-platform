@@ -13,6 +13,19 @@ public sealed class RuntimeRolePostureIntegrationTests(PostgreSqlFixture fixture
     }
 
     [Fact]
+    public async Task UnusedScheduleTablesDoNotRequireRuntimeGrants()
+    {
+        await using var connection = await OpenAdministrativeAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await ExecuteAsync(connection, """
+            REVOKE USAGE ON SCHEMA quartz FROM backup_platform_runtime;
+            REVOKE ALL ON ALL TABLES IN SCHEMA quartz FROM backup_platform_runtime;
+            SET LOCAL ROLE backup_platform_runtime;
+            """);
+        await DatabaseRuntimeRolePosture.ValidateAsync(connection);
+    }
+
+    [Fact]
     public async Task RuntimeRoleCannotRunMigrationsOrDdl()
     {
         await using var context = fixture.CreatePlatformContext();

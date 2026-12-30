@@ -3,7 +3,6 @@
 [![CI](https://github.com/mtsarac/backup-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/mtsarac/backup-platform/actions/workflows/ci.yml)
 ![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)
 ![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql)
-![Quartz.NET](https://img.shields.io/badge/Quartz.NET-Scheduling-orange)
 
 The backend solution behind Backup Platform: the multi-tenant ASP.NET Core API, background scheduler/workers, outward-polling database/filesystem agents, and modular domain/infrastructure providers. Open `BackupPlatform.sln`.
 
@@ -35,7 +34,7 @@ The architecture tests enforce the dependency direction between these layers, so
 
 ## How it fits together
 
-- PostgreSQL is the only source of truth for schedules, run state, leases, and concurrency. Quartz.NET only fires timers.
+- PostgreSQL is the only source of truth for schedules, run state, leases, and concurrency. The backup scheduler sweeps for due jobs and expires unclaimed runs.
 - Agents authenticate with an enrolled identity, poll for tasks, and renew a lease while they work. A stale agent cannot change a run that a newer one owns.
 - Backup and restore engines sit behind provider interfaces. Adding an engine means adding a provider and an agent capability, not changing the pipeline.
 - Secrets are stored encrypted with ASP.NET Data Protection and are not logged or returned by the API.

@@ -18,6 +18,5 @@ internal sealed class ScheduleStoreFacade(DbContextOptions<PlatformDbContext> op
     public Task<BackupJob?> ArchiveJobAsync(TenantId tenantId, Guid jobId, UserId actor, DateTimeOffset now, CancellationToken cancellationToken) => For(tenantId).ArchiveJobAsync(tenantId, jobId, actor, now, cancellationToken);
     public Task<BackupScheduleEvaluation> EvaluateAsync(TenantId tenantId, Guid jobId, DateTimeOffset now, CancellationToken cancellationToken) => _platform.EvaluateAsync(tenantId, jobId, now, cancellationToken);
     public Task<IReadOnlyList<ScheduledJobReference>> FindDueJobsAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) => _platform.FindDueJobsAsync(now, limit, cancellationToken);
-    public Task<IReadOnlyList<BackupJob>> ListScheduledJobsAsync(CancellationToken cancellationToken) => _platform.ListScheduledJobsAsync(cancellationToken);
     public Task<int> ExpireUnclaimedRunsAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) => _platform.ExpireUnclaimedRunsAsync(now, limit, cancellationToken);
 }

@@ -32,7 +32,6 @@ public sealed class ScheduleAuditFindingsTests(PostgreSqlFixture fixture) : ICla
         Assert.Empty(await _kit.RunsOfAsync(job));
         var due = await _kit.Store().FindDueJobsAsync(H(1, 20), 10, default);
         Assert.DoesNotContain(due, reference => reference.JobId == job.Id);
-        Assert.DoesNotContain(await _kit.Store().ListScheduledJobsAsync(default), scheduled => scheduled.Id == job.Id);
     }
 
     [Fact]
