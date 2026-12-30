@@ -23,9 +23,11 @@ public sealed class NotificationAdministrationService(
     public async Task<NotificationResult<NotificationPolicyView>> UpdatePolicyAsync(TenantId tenantId, PolicyCommand command, NotificationActor actor, CancellationToken cancellationToken)
     {
         var now = time.GetUtcNow();
+        var language = command.Language is null ? (NotificationLanguage?)null : ParseEnum<NotificationLanguage>(command.Language, "language");
         var result = await store.UpdatePolicyAsync(tenantId, actor, policy => policy.Update(
             command.Enabled ?? policy.Enabled,
             command.RecoveryNotifications ?? policy.RecoveryNotifications,
+            language ?? policy.Language,
             now), cancellationToken);
         if (result is null) return new(NotificationOutcome.TenantNotFound);
         return new(result.Value.Changed ? NotificationOutcome.Changed : NotificationOutcome.Unchanged, await ToViewAsync(result.Value.Policy, true, cancellationToken));
@@ -35,7 +37,7 @@ public sealed class NotificationAdministrationService(
     {
         var email = NotificationTransportRules.ReadEmail(await store.GetTransportAsync(NotificationTransports.Email, cancellationToken)) is not null && options.PublicBaseUrl is not null;
         var sms = NotificationTransportRules.ReadSms(await store.GetTransportAsync(NotificationTransports.Sms, cancellationToken)) is not null;
-        return new NotificationPolicyView(policy.Enabled, policy.RecoveryNotifications, hasRow ? policy.UpdatedAt : null, email, sms);
+        return new NotificationPolicyView(policy.Enabled, policy.RecoveryNotifications, policy.Language, hasRow ? policy.UpdatedAt : null, email, sms);
     }
 
 

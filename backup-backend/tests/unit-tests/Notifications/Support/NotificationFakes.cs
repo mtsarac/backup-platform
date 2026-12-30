@@ -75,7 +75,7 @@ internal static class NotificationTestData
     public static NotificationPolicy EnabledPolicy(DateTimeOffset now, Action<NotificationPolicy>? adjust = null, bool recovery = true)
     {
         var policy = NotificationPolicy.Defaults(Tenant, now.AddDays(-30));
-        policy.Update(true, recovery, now.AddDays(-30));
+        policy.Update(true, recovery, NotificationLanguage.Turkish, now.AddDays(-30));
         adjust?.Invoke(policy);
         return policy;
     }

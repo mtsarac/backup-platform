@@ -66,6 +66,6 @@ public sealed class SmsNotificationSender(INotificationStore store, ISecretProvi
             try { secret = (await secrets.ResolveAsync(new SecretReference(reference), cancellationToken)).Reveal(); }
             catch (SecretUnavailableException) { return SendOutcome.Permanent("secret_unavailable"); }
         }
-        return await provider.SendAsync(new SmsRequest(work.DeliveryId, work.Target, NotificationMessageFormatter.Render(work.Event).Short, settings, secret), cancellationToken);
+        return await provider.SendAsync(new SmsRequest(work.DeliveryId, work.Target, NotificationMessageFormatter.Render(work.Event, work.Language).Short, settings, secret), cancellationToken);
     }
 }

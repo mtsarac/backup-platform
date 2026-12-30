@@ -152,7 +152,7 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
         context.RecordAudit(AuditEvent.Record(time.GetUtcNow(), actor.UserId, actor.Kind, NotificationAuditActions.PolicyUpdated, tenantId, NotificationAuditActions.PolicyTarget,
             policy.Id.ToString("D"), new Dictionary<string, object?>
             {
-                ["enabled"] = policy.Enabled, ["recoveryNotifications"] = policy.RecoveryNotifications
+                ["enabled"] = policy.Enabled, ["recoveryNotifications"] = policy.RecoveryNotifications, ["language"] = policy.Language.ToString()
             }));
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -410,7 +410,8 @@ public sealed class PostgreSqlNotificationStore(DbContextOptions<PlatformDbConte
                 : !policyAllows ? new(NotificationDeliveryStatus.Cancelled, NotificationDeliveryCodes.PolicyDisabled) : null;
             return new DeliveryWork(delivery.Id, delivery.TenantId, delivery.AttemptCount, delivery.ChannelKind, delivery.ChannelId, skip is null ? channel!.Target : null,
                 channel?.Authentication ?? WebhookAuthentication.None, skip is null ? channel!.SecretReference : null,
-                new NotificationEventSnapshot(e.Id, e.Type, e.Phase, e.Severity, e.SubjectKind, e.SubjectId, e.SubjectName, e.Facts, e.OccurredAt), skip);
+                new NotificationEventSnapshot(e.Id, e.Type, e.Phase, e.Severity, e.SubjectKind, e.SubjectId, e.SubjectName, e.Facts, e.OccurredAt), skip,
+                policy?.Language ?? NotificationLanguage.Turkish);
         }).ToList();
     }
 

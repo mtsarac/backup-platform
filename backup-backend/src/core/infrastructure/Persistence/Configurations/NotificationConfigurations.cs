@@ -77,6 +77,7 @@ internal sealed class NotificationPolicyConfiguration : IEntityTypeConfiguration
         builder.ToTable("notification_policies", table =>
         {
             table.HasCheckConstraint("ck_notification_policies_severity", $"\"MinimumSeverity\" IN ({NotificationMapping.Severities})");
+            table.HasCheckConstraint("ck_notification_policies_language", "\"Language\" IN ('Turkish','English')");
             table.HasCheckConstraint("ck_notification_policies_thresholds",
                 $"\"AgentOfflineAfterMinutes\" BETWEEN {NotificationPolicy.MinimumAgentOfflineMinutes} AND {NotificationPolicy.MaximumAgentOfflineMinutes} AND " +
                 $"\"ReminderIntervalHours\" BETWEEN 0 AND {NotificationPolicy.MaximumReminderIntervalHours} AND " +
@@ -88,6 +89,7 @@ internal sealed class NotificationPolicyConfiguration : IEntityTypeConfiguration
         NotificationMapping.JsonList(builder.Property(policy => policy.ChannelKinds), "ChannelKindsJson");
         builder.Property(policy => policy.MinimumSeverity).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.Property(policy => policy.RecoveryNotifications).IsRequired();
+        builder.Property(policy => policy.Language).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.Property(policy => policy.CreatedAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(policy => policy.UpdatedAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.HasIndex(policy => policy.TenantId).IsUnique().HasDatabaseName("ux_notification_policies_tenant");
