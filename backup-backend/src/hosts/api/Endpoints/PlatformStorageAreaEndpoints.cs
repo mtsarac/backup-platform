@@ -27,8 +27,6 @@ public sealed record StorageAreaMountedFolderListResponse(IReadOnlyList<StorageA
 
 public sealed record StorageAreaWorkspaceListResponse(IReadOnlyList<StorageAreaWorkspaceView> Items);
 
-public sealed record StorageAreaAssignmentResponse(int AssignedWorkspaces);
-
 public static class PlatformStorageAreaEndpoints
 {
     public static IEndpointRouteBuilder MapPlatformStorageAreaEndpoints(this IEndpointRouteBuilder endpoints)
@@ -41,8 +39,6 @@ public static class PlatformStorageAreaEndpoints
         platform.MapPut("/{areaId:guid}", UpdateAsync).Produces<StorageAreaView>();
         platform.MapDelete("/{areaId:guid}", DeleteAsync).Produces(StatusCodes.Status204NoContent);
         platform.MapGet("/{areaId:guid}/workspaces", WorkspacesAsync).Produces<StorageAreaWorkspaceListResponse>();
-        platform.MapPost("/{areaId:guid}/workspaces/assign-unbound", AssignUnboundAsync).Produces<StorageAreaAssignmentResponse>();
-        platform.MapPut("/{areaId:guid}/workspaces/{workspaceId:guid}", AssignAsync).Produces<StorageAreaAssignmentResponse>();
         return endpoints;
     }
 
@@ -120,29 +116,6 @@ public static class PlatformStorageAreaEndpoints
             ? NotFound()
             : Results.Ok(new StorageAreaWorkspaceListResponse(workspaces));
     }
-
-    private static async Task<IResult> AssignUnboundAsync(
-        Guid areaId, ICurrentUser user, StorageAreaAssignmentService service, CancellationToken cancellationToken)
-    {
-        if (user.UserId is not { } actor) return Results.Unauthorized();
-        return Assignment(await service.AssignUnboundAsync(areaId, actor, cancellationToken));
-    }
-
-    private static async Task<IResult> AssignAsync(
-        Guid areaId, Guid workspaceId, ICurrentUser user, StorageAreaAssignmentService service, CancellationToken cancellationToken)
-    {
-        if (user.UserId is not { } actor) return Results.Unauthorized();
-        return Assignment(await service.AssignAsync(areaId, new TenantId(workspaceId), actor, cancellationToken));
-    }
-
-    private static IResult Assignment(StorageAreaAssignmentResult result) => result.Outcome switch
-    {
-        StorageAreaAssignmentOutcome.Assigned => Results.Ok(new StorageAreaAssignmentResponse(result.AssignedWorkspaces)),
-        StorageAreaAssignmentOutcome.AreaNotFound => NotFound(),
-        StorageAreaAssignmentOutcome.WorkspaceNotFound => Results.NotFound(new { error = "workspace_not_found" }),
-        StorageAreaAssignmentOutcome.AreaDisabled => Results.Conflict(new { error = "area_disabled" }),
-        _ => Results.Problem(statusCode: StatusCodes.Status500InternalServerError)
-    };
 
     private static IResult NotFound() => Results.NotFound(new { error = "area_not_found" });
 

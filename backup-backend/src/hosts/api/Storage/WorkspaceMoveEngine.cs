@@ -79,8 +79,6 @@ public sealed class WorkspaceMoveEngine(
                 refusal = WorkspaceMoveCodes.WorkspaceBusy;
             else if (await HasOpenUploadAsync(context, workspaceId, cancellationToken))
                 refusal = WorkspaceMoveCodes.WorkspaceBusy;
-            else if (await context.WorkspaceMountAccesses.AnyAsync(access => access.WorkspaceId == workspaceId, cancellationToken))
-                refusal = WorkspaceMoveCodes.MountAccessActive;
             else if (!capacity.TryReserveMove(moveId, target.Id, total))
                 refusal = WorkspaceMoveCodes.InsufficientSpace;
             if (refusal is not null)
@@ -112,12 +110,8 @@ public sealed class WorkspaceMoveEngine(
         if (fence != WorkspaceFenceOutcome.Acquired)
         {
             capacity.ReleaseMoveReservation(moveId);
-            await RollbackAsync(moveId, fence == WorkspaceFenceOutcome.MountAccessActive
-                ? WorkspaceMoveCodes.MountAccessActive
-                : WorkspaceMoveCodes.WorkspaceBusy, cancellationToken);
-            return Refused(fence == WorkspaceFenceOutcome.MountAccessActive
-                ? WorkspaceMoveCodes.MountAccessActive
-                : WorkspaceMoveCodes.WorkspaceBusy, moveId);
+            await RollbackAsync(moveId, WorkspaceMoveCodes.WorkspaceBusy, cancellationToken);
+            return Refused(WorkspaceMoveCodes.WorkspaceBusy, moveId);
         }
         return new(WorkspaceMoveOutcome.Started, moveId);
     }
@@ -219,10 +213,8 @@ public sealed class WorkspaceMoveEngine(
         if (move.NeedsFence)
         {
             var fence = await gate.AcquireAsync(move.TenantId, cancellationToken);
-            if (fence is WorkspaceFenceOutcome.Busy or WorkspaceFenceOutcome.MountAccessActive)
-                throw new MoveFailure(fence == WorkspaceFenceOutcome.MountAccessActive
-                    ? WorkspaceMoveCodes.MountAccessActive
-                    : WorkspaceMoveCodes.WorkspaceBusy);
+            if (fence == WorkspaceFenceOutcome.Busy)
+                throw new MoveFailure(WorkspaceMoveCodes.WorkspaceBusy);
         }
         var scope = ScopeFor(move.TenantId) ?? throw new MoveFailure(WorkspaceMoveCodes.StorageUnavailable);
         var (source, target) = await AreasAsync(move, cancellationToken);

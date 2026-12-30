@@ -105,8 +105,6 @@ public sealed class WorkspaceOperationGate(
                 _fenced[workspaceId.Value] = 0;
                 return WorkspaceFenceOutcome.AlreadyFenced;
             }
-            if (await MountAccessEnabledAsync(context, workspaceId, cancellationToken) || slot.MountActive > 0)
-                return WorkspaceFenceOutcome.MountAccessActive;
             acquiredAt = time.GetUtcNow();
             var inserted = await context.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO workspace_fences ("WorkspaceId", "AcquiredAt")
@@ -160,72 +158,15 @@ public sealed class WorkspaceOperationGate(
         if (deleted > 0) _fenced.TryRemove(workspaceId.Value, out _);
     }
 
-    public async Task EnableMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(workspaceId);
-        var slot = Slot(workspaceId.Value);
-        await slot.Gate.WaitAsync(cancellationToken);
-        try
-        {
-            await using var context = PlatformDbContext.ForTenant(options, new TenantScopeContext(workspaceId));
-            if (await FencedAsync(context, workspaceId, cancellationToken))
-                throw new InvalidOperationException("Direct mount access cannot be enabled while the workspace is fenced.");
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO workspace_mount_access ("WorkspaceId", "EnabledAt")
-                VALUES ({workspaceId.Value}, {time.GetUtcNow()})
-                ON CONFLICT DO NOTHING
-                """, cancellationToken);
-        }
-        finally
-        {
-            slot.Gate.Release();
-        }
-    }
-
-    public async Task DisableMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(workspaceId);
-        await using var context = PlatformDbContext.ForTenant(options, new TenantScopeContext(workspaceId));
-        await context.WorkspaceMountAccesses.Where(access => access.WorkspaceId == workspaceId).ExecuteDeleteAsync(cancellationToken);
-    }
-
-    public async Task<IWorkspaceMountAccessLease?> TryEnterMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(workspaceId);
-        await _restored.Task.WaitAsync(cancellationToken);
-        var slot = Slot(workspaceId.Value);
-        await slot.Gate.WaitAsync(cancellationToken);
-        try
-        {
-            await using var context = PlatformDbContext.ForTenant(options, new TenantScopeContext(workspaceId));
-            if (await FencedAsync(context, workspaceId, cancellationToken))
-            {
-                _fenced[workspaceId.Value] = 0;
-                return null;
-            }
-            if (!await MountAccessEnabledAsync(context, workspaceId, cancellationToken)) return null;
-            slot.MountActive++;
-            return new MountAccessLease(slot);
-        }
-        finally
-        {
-            slot.Gate.Release();
-        }
-    }
-
     private WorkspaceSlot Slot(Guid workspaceId) => _slots.GetOrAdd(workspaceId, _ => new WorkspaceSlot());
 
     private static Task<bool> FencedAsync(PlatformDbContext context, TenantId workspaceId, CancellationToken cancellationToken) =>
         context.WorkspaceFences.AsNoTracking().AnyAsync(fence => fence.WorkspaceId == workspaceId, cancellationToken);
 
-    private static Task<bool> MountAccessEnabledAsync(PlatformDbContext context, TenantId workspaceId, CancellationToken cancellationToken) =>
-        context.WorkspaceMountAccesses.AsNoTracking().AnyAsync(access => access.WorkspaceId == workspaceId, cancellationToken);
-
     private sealed class WorkspaceSlot
     {
         public SemaphoreSlim Gate { get; } = new(1, 1);
         public int Active { get; set; }
-        public int MountActive { get; set; }
         public TaskCompletionSource? Drained { get; set; }
 
         public void CompleteDrain()
@@ -255,22 +196,4 @@ public sealed class WorkspaceOperationGate(
         }
     }
 
-    private sealed class MountAccessLease(WorkspaceSlot slot) : IWorkspaceMountAccessLease
-    {
-        private int _disposed;
-
-        public async ValueTask DisposeAsync()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-            await slot.Gate.WaitAsync();
-            try
-            {
-                slot.MountActive--;
-            }
-            finally
-            {
-                slot.Gate.Release();
-            }
-        }
-    }
 }

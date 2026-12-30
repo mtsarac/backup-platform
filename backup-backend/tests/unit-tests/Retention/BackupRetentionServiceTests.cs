@@ -614,14 +614,6 @@ internal sealed class OpenGate : IWorkspaceOperationGate
         Task.FromResult(WorkspaceFenceOutcome.Acquired);
 
     public Task ReleaseAsync(TenantId workspaceId, CancellationToken cancellationToken) => Task.CompletedTask;
-
-    public Task EnableMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken) => Task.CompletedTask;
-
-    public Task DisableMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken) => Task.CompletedTask;
-
-    public Task<IWorkspaceMountAccessLease?> TryEnterMountAccessAsync(TenantId workspaceId, CancellationToken cancellationToken) =>
-        Task.FromResult<IWorkspaceMountAccessLease?>(null);
-
     private sealed class Lease : IWorkspaceOperationLease
     {
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;

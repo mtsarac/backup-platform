@@ -3847,7 +3847,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Boş (bayt)": {"tr":"Boş (bayt)","en":"Free (bytes)"},
   "Şu anda taşınabilecek başka bir depolama alanı yok.": {"tr":"Şu anda taşınabilecek başka bir depolama alanı yok.","en":"No other storage area can accept a move right now."},
   "Çalışma alanında süren bir yedekleme, geri yükleme veya açık bir yükleme oturumu var. İşlemler bitince yeniden deneyin.": {"tr":"Çalışma alanında süren bir yedekleme, geri yükleme veya açık bir yükleme oturumu var. İşlemler bitince yeniden deneyin.","en":"A backup, restore or open upload session is running in the workspace. Try again when it finishes."},
-  "Çalışma alanına doğrudan disk erişimi açık. Erişimi kapatıp yeniden deneyin.": {"tr":"Çalışma alanına doğrudan disk erişimi açık. Erişimi kapatıp yeniden deneyin.","en":"Direct disk access is open for the workspace. Close it and try again."},
   "Bu çalışma alanı için zaten bir taşıma sürüyor.": {"tr":"Bu çalışma alanı için zaten bir taşıma sürüyor.","en":"A move is already running for this workspace."},
   "Önceki başarısız taşımanın temizliği bitmedi. Temizliği yeniden deneyin.": {"tr":"Önceki başarısız taşımanın temizliği bitmedi. Temizliği yeniden deneyin.","en":"The previous failed move has not finished cleanup. Retry the cleanup."},
   "Kaynak ve hedef depolama alanı aynı.": {"tr":"Kaynak ve hedef depolama alanı aynı.","en":"The source and target storage area are the same."},

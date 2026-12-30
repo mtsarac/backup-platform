@@ -339,7 +339,6 @@ public static class SecurityServiceCollectionExtensions
         services.TryAddSingleton<BackupPlatform.Api.Storage.StorageAreaCatalog>();
         services.TryAddSingleton<BackupPlatform.Api.Storage.IStorageAreaCatalog>(provider => provider.GetRequiredService<BackupPlatform.Api.Storage.StorageAreaCatalog>());
         services.TryAddSingleton<BackupPlatform.Application.Backups.IWorkspaceStorageResolver, BackupPlatform.Api.Storage.StorageAreaWorkspaceResolver>();
-        services.AddScoped<BackupPlatform.Api.Storage.StorageAreaAssignmentService>();
         services.TryAddScoped<BackupPlatform.Application.Platform.IWorkspacePlacement, BackupPlatform.Api.Storage.WorkspacePlacementService>();
         services.AddHostedService<BackupPlatform.Api.Storage.StorageAreaCatalogRefreshService>();
         services.TryAddSingleton(provider =>
