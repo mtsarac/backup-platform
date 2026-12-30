@@ -9,8 +9,8 @@ public sealed class QuotaStateResolverTests
 
     private static EffectiveStorageLimit Limited(long bytes) => EffectiveStorageLimit.Resolve(bytes, StorageLimitOverride.None);
 
-    private static QuotaState Resolve(long used, long reserved = 0, long limit = Limit, int warning = 80, int critical = 90, QuotaEnforcementMode enforcement = QuotaEnforcementMode.BlockNewBackups) =>
-        QuotaStateResolver.Resolve(Limited(limit), enforcement, warning, critical, used, reserved);
+    private static QuotaState Resolve(long used, long reserved = 0, long limit = Limit, int warning = 80, int critical = 90) =>
+        QuotaStateResolver.Resolve(Limited(limit), warning, critical, used, reserved);
 
     [Theory]
     [InlineData(0, QuotaState.Normal)]
@@ -66,39 +66,25 @@ public sealed class QuotaStateResolverTests
 
     [Fact]
     public void ANullLimitIsUnlimited() =>
-        Assert.Equal(QuotaState.Unlimited, QuotaStateResolver.Resolve(null, QuotaEnforcementMode.BlockNewBackups, 80, 90, long.MaxValue, long.MaxValue));
+        Assert.Equal(QuotaState.Unlimited, QuotaStateResolver.Resolve(null, 80, 90, long.MaxValue, long.MaxValue));
 
     [Fact]
     public void AnUnlimitedLimitIsUnlimitedWhateverTheUsage()
     {
         var unlimited = EffectiveStorageLimit.Resolve(Limit, StorageLimitOverride.Unlimited);
-        Assert.Equal(QuotaState.Unlimited, QuotaStateResolver.Resolve(unlimited, QuotaEnforcementMode.BlockNewBackups, 80, 90, long.MaxValue, 0));
-        Assert.Equal(QuotaState.Unlimited, QuotaStateResolver.Resolve(EffectiveStorageLimit.Resolve(null, StorageLimitOverride.None), QuotaEnforcementMode.WarnOnly, 80, 90, 5, 5));
+        Assert.Equal(QuotaState.Unlimited, QuotaStateResolver.Resolve(unlimited, 80, 90, long.MaxValue, 0));
+        Assert.Equal(QuotaState.Unlimited, QuotaStateResolver.Resolve(EffectiveStorageLimit.Resolve(null, StorageLimitOverride.None), 80, 90, 5, 5));
     }
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(850_000_000)]
-    [InlineData(1_000_000_000)]
-    [InlineData(long.MaxValue)]
-    public void EnforcementNoneReportsUnlimitedEvenWithALimit(long used) =>
-        Assert.Equal(QuotaState.Unlimited, Resolve(used, enforcement: QuotaEnforcementMode.None));
-
-    [Theory]
-    [InlineData(QuotaEnforcementMode.BlockNewBackups)]
-    [InlineData(QuotaEnforcementMode.WarnOnly)]
-    public void WarnOnlyStillReportsTheRealState(QuotaEnforcementMode enforcement) =>
-        Assert.Equal(QuotaState.OverQuota, Resolve(2 * Limit, enforcement: enforcement));
 
     [Fact]
     public void ALimitMarkedLimitedButWithoutBytesIsUnlimited() =>
-        Assert.Equal(QuotaState.Unlimited, QuotaStateResolver.Resolve(new EffectiveStorageLimit(false, null, EffectiveStorageLimitSource.Plan), QuotaEnforcementMode.BlockNewBackups, 80, 90, 1, 0));
+        Assert.Equal(QuotaState.Unlimited, QuotaStateResolver.Resolve(new EffectiveStorageLimit(false, null, EffectiveStorageLimitSource.Plan), 80, 90, 1, 0));
 
     [Theory]
     [InlineData(0L)]
     [InlineData(-5L)]
     public void AZeroOrNegativeLimitIsOverQuotaWithoutDividingByZero(long limit) =>
-        Assert.Equal(QuotaState.OverQuota, QuotaStateResolver.Resolve(new EffectiveStorageLimit(false, limit, EffectiveStorageLimitSource.Override), QuotaEnforcementMode.BlockNewBackups, 80, 90, 0, 0));
+        Assert.Equal(QuotaState.OverQuota, QuotaStateResolver.Resolve(new EffectiveStorageLimit(false, limit, EffectiveStorageLimitSource.Override), 80, 90, 0, 0));
 
     [Theory]
     [InlineData(-1, 0)]

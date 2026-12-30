@@ -16,9 +16,9 @@ import { PlatformStorageConnectionsPage } from './platform-storage-connections-p
 vi.mock('@/features/platform/api')
 vi.mock('@/features/storage-connections/api')
 
-const platformFull = { canEdit: true, canSetQuotaScope: true, canToggle: true, canDelete: true, canManageSecret: true, canTest: true }
+const platformFull = { canEdit: true, canToggle: true, canDelete: true, canManageSecret: true, canTest: true }
 const managed = makeManaged({ id: 'conn-central', tenantName: 'Acme A.Ş.', permissions: { ...platformFull }, lastTest: { status: 'Succeeded', code: null, message: 'Yazma ve doğrulama başarılı.', testedAt: '2026-10-06T10:00:00Z' } })
-const tenantManaged = makeConnection({ id: 'conn-local', tenantName: 'Beta Ltd.', tenantId: 'tenant-b', permissions: { ...noPermissions, canSetQuotaScope: true, canToggle: true } })
+const tenantManaged = makeConnection({ id: 'conn-local', tenantName: 'Beta Ltd.', tenantId: 'tenant-b', permissions: { ...noPermissions, canToggle: true } })
 const acme: PlatformTenant = { tenantId: 'tenant-a', name: 'Acme A.Ş.', memberCount: 2, agentCount: 1, enrollmentEnabled: true, planId: null, planName: null }
 
 function mount(path = '/platform/storage-connections') {
@@ -60,7 +60,7 @@ beforeEach(() => {
 })
 
 describe('platform storage targets list', () => {
-  it('shows PlatformManaged by default with name, workspace, state, last test and size, and keeps replicas, quota scope and id in collapsed details', async () => {
+  it('shows PlatformManaged by default with name, workspace, state, last test and size, and keeps replicas and id in collapsed details', async () => {
     mount()
     await findRow()
     expect(api.getPlatformConnections).toHaveBeenCalledWith(expect.objectContaining({ ownership: 'PlatformManaged', page: 1, pageSize: 25 }), expect.any(AbortSignal))
@@ -70,11 +70,11 @@ describe('platform storage targets list', () => {
     expect(row.getByText('Etkin')).toBeInTheDocument()
     expect(row.getByText('Başarılı')).toBeInTheDocument()
     expect(row.getByText('123 MB')).toBeVisible()
-    for (const technical of ['managed', 'conn-central', /3 (?:Replica|Kopya)/]) expect(row.queryByText(technical)).not.toBeInTheDocument()
+    for (const technical of ['conn-central', /3 (?:Replica|Kopya)/]) expect(row.queryByText(technical)).not.toBeInTheDocument()
     await userEvent.click(row.getByRole('button', { name: /^İşlemler/ }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Teknik ayrıntılar' }))
     const technicalDialog = within(await screen.findByRole('dialog', { name: 'Teknik ayrıntılar' }))
-    for (const technical of ['managed', 'conn-central', /3 (?:Replica|Kopya)/]) expect(technicalDialog.getByText(technical)).toBeVisible()
+    for (const technical of ['conn-central', /3 (?:Replica|Kopya)/]) expect(technicalDialog.getByText(technical)).toBeVisible()
     expect(technicalDialog.getAllByRole('button', { name: /kopyala/i })[0]).toBeInTheDocument()
   })
 
@@ -150,40 +150,19 @@ describe('platform storage targets list', () => {
     mount()
     await findRow()
     expect(await menuLabels('Merkezi depolama')).toEqual(['Düzenle', 'Platform kilidi koy', 'Test et', 'Sil', 'Teknik ayrıntılar'])
-    expect(await menuLabels('Yerel disk')).toEqual(['Düzenle', 'Platform kilidi koy', 'Teknik ayrıntılar'])
+    expect(await menuLabels('Yerel disk')).toEqual(['Platform kilidi koy', 'Teknik ayrıntılar'])
     expect(await menuLabels('Salt okunur')).toEqual([])
   })
 
   it('shows secret controls only for a PlatformManaged connection whose provider takes secrets', async () => {
     serve([
       makeManaged({ id: 'fake-managed', name: 'S3 Managed', providerType: 'fake-s3', providerDisplayName: 'Fake S3', permissions: { ...platformFull }, hasSecret: true, secretFieldNames: ['accessKey', 'secretKey'] }),
-      makeConnection({ id: 'fake-tenant', name: 'S3 Tenant', providerType: 'fake-s3', providerDisplayName: 'Fake S3', hasSecret: true, permissions: { ...noPermissions, canSetQuotaScope: true, canToggle: true } }),
+      makeConnection({ id: 'fake-tenant', name: 'S3 Tenant', providerType: 'fake-s3', providerDisplayName: 'Fake S3', hasSecret: true, permissions: { ...noPermissions, canToggle: true } }),
     ])
     mount()
     await screen.findByText('S3 Managed')
     expect(await menuLabels('S3 Managed')).toEqual(['Düzenle', 'Platform kilidi koy', 'Test et', 'Kimlik bilgisini yenile', 'Kimlik bilgisini temizle', 'Sil', 'Teknik ayrıntılar'])
-    expect(await menuLabels('S3 Tenant')).toEqual(['Düzenle', 'Platform kilidi koy', 'Teknik ayrıntılar'])
-  })
-
-  it('lets a PlatformAdmin set only the quota scope of a tenant-managed connection, with validation', async () => {
-    const user = userEvent.setup()
-    vi.mocked(api.updatePlatformConnection).mockResolvedValue({ ...tenantManaged, quotaScope: 'managed' })
-    mount('/platform/storage-connections?ownership=all')
-    await screen.findByText('Yerel disk')
-    await pick(user, 'Yerel disk', 'Düzenle')
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByLabelText('Ad')).toBeDisabled()
-    const scope = within(dialog).getByLabelText(/Kota kapsamı/)
-    const save = within(dialog).getByRole('button', { name: 'Kaydet' })
-    expect(save).toBeDisabled()
-    await user.clear(scope)
-    await user.type(scope, 'Managed')
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('küçük harf')
-    expect(save).toBeDisabled()
-    await user.clear(scope)
-    await user.type(scope, 'managed')
-    await user.click(save)
-    await waitFor(() => expect(api.updatePlatformConnection).toHaveBeenCalledWith('conn-local', { quotaScope: 'managed' }))
+    expect(await menuLabels('S3 Tenant')).toEqual(['Platform kilidi koy', 'Teknik ayrıntılar'])
   })
 
   it('states the disable semantics and disables by connection id', async () => {
@@ -251,7 +230,7 @@ describe('Managed target ekle', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
-  it('renders provider fields and sends the quota scope and secret for a provider that needs them', async () => {
+  it('renders provider fields and sends the secret for a provider that needs them', async () => {
     const user = userEvent.setup()
     vi.mocked(api.createPlatformConnection).mockResolvedValue(managed)
     mount()
@@ -262,17 +241,13 @@ describe('Managed target ekle', () => {
     await user.click(await screen.findByRole('option', { name: 'Acme A.Ş.' }))
     await user.selectOptions(within(dialog).getByLabelText("Depolama sağlayıcısı"), 'fake-s3')
     await user.type(within(dialog).getByLabelText('Hedef adı'), 'S3')
-    await user.type(within(dialog).getByLabelText(/Kota kapsamı/), 'Bad Scope')
-    expect(within(dialog).getByRole('button', { name: "Yönetilen hedef ekle" })).toBeDisabled()
-    await user.clear(within(dialog).getByLabelText(/Kota kapsamı/))
-    await user.type(within(dialog).getByLabelText(/Kota kapsamı/), 'managed-s3')
     await user.type(within(dialog).getByLabelText("Kova"), 'b1')
     expect(within(dialog).getByLabelText("Erişim anahtarı")).toHaveAttribute('type', 'password')
     await user.type(within(dialog).getByLabelText("Erişim anahtarı"), 'ak-1')
     await user.type(within(dialog).getByLabelText("Gizli anahtar"), 'sk-1')
     await user.click(within(dialog).getByRole('button', { name: "Yönetilen hedef ekle" }))
     await waitFor(() => expect(api.createPlatformConnection).toHaveBeenCalledWith('tenant-a', {
-      providerType: 'fake-s3', name: 'S3', configuration: { bucket: 'b1', useTls: 'false' }, secret: { accessKey: 'ak-1', secretKey: 'sk-1' }, ownership: 'PlatformManaged', quotaScope: 'managed-s3',
+      providerType: 'fake-s3', name: 'S3', configuration: { bucket: 'b1', useTls: 'false' }, secret: { accessKey: 'ak-1', secretKey: 'sk-1' }, ownership: 'PlatformManaged',
     }))
   })
 

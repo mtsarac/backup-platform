@@ -70,7 +70,7 @@ test.describe('platform storage usage (/platform/storage)', () => {
 })
 
 test.describe('platform-managed storage connection CRUD (/platform/storage/connections)', () => {
-  test('add dialog: required fields and quota scope validation', async ({ page }) => {
+  test('add dialog: required fields', async ({ page }) => {
     await signInPlatform(page)
     const problems = watch(page)
     const dialog = await openAddDialog(page)
@@ -81,17 +81,12 @@ test.describe('platform-managed storage connection CRUD (/platform/storage/conne
     await expect(submit).toBeDisabled()
     await dialog.getByLabel('Hedef adı').fill(uniq('central'))
     await expect(submit).toBeEnabled()
-    await dialog.getByLabel('Kota kapsamı (isteğe bağlı)').fill('Bad Scope!')
-    await expect(dialog.getByText('Kota kapsamı yalnızca küçük harf, rakam ve “-” içerebilir (1-64 karakter).')).toBeVisible()
-    await expect(submit).toBeDisabled()
-    await dialog.getByLabel('Kota kapsamı (isteğe bağlı)').fill('s2-scope')
-    await expect(submit).toBeEnabled()
     await dialog.getByRole('button', { name: 'Vazgeç' }).click()
     await expect(page.getByRole('dialog')).toBeHidden()
     expect(problems).toEqual([])
   })
 
-  test('create, edit, tenant-managed quotaScope edit, platform lock effect on tenant view, test, one-per-provider limit, ownership filter, delete', async ({ page }) => {
+  test('create, edit, platform lock effect on tenant view, test, one-per-provider limit, ownership filter, delete', async ({ page }) => {
     test.setTimeout(90_000)
     const lockTenant = await seedIsolatedTenant('platlock')
     try {
@@ -106,7 +101,6 @@ test.describe('platform-managed storage connection CRUD (/platform/storage/conne
       await pickTenant(dialog, lockTenant.tenantName)
       await dialog.getByLabel('Depolama sağlayıcısı').selectOption({ label: 'Merkezi depolama' })
       await dialog.getByLabel('Hedef adı').fill(name)
-      await dialog.getByLabel('Kota kapsamı (isteğe bağlı)').fill('s2-scope')
       await dialog.getByRole('button', { name: 'Yönetilen hedef ekle' }).click()
       await expect(page.getByRole('dialog')).toBeHidden()
       await search(page, name)
@@ -128,13 +122,12 @@ test.describe('platform-managed storage connection CRUD (/platform/storage/conne
       await expect(again.getByRole('alert').getByText('Bu depolama sağlayıcısı için bağlantı sınırına ulaşıldı.')).toBeVisible()
       await again.getByRole('button', { name: 'Vazgeç' }).click()
 
-      // Edit name and verify saved quotaScope
+      // Edit name
       await page.reload()
       await search(page, name)
       await page.getByRole('button', { name: `İşlemler - ${name}` }).click()
       await page.getByRole('menuitem', { name: 'Düzenle' }).click()
       const edit = page.getByRole('dialog')
-      await expect(edit.getByLabel('Kota kapsamı')).toHaveValue('s2-scope')
       await edit.getByLabel('Ad', { exact: true }).fill(renamed)
       await edit.getByRole('button', { name: 'Kaydet' }).click()
       await expect(page.getByRole('dialog')).toBeHidden()
@@ -172,12 +165,8 @@ test.describe('platform-managed storage connection CRUD (/platform/storage/conne
       const tenantManagedRow = rowFor(page, tenantS3).first()
       await expect(tenantManagedRow).toBeVisible()
       await tenantManagedRow.getByRole('button', { name: /^İşlemler - / }).click()
-      await page.getByRole('menuitem', { name: 'Düzenle' }).click()
-      const tEdit = page.getByRole('dialog')
-      await expect(tEdit.getByLabel('Ad', { exact: true })).toBeDisabled()
-      await tEdit.getByLabel('Kota kapsamı').fill('tenant-s2')
-      await tEdit.getByRole('button', { name: 'Kaydet' }).click()
-      await expect(tEdit).toBeHidden()
+      await expect(page.getByRole('menuitem', { name: 'Düzenle' })).toHaveCount(0)
+      await page.keyboard.press('Escape')
       await page.getByRole('button', { name: /^Sahiplik/ }).first().click()
       await page.getByRole('button', { name: 'Platform yönetimli', exact: true }).click()
       await search(page, renamed)
@@ -221,10 +210,10 @@ test.describe('platform quota policies & agent settings forms', () => {
     }
   })
 
-  test('quota policies (/platform/quota-policies): validation, create with quotaScope, reload persistence, edit & disable', async ({ page }) => {
+  test('quota policies (/platform/quota-policies): create, reload persistence, edit & disable', async ({ page }) => {
     test.setTimeout(60_000)
     await signInPlatform(page)
-    const problems = watch(page, [{ status: 400, path: /\/platform\/quota-policies/ }])
+    const problems = watch(page)
     const key = uniq('qpol')
     const name = `S2 Policy ${key}`
     const renamed = `${name} Updated`
@@ -239,13 +228,6 @@ test.describe('platform quota policies & agent settings forms', () => {
     await expect(createBtn).toBeDisabled()
     await dialog.getByLabel('Politika adı').fill(name)
     await expect(createBtn).toBeEnabled()
-
-    await dialog.getByLabel('Depolama kapsamı').selectOption('quotaScope')
-    await dialog.getByLabel(/Kota kapsamı etiketleri/).fill('Invalid Scope!')
-    await createBtn.click()
-    await expect(dialog.getByRole('alert')).toBeVisible()
-
-    await dialog.getByLabel(/Kota kapsamı etiketleri/).fill('s2-scope, managed')
     await createBtn.click()
     await expect(dialog).toBeHidden()
 

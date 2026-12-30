@@ -163,10 +163,9 @@ public sealed class StorageConnectionInvariantTests(PostgreSqlFixture fixture) :
     {
         var tenantId = TenantId.New();
 
-        Assert.Throws<ArgumentException>(() => new StorageConnection(Guid.NewGuid(), tenantId, "x", "Bad_Type", StorageOwnership.TenantManaged, null, null, false, QuotaWorld.T0));
-        Assert.Throws<ArgumentException>(() => new StorageConnection(Guid.NewGuid(), tenantId, "x", "sftp", StorageOwnership.TenantManaged, "Bad Scope", null, false, QuotaWorld.T0));
-        Assert.Throws<ArgumentException>(() => new StorageConnection(Guid.NewGuid(), tenantId, "   ", "sftp", StorageOwnership.TenantManaged, null, null, false, QuotaWorld.T0));
-        Assert.Throws<ArgumentException>(() => new StorageConnection(Guid.NewGuid(), tenantId, new string('n', 101), "sftp", StorageOwnership.TenantManaged, null, null, false, QuotaWorld.T0));
+        Assert.Throws<ArgumentException>(() => new StorageConnection(Guid.NewGuid(), tenantId, "x", "Bad_Type", StorageOwnership.TenantManaged, null, false, QuotaWorld.T0));
+        Assert.Throws<ArgumentException>(() => new StorageConnection(Guid.NewGuid(), tenantId, "   ", "sftp", StorageOwnership.TenantManaged, null, false, QuotaWorld.T0));
+        Assert.Throws<ArgumentException>(() => new StorageConnection(Guid.NewGuid(), tenantId, new string('n', 101), "sftp", StorageOwnership.TenantManaged, null, false, QuotaWorld.T0));
     }
 
 
@@ -238,7 +237,7 @@ public sealed class StorageConnectionInvariantTests(PostgreSqlFixture fixture) :
 
 
     private static CreateStorageConnectionCommand Vault(string name, string? password = Plaintext, string host = "vault.example") =>
-        new(VaultProvider.Type, name, null, null, new Dictionary<string, string> { [VaultProvider.Host] = host },
+        new(VaultProvider.Type, name, null, new Dictionary<string, string> { [VaultProvider.Host] = host },
             password is null ? null : new Dictionary<string, string> { [VaultProvider.Password] = password });
 
     private async Task<string> EverythingStoredAboutAsync(TenantId tenantId)

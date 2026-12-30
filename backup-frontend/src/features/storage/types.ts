@@ -4,16 +4,12 @@ import type { Complete } from '@/lib/api/request-body'
 export type QuotaState = components['schemas']['QuotaState']
 export type EntitlementStatus = components['schemas']['EntitlementStatus']
 export type AccountingMode = components['schemas']['QuotaAccountingMode']
-export type EnforcementMode = components['schemas']['QuotaEnforcementMode']
 
 export const quotaStates: readonly QuotaState[] = ['Normal', 'Warning', 'Critical', 'OverQuota', 'Unlimited']
 
-export type ScopeKind = 'all' | 'providerType' | 'ownershipType' | 'quotaScope' | 'storageConnection'
-export type ScopeSelector = Omit<components['schemas']['QuotaScopeSelectorResponse'], 'kind' | 'values'> & { kind: ScopeKind; values?: string[] }
-
 export type TenantQuota = components['schemas']['TenantQuotaResponse']
 
-export type PlatformTenantQuota = Omit<components['schemas']['PlatformTenantQuotaResponse'], 'includedStorageScopes'> & { includedStorageScopes: ScopeSelector[] }
+export type PlatformTenantQuota = components['schemas']['PlatformTenantQuotaResponse']
 
 export type StorageUsageRow = Omit<components['schemas']['StorageUsageRowResponse'], 'state'> & { state: QuotaState | null }
 
@@ -27,10 +23,10 @@ export type StorageUsageResult = Omit<components['schemas']['StorageUsageListRes
   items: StorageUsageRow[]
 }
 
-export type QuotaPolicy = Omit<components['schemas']['QuotaPolicyResponse'], 'includedStorageScopes'> & { includedStorageScopes: ScopeSelector[] }
+export type QuotaPolicy = components['schemas']['QuotaPolicyResponse']
 
 type QuotaPolicyBody = Complete<components['schemas']['QuotaPolicyRequest']>
-export type QuotaPolicyInput = Omit<QuotaPolicyBody, 'key' | 'accountingMode' | 'includedStorageScopes' | 'enforcementMode'> & { accountingMode: AccountingMode; includedStorageScopes: ScopeSelector[]; enforcementMode: EnforcementMode }
+export type QuotaPolicyInput = Omit<QuotaPolicyBody, 'key' | 'accountingMode'> & { accountingMode: AccountingMode }
 export type CreateQuotaPolicyInput = QuotaPolicyInput & Pick<QuotaPolicyBody, 'key'>
 
 export type QuotaPolicyUpdateResult = Omit<components['schemas']['QuotaPolicyUpdateResponse'], 'policy'> & { policy: QuotaPolicy }

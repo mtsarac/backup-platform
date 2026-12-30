@@ -148,8 +148,7 @@ public sealed class SecurityReviewRegressionTests(PostgreSqlFixture fixture) : I
         Assert.Equal(HttpStatusCode.OK, prepared.StatusCode);
         var session = AgentWorld.ReadJson(prepared);
         var connection = new BackupPlatform.Domain.Storage.StorageConnection(Guid.NewGuid(), scenario.TenantId, "Customer S3", "s3",
-            BackupPlatform.Domain.Storage.StorageOwnership.TenantManaged, BackupPlatform.Domain.Storage.StorageQuotaScopes.Tenant,
-            new Dictionary<string, string>(), isDefault: true, DateTimeOffset.UtcNow);
+            BackupPlatform.Domain.Storage.StorageOwnership.TenantManaged, new Dictionary<string, string>(), isDefault: true, DateTimeOffset.UtcNow);
         await using (var setup = scenario.World.Database.CreatePlatformContext())
         {
             setup.StorageConnections.Add(connection);

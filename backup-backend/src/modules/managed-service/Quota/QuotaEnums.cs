@@ -6,13 +6,6 @@ public enum QuotaAccountingMode
     PhysicalReplicaBytes = 2
 }
 
-public enum QuotaEnforcementMode
-{
-    BlockNewBackups = 1,
-    WarnOnly = 2,
-    None = 3
-}
-
 public enum QuotaState
 {
     Unlimited = 0,

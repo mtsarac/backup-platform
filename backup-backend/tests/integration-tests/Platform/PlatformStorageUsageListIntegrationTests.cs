@@ -23,8 +23,8 @@ public sealed class PlatformStorageUsageListIntegrationTests(PostgreSqlFixture f
         var policyKey = $"none-{Guid.NewGuid():N}";
         var policy = await CallAsync(admin, HttpMethod.Post, "/api/platform/quota-policies", new
         {
-            key = policyKey, name = UniqueName("Policy"), accountingMode = "LogicalArtifactBytes", includedStorageScopes = new[] { new { kind = "all" } },
-            enforcementMode = "None", warningThresholdPercent = 80, criticalThresholdPercent = 90, enabled = true
+            key = policyKey, name = UniqueName("Policy"), accountingMode = "LogicalArtifactBytes",
+            warningThresholdPercent = 80, criticalThresholdPercent = 90, enabled = true
         });
         Assert.Equal(HttpStatusCode.Created, policy.Status);
 

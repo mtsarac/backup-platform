@@ -3,12 +3,12 @@ using BackupPlatform.Domain.Backups;
 namespace BackupPlatform.ManagedService.Quota;
 
 public readonly record struct ReplicaFact(
-    Guid ArtifactId, long ArtifactSizeBytes, long ReplicaSizeBytes, ReplicaStorageFacts Storage, BackupReplicaStatus Status, bool Verified = true)
+    Guid ArtifactId, long ArtifactSizeBytes, long ReplicaSizeBytes, BackupReplicaStatus Status, bool Verified = true)
 {
     public bool IsSoftDeleted => Status == BackupReplicaStatus.DeletePending && Verified;
 }
 
-public sealed class QuotaUsageAccumulator(QuotaAccountingMode mode, QuotaScopeRule scope)
+public sealed class QuotaUsageAccumulator(QuotaAccountingMode mode)
 {
     private readonly HashSet<Guid> _countedArtifacts = [];
 
@@ -16,7 +16,7 @@ public sealed class QuotaUsageAccumulator(QuotaAccountingMode mode, QuotaScopeRu
 
     public void Add(ReplicaFact replica)
     {
-        if (!BackupReplicaStorage.Occupies(replica.Status) || replica.IsSoftDeleted || !scope.Matches(replica.Storage))
+        if (!BackupReplicaStorage.Occupies(replica.Status) || replica.IsSoftDeleted)
         {
             return;
         }
@@ -44,7 +44,7 @@ public static class QuotaAccounting
     public static QuotaUsageAccumulator NewAccumulator(QuotaPolicy policy)
     {
         ArgumentNullException.ThrowIfNull(policy);
-        return new QuotaUsageAccumulator(policy.AccountingMode, policy.IncludedStorageScopes);
+        return new QuotaUsageAccumulator(policy.AccountingMode);
     }
 
     public static long Contribution(QuotaPolicy policy, IEnumerable<ReplicaFact> replicasOfOneArtifact)

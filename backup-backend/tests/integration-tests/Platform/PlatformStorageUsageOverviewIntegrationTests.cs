@@ -29,7 +29,6 @@ public sealed class PlatformStorageUsageOverviewIntegrationTests(PostgreSqlFixtu
         var policy = await CallAsync(admin, HttpMethod.Post, "/api/platform/quota-policies", new
         {
             key = policyKey, name = UniqueName("Policy"), accountingMode = "LogicalArtifactBytes",
-            includedStorageScopes = new[] { new { kind = "all" } }, enforcementMode = "BlockNewBackups",
             warningThresholdPercent = 50, criticalThresholdPercent = 75, enabled = true
         });
         Assert.Equal(HttpStatusCode.Created, policy.Status);

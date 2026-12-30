@@ -3,7 +3,6 @@ import { TextInput } from '@/components/ui/text-input'
 import { RequiredText } from '@/components/ui/field'
 import { useEffect, useState } from 'react'
 import { FormDialog } from '@/components/ui/form-dialog'
-import { QUOTA_SCOPE_PATTERN } from '@/features/storage/scope-input'
 import { ConfigFieldInputs, SecretFieldInputs } from './descriptor-fields'
 import { LocalTargetFields } from './local-target-fields'
 import { activeSecretFields, buildConfiguration, buildSecretValues, configurationComplete, editableConfigFields, hasSecretInput, initialFieldValues, secretsComplete } from './descriptor-values'
@@ -21,10 +20,9 @@ interface EditProps {
 
 export function EditConnectionDialog({ connection, configFields, ops, onClose }: EditProps) {
   useLanguage()
-  const { canEdit, canSetQuotaScope } = connection.permissions
+  const { canEdit } = connection.permissions
   const editableFields = editableConfigFields(connection.providerType, configFields)
   const [name, setName] = useState(canEdit ? connection.name : connectionDisplayName(connection))
-  const [quotaScope, setQuotaScope] = useState(connection.quotaScope)
   const [values, setValues] = useState<FieldValues>(() => initialFieldValues(editableFields, connection.configuration, connection.providerType))
   const initialValues = initialFieldValues(editableFields, connection.configuration, connection.providerType)
   const mutation = ops.update
@@ -36,9 +34,7 @@ export function EditConnectionDialog({ connection, configFields, ops, onClose }:
     const preserved = Object.fromEntries(configFields.filter((field) => !editableNames.has(field.name) && Boolean(connection.configuration[field.name]?.trim())).map((field) => [field.name, connection.configuration[field.name]!.trim()]))
     input.configuration = { ...preserved, ...buildConfiguration(editableFields, values) }
   }
-  if (canSetQuotaScope && quotaScope.trim() !== connection.quotaScope) input.quotaScope = quotaScope.trim()
-  const quotaScopeInvalid = canSetQuotaScope && !QUOTA_SCOPE_PATTERN.test(quotaScope.trim())
-  const valid = (!canEdit || (name.trim() !== '' && configurationComplete(editableFields, values))) && !quotaScopeInvalid
+  const valid = !canEdit || (name.trim() !== '' && configurationComplete(editableFields, values))
 
   return <FormDialog title={tx("Bağlantıyı düzenle: {0}", { "0": connectionDisplayName(connection) })} submitLabel={tx("Kaydet")} pendingLabel={tx("Kaydediliyor…")} pending={mutation.isPending}
     disabled={Object.keys(input).length === 0 || !valid} error={mutation.error} errorScope="storageConnection"
@@ -49,10 +45,6 @@ export function EditConnectionDialog({ connection, configFields, ops, onClose }:
       ? <LocalTargetFields config={values} onConfig={(field, value) => setValues((current) => ({ ...current, [field]: value }))} />
       : <ConfigFieldInputs providerType={connection.providerType} fields={editableFields} values={values} invalidName={invalidFieldName(mutation.error, 'configuration')} onChange={(field, value) => setValues((current) => ({ ...current, [field]: value }))} />)}
     {canEdit && connection.providerType === 'sftp' && <p className="text-xs text-muted-foreground">{tx("Kimlik doğrulama yöntemini değiştirdikten sonra yeni yöntem için kimlik bilgisi ayarlayın ve bağlantıyı test edin. Kullanımdaki bir bağlantının sunucu, kullanıcı, dizin ve kimlik doğrulama yöntemi değiştirilemez.")}</p>}
-    {canSetQuotaScope && <label className="block text-sm text-muted-foreground"><RequiredText>{tx("Kota kapsamı")}</RequiredText><TextInput className="mt-1" value={quotaScope} maxLength={64} required aria-invalid={quotaScopeInvalid} onChange={(event) => setQuotaScope(event.target.value)} />
-      <span className="mt-1 block text-xs">{tx("Kota Politikası seçicileri bu etikete göre eşleşir (küçük harf, rakam ve “-”, 1-64 karakter). Değiştirmek tenant'ın kullanımını yeniden hesaplar.")}</span>
-      {quotaScopeInvalid && <span role="alert" className="mt-1 block text-xs text-error">{tx("Kota kapsamı yalnızca küçük harf, rakam ve “-” içerebilir (1-64 karakter).")}</span>}
-    </label>}
   </FormDialog>
 }
 

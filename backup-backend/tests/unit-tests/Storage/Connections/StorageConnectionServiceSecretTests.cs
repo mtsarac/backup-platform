@@ -54,7 +54,6 @@ public sealed class StorageConnectionServiceSecretTests
         Assert.DoesNotContain("PLAINTEXT", json, StringComparison.Ordinal);
         Assert.Equal(["password", "token"], result.Value!.SecretFieldNames);
         Assert.True(result.Value.HasSecret);
-        Assert.False(audit.AffectsQuota);
     }
 
     [Fact]

@@ -140,7 +140,6 @@ function OverviewTechnical({ connection, total }: { connection: ConnectionView; 
   const items = [
     ...(measured ? [{ label: tx("Toplam alan"), value: formatBytes(capacity.totalBytes!) }, ...(capacity.usedBytes != null ? [{ label: tx("Kullanılan alan"), value: formatBytes(capacity.usedBytes) }] : [])] : []),
     ...footprintItems(connection, total),
-    { label: tx("Kota kapsamı"), value: connection.quotaScope },
     { label: tx("Oluşturulma"), value: formatDateTime(connection.createdAt, tx('Henüz bildirilmedi')) },
     { label: tx("Son güncelleme"), value: formatDateTime(connection.updatedAt, tx('Henüz bildirilmedi')) },
     { label: tx("Bağlantı kimliği"), value: connection.id },

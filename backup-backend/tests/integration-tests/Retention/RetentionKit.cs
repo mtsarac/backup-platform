@@ -68,7 +68,7 @@ internal static class RetentionKit
         if (connection is null)
         {
             connection = new StorageConnection(Guid.NewGuid(), agent.TenantId, "Default " + storageProvider, storageProvider,
-                StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string>(), true, acceptedAts[0]);
+                StorageOwnership.TenantManaged, new Dictionary<string, string>(), true, acceptedAts[0]);
             context.StorageConnections.Add(connection);
             await context.SaveChangesAsync();
         }

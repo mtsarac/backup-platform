@@ -129,7 +129,7 @@ public sealed class RestorePartReadApiTests(PostgreSqlFixture fixture) : IClassF
         var id = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
         var connection = new StorageConnection(id, new TenantId(chain.Scenario.TenantId), "Part " + provider, provider,
-            StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, configuration, true, now);
+            StorageOwnership.TenantManaged, configuration, true, now);
         connection.AttachSecret($"sc-{id:N}-secret", [.. secret.Keys], now);
         await using (var db = fixture.CreatePlatformContext())
         {

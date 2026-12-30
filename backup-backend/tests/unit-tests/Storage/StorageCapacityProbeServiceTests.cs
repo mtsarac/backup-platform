@@ -80,7 +80,7 @@ public sealed class StorageCapacityProbeServiceTests
 
         public World(string provider)
         {
-            Connection = new StorageConnection(Guid.NewGuid(), Tenant, "Target", provider, StorageOwnership.TenantManaged, null, null, false, Now);
+            Connection = new StorageConnection(Guid.NewGuid(), Tenant, "Target", provider, StorageOwnership.TenantManaged, null, false, Now);
             Service = new StorageCapacityProbeService(new FakeConnections(Connection), Snapshots, Tasks, timeProvider: new FixedTime());
         }
     }
