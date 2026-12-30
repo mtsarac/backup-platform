@@ -106,8 +106,15 @@ public static class ArtifactEncryptionEndpoints
             return Results.Json(new { error = "current_password_incorrect" }, statusCode: StatusCodes.Status400BadRequest);
         }
         await throttle.SucceededAsync("login", account, ip, cancellationToken);
-        var handover = await masterKey.IssueAsync(user, cancellationToken);
-        return Results.Ok(new RecoveryFileResponse(handover.File, handover.Code, handover.KeyId, handover.Created));
+        try
+        {
+            var handover = await masterKey.IssueAsync(user, cancellationToken);
+            return Results.Ok(new RecoveryFileResponse(handover.File, handover.Code, handover.KeyId, handover.Created));
+        }
+        catch (SecretUnavailableException)
+        {
+            return Results.Json(new { error = "platform_recovery_unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
     }
 
     private static IResult TenantNotFound() => Results.NotFound(new { error = "tenant_not_found" });

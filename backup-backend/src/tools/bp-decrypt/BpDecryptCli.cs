@@ -86,7 +86,7 @@ internal static class BpDecryptCli
         while (true)
         {
             var key = readKey(true);
-            if (key.Key == ConsoleKey.Enter) return new string(characters.ToArray());
+            if (key.Key == ConsoleKey.Enter || key.KeyChar == '\u0004' || (key.Key == ConsoleKey.D && key.Modifiers.HasFlag(ConsoleModifiers.Control))) return new string(characters.ToArray());
             if (key.Key == ConsoleKey.Backspace)
             {
                 if (characters.Count > 0) characters.RemoveAt(characters.Count - 1);

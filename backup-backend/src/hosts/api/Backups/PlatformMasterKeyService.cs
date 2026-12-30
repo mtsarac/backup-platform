@@ -10,12 +10,13 @@ using BackupPlatform.SecretProviders.Abstractions;
 using BackupPlatform.SecretProviders.DataProtection;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Api.Backups;
 
 public sealed record RecoveryFileHandover(string File, string Code, string KeyId, bool Created);
 
-public sealed class PlatformMasterKeyService(ISecretStore secrets, IDataProtectionProvider protection, DbContextOptions<PlatformDbContext> options, TimeProvider time) : IPlatformRecoveryKeyProvider
+public sealed class PlatformMasterKeyService(ISecretStore secrets, IDataProtectionProvider protection, DbContextOptions<PlatformDbContext> options, TimeProvider time, ILogger<PlatformMasterKeyService> logger) : IPlatformRecoveryKeyProvider
 {
     public static readonly SecretReference Secret = new("platform-master-key");
     private const int KeyVersion = 1;
@@ -33,6 +34,7 @@ public sealed class PlatformMasterKeyService(ISecretStore secrets, IDataProtecti
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
+            logger.LogError("platform_recovery_unavailable: the stored platform master key cannot be read ({ExceptionType}).", exception.GetType().Name);
             throw new SecretUnavailableException();
         }
     }

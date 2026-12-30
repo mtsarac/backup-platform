@@ -193,13 +193,7 @@ public static class AgentEndpoints
         }
         var repair = await repairs.ClaimForAgentAsync(currentAgent.Identity!, cancellationToken);
         var restore = await restores.ClaimAsync(currentAgent.Identity!, cancellationToken);
-        BackupPlatform.Contracts.Backups.BackupTaskSnapshot? backup;
-        try { backup = restore is null ? await backups.ClaimAsync(currentAgent.Identity!, cancellationToken) : null; }
-        catch (BackupPlatform.SecretProviders.Abstractions.SecretUnavailableException)
-        {
-            logger.LogError("Agent backup claim refused: Agent={AgentId} Code=platform_recovery_unavailable.", currentAgent.Identity!.AgentId.Value);
-            return Error(StatusCodes.Status503ServiceUnavailable, "platform_recovery_unavailable", "The platform recovery key is unavailable.");
-        }
+        var backup = restore is null ? await backups.ClaimAsync(currentAgent.Identity!, cancellationToken) : null;
         var cleanup = restore is null && backup is null ? await restores.ClaimCleanupAsync(currentAgent.Identity!, cancellationToken) : null;
         DownloadTaskSnapshot? download;
         try { download = await downloads.ClaimAsync(currentAgent.Identity!, cancellationToken); }

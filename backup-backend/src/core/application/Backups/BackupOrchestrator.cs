@@ -1,5 +1,7 @@
 using BackupPlatform.Domain.Storage;
 using System.Text.Json.Serialization;
+using BackupPlatform.SecretProviders.Abstractions;
+using Microsoft.Extensions.Logging;
 using BackupPlatform.Application.Agents;
 using BackupPlatform.Application.Storage;
 using BackupPlatform.Contracts.Backups;
@@ -50,7 +52,7 @@ public sealed record BackupReplicaView(Guid Id, string StorageProvider, string S
 public sealed record BackupReplicationView(int RequiredVerifiedReplicas, int VerifiedReplicas, int DestinationCount, string Status, bool PolicySatisfied, IReadOnlyList<BackupDestinationHealthView> Destinations);
 public sealed record BackupDestinationHealthView(string StorageProvider, Guid? StorageConnectionId, bool IsPrimary, string State, string? FailureCode, bool ObjectMayRemain, Guid? ReplicaId, string? ReplicaStatus, string? RefusalCode = null, DateTimeOffset? RefusalAt = null);
 public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatformStore platformStore, TimeProvider time, BackupSchedulingOptions? scheduling = null, BackupRetentionOptions? retention = null, ITenantWrapKeyPlatformStore? wrapKeys = null,
-    IPlatformRecoveryKeyProvider? recovery = null, ITenantRecoveryKeyPlatformStore? tenantRecoveryKeys = null, IStorageCapacityProbeTrigger? probeTrigger = null)
+    IPlatformRecoveryKeyProvider? recovery = null, ITenantRecoveryKeyPlatformStore? tenantRecoveryKeys = null, IStorageCapacityProbeTrigger? probeTrigger = null, ILogger<BackupOrchestrator>? logger = null)
 {
     public static readonly TimeSpan LeaseDuration = TimeSpan.FromSeconds(120);
 
@@ -156,12 +158,22 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
     public async Task<BackupTaskSnapshot?> ClaimAsync(AgentIdentity identity, CancellationToken cancellationToken)
     {
         PlatformRecoveryKey? platform = null;
-        var recoveryRead = false;
+        var recoveryUnavailable = false;
         var claim = await platformStore.ClaimNextAsync(identity.TenantId, identity.AgentId, time.GetUtcNow(), LeaseDuration, cancellationToken,
             recovery is null ? null : async _ =>
             {
-                platform = await recovery.GetAsync(cancellationToken);
-                recoveryRead = true;
+                if (recoveryUnavailable) return false;
+                try
+                {
+                    platform = await recovery.GetAsync(cancellationToken);
+                    return true;
+                }
+                catch (SecretUnavailableException)
+                {
+                    recoveryUnavailable = true;
+                    logger?.LogError("platform_recovery_unavailable: encrypted backup claim skipped because the stored platform master key cannot be read.");
+                    return false;
+                }
             });
         if (claim is null) return null;
         var policy = claim.Run.Configuration.EncryptionPolicy;
@@ -170,7 +182,6 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
         {
             var key = await (wrapKeys ?? throw new InvalidOperationException("Encryption requires a tenant wrap key store.")).EnsureActiveAsync(claim.Run.TenantId, cancellationToken);
             var recipients = new List<BackupEncryptionRecipient> { Recipient(BackupRecipientTypes.TenantWrap, key.Version, key.KeyId, key.PublicKeySpki) };
-            if (recovery is not null && !recoveryRead) platform = await recovery.GetAsync(cancellationToken);
             if (platform is not null) recipients.Add(Recipient(BackupRecipientTypes.PlatformRecovery, platform.Version, platform.KeyId, platform.PublicKeySpki));
             if (tenantRecoveryKeys is not null && await tenantRecoveryKeys.GetAsync(claim.Run.TenantId, cancellationToken) is { } tenantKey)
                 recipients.Add(Recipient(BackupRecipientTypes.TenantRecovery, tenantKey.Version, tenantKey.KeyId, tenantKey.PublicKeySpki));

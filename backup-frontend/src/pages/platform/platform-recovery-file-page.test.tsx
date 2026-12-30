@@ -87,6 +87,18 @@ describe('platform recovery file page', () => {
     expect(await screen.findByText('Mevcut şifreniz hatalı.')).toBeInTheDocument()
   })
 
+  it('explains an unreadable recovery key in Turkish and English', async () => {
+    vi.mocked(api.issueRecoveryFile).mockRejectedValue(new ApiError(503, { error: 'platform_recovery_unavailable' }))
+    renderPlatform(<PlatformRecoveryFilePage />)
+    const user = userEvent.setup()
+
+    await user.type(screen.getByLabelText(/Mevcut şifreniz/), 'secret-pass')
+    await user.click(screen.getByRole('button', { name: 'Kurtarma dosyasını oluştur' }))
+    expect(await screen.findByText('Platform kurtarma anahtarı okunamıyor; şu anda yeni bir kurtarma dosyası oluşturulamaz.')).toBeInTheDocument()
+    act(() => changeLanguage('en'))
+    expect(screen.getByText('The platform recovery key cannot be read; a new recovery file cannot be created right now.')).toBeInTheDocument()
+  })
+
   it('titles a renewal and keeps one topic in Turkish and English', async () => {
     vi.mocked(api.issueRecoveryFile).mockResolvedValue({ file: 'encrypted', code: 'WXYZ-2345-6789-ABCD-EFGH-JKLM-NPQR-STUV', keyId: 'b'.repeat(32), created: false })
     renderPlatform(<PlatformRecoveryFilePage />)

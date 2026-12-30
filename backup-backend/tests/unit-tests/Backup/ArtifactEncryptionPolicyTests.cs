@@ -82,10 +82,10 @@ public sealed class ArtifactEncryptionPolicyTests
     }
 
     [Fact]
-    public async Task AnUnavailablePlatformKeyRefusesEncryptedWorkBeforeItIsClaimed()
+    public async Task AnUnavailablePlatformKeySkipsEncryptedWorkBeforeItIsClaimed()
     {
         var (orchestrator, _, identity, store) = SetupWithStore("Required", new UnavailablePlatformRecoveryKey());
-        await Assert.ThrowsAsync<SecretUnavailableException>(() => orchestrator.ClaimAsync(identity, default));
+        Assert.Null(await orchestrator.ClaimAsync(identity, default));
         Assert.Equal(0, store.Claimed);
     }
 
@@ -374,9 +374,9 @@ public sealed class ArtifactEncryptionPolicyTests
         public Task<IReadOnlyList<TransferCheckpoint>> GetCheckpointsAsync(TenantId tenantId, Guid attemptId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<TransferCheckpoint>>([]);
         public Task<BackupMutationResult> SetPauseAsync(TenantId tenantId, Guid runId, bool resume, DateTimeOffset now, CancellationToken cancellationToken, UserId? actor = null) => throw new NotSupportedException();
         public async Task<BackupClaim?> ClaimNextAsync(TenantId tenantId, AgentId agentId, DateTimeOffset now, TimeSpan leaseDuration, CancellationToken cancellationToken,
-            Func<BackupRun, Task>? admitCandidate = null)
+            Func<BackupRun, Task<bool>>? admitCandidate = null)
         {
-            if (admitCandidate is not null && run.Configuration.EncryptionPolicy != "Off") await admitCandidate(run);
+            if (admitCandidate is not null && run.Configuration.EncryptionPolicy != "Off" && !await admitCandidate(run)) return null;
             Claimed++;
             return new BackupClaim(run, run.CurrentAttempt);
         }

@@ -118,6 +118,19 @@ public sealed class BpeToolsTests : IDisposable
     }
 
     [Fact]
+    public void InteractiveCodePromptTreatsCtrlDAsEndOfInput()
+    {
+        var keys = new Queue<ConsoleKeyInfo>([
+            new('A', ConsoleKey.A, false, false, false),
+            new('\u0004', ConsoleKey.D, false, false, true),
+        ]);
+
+        var line = BpDecryptCli.ReadHiddenLine(_ => keys.Dequeue());
+
+        Assert.Equal("A", line);
+    }
+
+    [Fact]
     public async Task MissingOrWrongCodeFailsPlainlyAndWritesNoPlaintext()
     {
         var (recoveryPath, code, artifact, _, _) = await ArtifactAsync("rk");
