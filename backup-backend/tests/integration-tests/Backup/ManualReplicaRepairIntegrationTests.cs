@@ -1402,7 +1402,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     }
 
     [Fact]
-    public async Task DownloadCannotReadAlternativeWhenRetentionWinsItsPinRace()
+    public async Task DownloadFallsBackToAnAlternativeStillInGraceWhenRetentionRequestsDelete()
     {
         var setup = await SetupAsync(verified: new HashSet<string> { "central", "sftp" });
         var clock = new MutableClock();
@@ -1436,10 +1436,9 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         using var spool = new AgentDownloadSpool(clock, NullLogger<AgentDownloadSpool>.Instance);
         await new DownloadStreamer(store, service, clock, NullLogger<DownloadStreamer>.Instance, spool).StreamAsync(http, session);
         var failed = (await store.GetAsync(session.TenantId, session.Id, default))!;
-        Assert.False(alternateOpened);
-        Assert.Equal((DownloadState.Failed, primary.Id, 0L), (failed.State, failed.ReplicaId, failed.TransferredBytes));
-        Assert.Equal(StatusCodes.Status409Conflict, http.Response.StatusCode);
-        Assert.NotNull(failed.ReleasedAt);
+        Assert.True(alternateOpened);
+        Assert.Equal((DownloadState.Completed, alternate.Id), (failed.State, failed.ReplicaId));
+        Assert.Equal(StatusCodes.Status200OK, http.Response.StatusCode);
     }
 
     [Fact]
