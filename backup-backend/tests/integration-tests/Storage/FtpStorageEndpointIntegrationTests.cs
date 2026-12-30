@@ -163,13 +163,42 @@ public sealed class FtpStorageEndpointIntegrationTests(PostgreSqlFixture fixture
     }
 
     [Fact]
-    public async Task Repair_from_central_storage_to_ftp_writes_and_verifies_the_copy_and_locks_the_location_fields()
+    public async Task Private_ftp_address_not_allowed_for_the_backend_tests_not_testable_and_can_be_saved()
     {
-        var certificate = TestContainers.CreateFtpCertificate();
-        await using var server = TestContainers.StartFtp(true, certificate);
+        await using var world = await StorageConnectionApiIntegrationTests.ApiWorld.CreateAsync(fixture);
+        var configuration = new Dictionary<string, string>
+        {
+            ["host"] = "192.168.50.10", ["port"] = "21", ["username"] = "backup", ["encryption"] = "ftps"
+        };
+        using var created = await world.Admin.SendAsync(HttpMethod.Post, world.TenantRoot + "/storage-connections", new
+        {
+            providerType = "ftp", name = "Private FTPS", configuration,
+            secret = new Dictionary<string, string> { ["password"] = "private-secret" }
+        });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var createdBody = await created.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("private-secret", createdBody, StringComparison.Ordinal);
+        var id = JsonDocument.Parse(createdBody).RootElement.GetProperty("id").GetGuid();
+
+        var tested = await TestAsync(world, id);
+        Assert.Equal(("NotTestable", "agent_side_storage"), (tested.GetProperty("test").GetProperty("status").GetString(), tested.GetProperty("test").GetProperty("code").GetString()));
+        Assert.DoesNotContain("private-secret", tested.ToString(), StringComparison.Ordinal);
+
+        using var listed = await world.Admin.GetAsync($"{world.TenantRoot}/storage-connections/{id}");
+        Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Repair_from_central_storage_to_ftp_writes_and_verifies_the_copy_and_locks_the_location_fields(bool tls)
+    {
+        var certificate = tls ? TestContainers.CreateFtpCertificate() : null;
+        await using var server = TestContainers.StartFtp(tls, certificate);
         await using var world = await StorageConnectionApiIntegrationTests.ApiWorld.CreateAsync(fixture, withCentralStorage: true, configuration: Settings());
         var tenant = world.Tenant.Id;
-        var (connectionId, _) = await CreateAsync(world, server, "Repair FTP", "ftps", fingerprint: server.Fingerprint);
+        var encryption = tls ? "ftps" : "none";
+        var (connectionId, _) = await CreateAsync(world, server, "Repair FTP", encryption, fingerprint: tls ? server.Fingerprint : null);
         var harness = new BackupStoreHarness(fixture);
         var agent = new StoreAgent(tenant, await harness.AddAgentToAsync(tenant));
         var central = await BackupStoreHarness.EnsureConnectionAsync(fixture, tenant, "central");
@@ -223,7 +252,7 @@ public sealed class FtpStorageEndpointIntegrationTests(PostgreSqlFixture fixture
 
         foreach (var change in new[] { ("folder", "/other"), ("host", "203.0.113.9"), ("port", "2121") })
         {
-            var locked = Configuration(server, "ftps", fingerprint: server.Fingerprint);
+            var locked = Configuration(server, encryption, fingerprint: tls ? server.Fingerprint : null);
             locked[change.Item1] = change.Item2;
             using var update = await world.Admin.SendAsync(HttpMethod.Put, $"{world.TenantRoot}/storage-connections/{connectionId}", new { configuration = locked });
             Assert.Equal(HttpStatusCode.Conflict, update.StatusCode);
