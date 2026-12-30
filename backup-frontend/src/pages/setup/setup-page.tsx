@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { CheckField } from '@/components/ui/check-field'
 import { Field } from '@/components/ui/field'
 import { ErrorNotice } from '@/components/ui/notice'
-import { PasswordField } from '@/components/ui/password-field'
+import { MIN_PASSWORD_LENGTH, PasswordField } from '@/components/ui/password-field'
 import { Fact, Facts, Section } from '@/components/ui/section'
 import { TextInput } from '@/components/ui/text-input'
 import { ROUTES } from '@/lib/routes'
@@ -54,7 +54,7 @@ export function SetupPage() {
     if (!displayName.trim()) errors.displayName = tx('Zorunlu bir alan boş bırakıldı.')
     if (!loginIdentifier.trim()) errors.loginIdentifier = tx('Zorunlu bir alan boş bırakıldı.')
     if (!email.trim()) errors.email = tx('Zorunlu bir alan boş bırakıldı.')
-    if (password.trim().length < 8) errors.password = tx('Parola en az 8 karakter olmalıdır.')
+    if (password.trim().length < MIN_PASSWORD_LENGTH) errors.password = tx('Parola en az 8 karakter olmalıdır.')
     if (Object.values(errors).some(Boolean)) return setFieldErrors(errors)
     setPending(true); setError(null)
     try {
@@ -75,8 +75,8 @@ export function SetupPage() {
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === 'setup_already_completed') finishOnLogin()
       else if (caught instanceof ApiError && caught.status === 410) { resetAttempt(); setError(describeError(caught)) }
-      else if (caught instanceof ApiError && Object.keys(caught.fields).some(field => fieldNames.includes(field as FieldName))) {
-        setFieldErrors(Object.fromEntries(Object.entries(caught.fields).map(([field, code]) => [field, failureMessage(code)])))
+      else if (caught instanceof ApiError && caught.field && fieldNames.includes(caught.field as FieldName)) {
+        setFieldErrors({ [caught.field]: failureMessage(caught.code) })
         resetAttempt()
       } else setError(describeError(caught))
     } finally { setPending(false) }

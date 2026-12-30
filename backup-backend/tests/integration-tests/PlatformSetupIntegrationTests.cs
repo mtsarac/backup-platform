@@ -87,7 +87,7 @@ public sealed class PlatformSetupIntegrationTests
                 Assert.Equal("setup.admin@example.test", credential.Email);
                 Assert.Equal(PasswordVerificationResult.Success, new PasswordHashService().Verify(user.Id, credential.PasswordHash, Password));
                 var audits = await context.AuditEvents.AsNoTracking().ToListAsync();
-                Assert.Contains(audits, e => e.Action == "user.bootstrap" && e.ActorKind == AuditActorKind.System);
+                Assert.Contains(audits, e => e.Action == AuditActions.UserSetupCompleted && e.ActorKind == AuditActorKind.System);
                 Assert.Contains(audits, e => e.Action == AuditActions.PlatformMasterKeyCreated);
                 privatePem = (await world.Factory.Services.GetRequiredService<ISecretStore>().ResolveAsync(PlatformMasterKeyService.Secret, default)).Reveal();
                 var auditText = string.Concat(audits.Select(e => e.DetailsJson + e.TargetId));
@@ -220,7 +220,7 @@ public sealed class PlatformSetupIntegrationTests
             }
             await using var context = harness.Database.CreatePlatformContext();
             Assert.Equal(1, await context.Users.CountAsync(user => user.Role == UserRole.PlatformAdmin));
-            Assert.Equal(1, await context.AuditEvents.CountAsync(e => e.Action == "user.bootstrap"));
+            Assert.Equal(1, await context.AuditEvents.CountAsync(e => e.Action == AuditActions.UserSetupCompleted));
             Assert.Equal(1, await context.AuditEvents.CountAsync(e => e.Action == AuditActions.PlatformMasterKeyCreated));
         });
     }

@@ -19,17 +19,19 @@ public sealed record SetupFinishRequest(Guid AttemptId, string? DisplayName = nu
 
 internal enum SetupFinishStatus { Completed, AlreadyCompleted, AttemptExpired, ConfirmationRequired, Invalid }
 
-internal sealed record SetupFinishResult(SetupFinishStatus Status, string? Error = null, string? Field = null)
+internal sealed record SetupFinishResult(SetupFinishStatus Status, string? Code = null, string? Field = null)
 {
     public static readonly SetupFinishResult Completed = new(SetupFinishStatus.Completed);
     public static readonly SetupFinishResult AlreadyCompleted = new(SetupFinishStatus.AlreadyCompleted);
     public static readonly SetupFinishResult AttemptExpired = new(SetupFinishStatus.AttemptExpired);
+    public static readonly SetupFinishResult ConfirmationRequired = new(SetupFinishStatus.ConfirmationRequired);
     public static SetupFinishResult Invalid(string field, string code) => new(SetupFinishStatus.Invalid, code, field);
 }
 
 public sealed class PlatformSetupService(DbContextOptions<PlatformDbContext> options, PlatformMasterKeyService masterKey, PasswordHashService hasher, TimeProvider time)
 {
     private const int MaxOpenAttempts = 5;
+    private const long SetupAdvisoryLockKey = 731429850126;
     private static readonly TimeSpan AttemptLifetime = TimeSpan.FromMinutes(15);
     private readonly object gate = new();
     private readonly List<Attempt> attempts = [];
@@ -59,11 +61,17 @@ public sealed class PlatformSetupService(DbContextOptions<PlatformDbContext> opt
     internal async Task<SetupFinishResult> FinishAsync(SetupFinishRequest request, CancellationToken cancellationToken)
     {
         if (!await IsRequiredAsync(cancellationToken)) return SetupFinishResult.AlreadyCompleted;
-        if (!request.Confirmed) return new(SetupFinishStatus.ConfirmationRequired);
+        if (!request.Confirmed) return SetupFinishResult.ConfirmationRequired;
         if (string.IsNullOrWhiteSpace(request.DisplayName)) return SetupFinishResult.Invalid("displayName", "required");
         if (!LoginIdentifierNormalizer.TryNormalize(request.LoginIdentifier, out _)) return SetupFinishResult.Invalid("loginIdentifier", "invalid_value");
-        try { LoginIdentifierNormalizer.NormalizeEmail(request.Email ?? string.Empty); }
-        catch (ArgumentException) { return SetupFinishResult.Invalid("email", "invalid_value"); }
+        try
+        {
+            LoginIdentifierNormalizer.NormalizeEmail(request.Email ?? string.Empty);
+        }
+        catch (ArgumentException)
+        {
+            return SetupFinishResult.Invalid("email", "invalid_value");
+        }
         if (!PasswordPolicy.Validate(request.Password, out var passwordFailure)) return SetupFinishResult.Invalid("password", passwordFailure!);
         var now = time.GetUtcNow();
         Attempt? attempt;
@@ -78,21 +86,26 @@ public sealed class PlatformSetupService(DbContextOptions<PlatformDbContext> opt
         var credential = new PasswordCredential(userId, request.LoginIdentifier!, hasher.Hash(userId, request.Password!), request.Email);
         await using var context = PlatformOperationsDbContext.Create(options);
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(731429850126)", cancellationToken);
+        await context.Database.ExecuteSqlRawAsync($"SELECT pg_advisory_xact_lock({SetupAdvisoryLockKey})", cancellationToken);
         if (await context.Users.AnyAsync(existing => existing.Role == UserRole.PlatformAdmin, cancellationToken))
         {
             await transaction.RollbackAsync(cancellationToken);
-            lock (gate) attempts.Clear();
+            ClearAttempts();
             return SetupFinishResult.AlreadyCompleted;
         }
         context.Users.Add(user);
         context.PasswordCredentials.Add(credential);
         await masterKey.StoreSetupMasterKeyAsync(context, attempt.PrivateKeyPem, attempt.KeyId, now, cancellationToken);
-        context.RecordAudit(AuditEvent.Record(now, UserId.System, AuditActorKind.System, "user.bootstrap", null, "user", userId.Value.ToString("D")));
+        context.RecordAudit(AuditEvent.Record(now, UserId.System, AuditActorKind.System, AuditActions.UserSetupCompleted, null, "user", userId.Value.ToString("D")));
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        lock (gate) attempts.Clear();
+        ClearAttempts();
         return SetupFinishResult.Completed;
+    }
+
+    private void ClearAttempts()
+    {
+        lock (gate) attempts.Clear();
     }
 }
 
@@ -105,7 +118,7 @@ public static class SetupEndpoints
         var setup = endpoints.MapGroup("/api/setup").AllowAnonymous().WithTags("SetupEndpoints");
         setup.MapGet("/status", StatusAsync).RequireRateLimiting(AgentRateLimitOptions.Policies.SetupStatus).Produces<SetupStatusResponse>();
         setup.MapPost("/start", StartAsync).RequireRateLimiting(AgentRateLimitOptions.Policies.SetupStart).WithMetadata(new RequestSizeLimitAttribute(MaximumBodyBytes)).Produces<SetupStartResponse>();
-        setup.MapPost("/finish", FinishAsync).RequireRateLimiting(AgentRateLimitOptions.Policies.SetupFinish).WithMetadata(new RequestSizeLimitAttribute(MaximumBodyBytes));
+        setup.MapPost("/finish", FinishAsync).RequireRateLimiting(AgentRateLimitOptions.Policies.SetupFinish);
         return endpoints;
     }
 
@@ -127,8 +140,8 @@ public static class SetupEndpoints
         }
         SetupFinishRequest? request;
         try { request = JsonSerializer.Deserialize<SetupFinishRequest>(buffer.ToArray(), json.Value.SerializerOptions); }
-        catch (JsonException) { return Results.BadRequest(new { error = "invalid_request", field = "body", code = "invalid_value" }); }
-        if (request is null) return Results.BadRequest(new { error = "invalid_request", field = "body", code = "invalid_value" });
+        catch (JsonException) { return InvalidBody(); }
+        if (request is null) return InvalidBody();
         var result = await setup.FinishAsync(request, cancellationToken);
         return result.Status switch
         {
@@ -136,7 +149,9 @@ public static class SetupEndpoints
             SetupFinishStatus.AlreadyCompleted => Results.Conflict(new { error = "setup_already_completed" }),
             SetupFinishStatus.AttemptExpired => Results.Json(new { error = "setup_attempt_expired" }, statusCode: StatusCodes.Status410Gone),
             SetupFinishStatus.ConfirmationRequired => Results.BadRequest(new { error = "confirmation_required" }),
-            _ => Results.BadRequest(new { error = result.Error, code = result.Error, field = result.Field })
+            _ => Results.BadRequest(new { error = result.Code, field = result.Field })
         };
     }
+
+    private static IResult InvalidBody() => Results.BadRequest(new { error = "invalid_request", field = "body" });
 }
