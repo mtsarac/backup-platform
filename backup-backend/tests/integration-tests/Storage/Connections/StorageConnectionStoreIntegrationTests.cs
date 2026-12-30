@@ -28,8 +28,8 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
 
         Assert.NotNull(first);
         var central = Assert.Single(first).Connection;
-        Assert.Equal("Managed Storage", central.Name);
-        Assert.Equal((StorageOwnership.PlatformManaged, "managed", true, true), (central.Ownership, central.QuotaScope, central.IsDefault, central.Enabled));
+        Assert.Equal(("Managed Storage"), central.Name);
+        Assert.Equal((StorageOwnership.PlatformManaged, true, true), (central.Ownership, central.IsDefault, central.Enabled));
         Assert.Equal(first.Select(record => record.Connection.Id).Order(), second!.Select(record => record.Connection.Id).Order());
         Assert.Single(await _world.RowsAsync(tenantId));
         Assert.DoesNotContain(await _world.RowsAsync(tenantId), row => row.ProviderType == "local");
@@ -39,7 +39,7 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
     public async Task AnExistingLocalConnectionSurvivesTheCentralDefaultProvisioning()
     {
         var tenantId = await _world.TenantAsync();
-        var local = await _world.AddAsync(tenantId, "Old local", StorageProviderTypes.Local, StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant);
+        var local = await _world.AddAsync(tenantId, "Old local", StorageProviderTypes.Local, StorageOwnership.TenantManaged);
 
         var list = await _world.Store().ListAsync(tenantId, default);
 
@@ -89,7 +89,7 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
     public async Task ATenantThatMadeItsOwnConnectionOfADefaultProviderTypeKeepsItAndGetsNoSecondDefault()
     {
         var tenantId = await _world.TenantAsync();
-        var own = await _world.AddAsync(tenantId, "My managed target", "central", StorageOwnership.PlatformManaged, "premium");
+        var own = await _world.AddAsync(tenantId, "My managed target", "central", StorageOwnership.PlatformManaged);
 
         var list = await _world.Store().ListAsync(tenantId, default);
         Assert.NotNull(list);
@@ -242,7 +242,7 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
     public async Task AnUnreferencedConnectionIsDeletedAndTheDeletionIsAudited()
     {
         var tenantId = await _world.TenantAsync();
-        var target = await _world.AddAsync(tenantId, "Disposable", "sftp", StorageOwnership.TenantManaged, "scratch");
+        var target = await _world.AddAsync(tenantId, "Disposable", "sftp", StorageOwnership.TenantManaged);
         var actor = await _world.PlatformActorAsync();
 
         var result = await _world.Store().DeleteAsync(target.Id, tenantId, actor, ConnectionWorld.Now, default);
@@ -252,8 +252,8 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
         var audit = Assert.Single(await _world.AuditOfTenantAsync(tenantId), row => row.Action == StorageConnectionAuditActions.Deleted);
         Assert.Equal((tenantId, "storage_connection", target.Id.ToString("D"), actor.UserId, AuditActorKind.PlatformAdmin), (audit.TenantId, audit.TargetType, audit.TargetId, audit.ActorUserId, audit.ActorKind));
         var details = DetailsOf(audit);
-        Assert.Equal(("Disposable", "sftp", "TenantManaged", "scratch"), (details.GetProperty("name").GetString(), details.GetProperty("providerType").GetString(),
-            details.GetProperty("ownership").GetString(), details.GetProperty("quotaScope").GetString()));
+        Assert.Equal(("Disposable", "sftp", "TenantManaged"), (details.GetProperty("name").GetString(), details.GetProperty("providerType").GetString(),
+            details.GetProperty("ownership").GetString()));
     }
 
 
@@ -315,54 +315,6 @@ public sealed class StorageConnectionStoreIntegrationTests(PostgreSqlFixture fix
         Assert.Empty(await _world.RowsAsync(tenantId));
     }
 
-
-    [Fact]
-    public async Task ChangingAQuotaScopeRecomputesTheTenantsUsageUnderItsPolicyAtOnceAndChangingItBackRestoresTheFigure()
-    {
-        var (agent, _) = await _world.Quota.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeOf("managed"), null);
-        var job = await _world.Quota.JobAsync(agent);
-        await _world.Quota.PublishCopiesAsync(agent, job, 2 * QuotaWorld.Gb, ReplicaSpec.Central);
-        await _world.Quota.AssertUsedAsync(agent.TenantId, 2 * QuotaWorld.Gb);
-        var central = await _world.CentralAsync(agent.TenantId);
-        var service = _world.Service();
-        var actor = (await _world.PlatformActorAsync()).UserId;
-
-        var moved = await service.UpdateAsync(StorageScope.Platform, central.Id, new UpdateStorageConnectionCommand(null, "archive", null), actor, default);
-
-        Assert.Equal(StorageConnectionOutcome.Changed, moved.Outcome);
-        Assert.Equal(0, (await _world.Quota.StoredUsageAsync(agent.TenantId))!.UsedBytes);
-        await _world.Quota.AssertUsedAsync(agent.TenantId, 0);
-        await _world.Quota.AssertOracleAsync(agent.TenantId, 2 * QuotaWorld.Gb, 2 * QuotaWorld.Gb);
-        await _world.Quota.AssertNoDriftAsync(agent.TenantId);
-        var changed = Assert.Single(await _world.AuditOfTenantAsync(agent.TenantId), audit => audit.Action == StorageConnectionAuditActions.QuotaScopeChanged);
-        Assert.Equal(("archive", "managed"), (DetailsOf(changed).GetProperty("quotaScope").GetString(), DetailsOf(changed).GetProperty("previousQuotaScope").GetString()));
-
-        var back = await service.UpdateAsync(StorageScope.Platform, central.Id, new UpdateStorageConnectionCommand(null, "managed", null), actor, default);
-
-        Assert.Equal(StorageConnectionOutcome.Changed, back.Outcome);
-        Assert.Equal(2 * QuotaWorld.Gb, (await _world.Quota.StoredUsageAsync(agent.TenantId))!.UsedBytes);
-        await _world.Quota.AssertNoDriftAsync(agent.TenantId);
-    }
-
-    [Fact]
-    public async Task ChangingAQuotaScopeToTheSameLabelRecordsNothingAndLeavesTheProjectionAlone()
-    {
-        var (agent, _) = await _world.Quota.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeOf("managed"), null);
-        var job = await _world.Quota.JobAsync(agent);
-        await _world.Quota.PublishCopiesAsync(agent, job, QuotaWorld.Gb, ReplicaSpec.Central);
-        var before = await _world.Quota.StoredUsageAsync(agent.TenantId);
-        var central = await _world.CentralAsync(agent.TenantId);
-
-        var result = await _world.Service().UpdateAsync(StorageScope.Platform, central.Id, new UpdateStorageConnectionCommand(null, "managed", null), (await _world.PlatformActorAsync()).UserId, default);
-
-        Assert.Equal(StorageConnectionOutcome.Unchanged, result.Outcome);
-        Assert.Equal(before!.Revision, (await _world.Quota.StoredUsageAsync(agent.TenantId))!.Revision);
-        Assert.DoesNotContain(await _world.AuditOfTenantAsync(agent.TenantId), audit => audit.Action == StorageConnectionAuditActions.QuotaScopeChanged);
-    }
-
-
-    private static QuotaScopeRule QuotaScopeOf(params string[] labels) =>
-        QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.QuotaScope, labels)]);
 
     private async Task<BackupJob> CreateJobTargetingAsync(StoreAgent agent, Guid connectionId)
     {

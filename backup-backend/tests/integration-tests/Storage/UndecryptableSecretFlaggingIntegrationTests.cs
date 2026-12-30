@@ -89,7 +89,7 @@ public sealed class UndecryptableSecretFlaggingIntegrationTests(PostgreSqlFixtur
     {
         var tenant = new Tenant(TenantId.New(), $"Undecryptable Flagging {Guid.NewGuid():N}");
         var connection = new StorageConnection(Guid.NewGuid(), tenant.Id, "Drive", providerType,
-            StorageOwnership.TenantManaged, "tenant", configuration, isDefault: false, DateTimeOffset.UtcNow);
+            StorageOwnership.TenantManaged, configuration, isDefault: false, DateTimeOffset.UtcNow);
         connection.AttachSecret($"sc-{connection.Id:N}-{Guid.NewGuid():N}", ["secret"], DateTimeOffset.UtcNow);
         var repository = new PostgreSqlSecretCiphertextRepository(DbOptions, TimeProvider.System);
         var correctSecrets = new DataProtectionSecretStore(new EphemeralDataProtectionProvider(), repository);

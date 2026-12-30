@@ -504,7 +504,7 @@ the other. Nothing here is a production agent, provider or database writer.
 
 The fixture syncs the bounded-upload capability and refuses synthetic metadata larger than a claimed hard-quota bound.
 A fresh counted job under a finite hard policy starts without a reservation. The current protocol-only fixture cannot call the measured-size decision endpoint,
-so use an explicit WarnOnly policy or unlimited override for synthetic publication, then restore the hard policy before exercising reservations.
+so use an unlimited override for synthetic publication, then restore the hard policy before exercising reservations.
 Hard-quota decisions are verified separately by PostgreSQL integration tests.
 
 ## Secure download verification (M4)

@@ -20,7 +20,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
     [Fact]
     public async Task A_missing_local_copy_is_rebuilt_by_the_agent_that_ran_the_backup_from_an_external_copy_and_never_from_a_central_one()
     {
-        var policy = await World.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, QuotaEnforcementMode.WarnOnly);
+        var policy = await World.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes);
         var agent = await World.AgentAsync(100 * QuotaWorld.Gb, policy.Key);
         var local = await _connections.LocalAsync(agent.TenantId);
         var central = await _connections.CentralAsync(agent.TenantId);
@@ -87,7 +87,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
     [Fact]
     public async Task A_local_destination_is_not_repairable_from_a_central_copy_alone()
     {
-        var policy = await World.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All, QuotaEnforcementMode.WarnOnly);
+        var policy = await World.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes);
         var agent = await World.AgentAsync(100 * QuotaWorld.Gb, policy.Key);
         var local = await _connections.LocalAsync(agent.TenantId);
         var central = await _connections.CentralAsync(agent.TenantId);

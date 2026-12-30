@@ -23,7 +23,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
             await SuspendAsync(World, tenantId);
             return;
         }
-        var policyKey = await CreatePolicyAsync(World, QuotaEnforcementMode.BlockNewBackups, QuotaAccountingMode.PhysicalReplicaBytes, QuotaScopeRule.All);
+        var policyKey = await CreatePolicyAsync(World, QuotaAccountingMode.PhysicalReplicaBytes);
         await World.AssignAsync(tenantId, await World.PlanAsync(Content.Length, policyKey));
     }
 

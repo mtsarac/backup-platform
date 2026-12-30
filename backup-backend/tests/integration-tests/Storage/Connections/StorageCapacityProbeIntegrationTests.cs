@@ -63,7 +63,6 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
                 "Google Drive Primary",
                 StorageProviderTypes.GoogleDrive,
                 StorageOwnership.TenantManaged,
-                StorageQuotaScopes.Tenant,
                 new Dictionary<string, string> { ["folderId"] = "folder-123" },
                 false,
                 DateTimeOffset.UtcNow);
@@ -248,7 +247,6 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
                 "Orphan Local",
                 StorageProviderTypes.Local,
                 StorageOwnership.TenantManaged,
-                StorageQuotaScopes.Tenant,
                 new Dictionary<string, string> { ["volume"] = "C:" },
                 false,
                 DateTimeOffset.UtcNow);
@@ -289,7 +287,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         await using (var context = fixture.CreatePlatformContext())
         {
             context.StorageConnections.Add(new StorageConnection(connectionId, setup.Tenant.Id, "Unmeasured", StorageProviderTypes.Local,
-                StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, DateTimeOffset.UtcNow));
+                StorageOwnership.TenantManaged, new Dictionary<string, string>(), false, DateTimeOffset.UtcNow));
             await context.SaveChangesAsync();
         }
 
@@ -324,7 +322,6 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
                 "Tenant A Storage",
                 StorageProviderTypes.Local,
                 StorageOwnership.TenantManaged,
-                StorageQuotaScopes.Tenant,
                 new Dictionary<string, string>(),
                 false,
                 DateTimeOffset.UtcNow);
@@ -966,7 +963,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             await db.StorageConnections.Where(row => row.TenantId == setup.Tenant.Id && row.ProviderType == provider && row.IsDefault)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.IsDefault, false));
         db.StorageConnections.Add(new StorageConnection(id, setup.Tenant.Id, "Capacity " + id, provider,
-            StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, configuration, isDefault, world.Clock.GetUtcNow()));
+            StorageOwnership.TenantManaged, configuration, isDefault, world.Clock.GetUtcNow()));
         await db.SaveChangesAsync();
         return id;
     }

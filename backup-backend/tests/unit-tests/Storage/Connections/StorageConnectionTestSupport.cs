@@ -26,7 +26,7 @@ internal sealed class EventLog
     public void Add(string entry) => Entries.Add(entry);
 }
 
-internal sealed record CapturedAudit(Guid ConnectionId, TenantId Tenant, string Action, IReadOnlyDictionary<string, object?> Details, AuditActorKind ActorKind, bool AffectsQuota);
+internal sealed record CapturedAudit(Guid ConnectionId, TenantId Tenant, string Action, IReadOnlyDictionary<string, object?> Details, AuditActorKind ActorKind);
 
 internal sealed class InMemorySecretStore(EventLog? log = null) : ISecretStore
 {
@@ -113,7 +113,7 @@ internal sealed class InMemoryStorageConnectionStore(EventLog? log = null) : ISt
         }
         _connections[connection.Id] = connection;
         log?.Add("store.create");
-        Audit.Add(new CapturedAudit(connection.Id, connection.TenantId, StorageConnectionAuditActions.Created, auditDetails, actor.Kind, false));
+        Audit.Add(new CapturedAudit(connection.Id, connection.TenantId, StorageConnectionAuditActions.Created, auditDetails, actor.Kind));
         return Task.FromResult(new StorageConnectionResult(StorageConnectionOutcome.Changed, Record(connection)));
     }
 
@@ -146,7 +146,7 @@ internal sealed class InMemoryStorageConnectionStore(EventLog? log = null) : ISt
         log?.Add("store.mutate");
         foreach (var entry in result.Audit ?? [])
         {
-            Audit.Add(new CapturedAudit(connection.Id, connection.TenantId, entry.Action, entry.Details, actor.Kind, result.AffectsQuota));
+            Audit.Add(new CapturedAudit(connection.Id, connection.TenantId, entry.Action, entry.Details, actor.Kind));
         }
         return Task.FromResult(new StorageConnectionResult(StorageConnectionOutcome.Changed, Record(connection)));
     }
@@ -162,13 +162,13 @@ internal sealed class InMemoryStorageConnectionStore(EventLog? log = null) : ISt
             return Task.FromResult(new StorageConnectionResult(StorageConnectionOutcome.InUse, Record(connection)));
         }
         _connections.Remove(id);
-        Audit.Add(new CapturedAudit(id, connection.TenantId, StorageConnectionAuditActions.Deleted, new Dictionary<string, object?>(), actor.Kind, false));
+        Audit.Add(new CapturedAudit(id, connection.TenantId, StorageConnectionAuditActions.Deleted, new Dictionary<string, object?>(), actor.Kind));
         return Task.FromResult(new StorageConnectionResult(StorageConnectionOutcome.Changed, Record(connection)));
     }
 
     public Task RecordSftpFolderCreatedAsync(Guid id, TenantId tenantId, StorageActor actor, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        Audit.Add(new CapturedAudit(id, tenantId, StorageConnectionAuditActions.SftpFolderCreated, new Dictionary<string, object?>(), actor.Kind, false));
+        Audit.Add(new CapturedAudit(id, tenantId, StorageConnectionAuditActions.SftpFolderCreated, new Dictionary<string, object?>(), actor.Kind));
         return Task.CompletedTask;
     }
 
@@ -181,7 +181,7 @@ internal sealed class InMemoryStorageConnectionStore(EventLog? log = null) : ISt
     private static StorageConnection Copy(StorageConnection source)
     {
         var copy = new StorageConnection(source.Id, source.TenantId, source.Name, source.ProviderType, source.Ownership,
-            source.QuotaScope, source.Configuration, source.IsDefault, source.CreatedAt);
+            source.Configuration, source.IsDefault, source.CreatedAt);
         if (source.SecretReference is { } reference)
         {
             copy.AttachSecret(reference, source.SecretFieldNames, source.SecretUpdatedAt!.Value);
@@ -275,10 +275,10 @@ internal sealed class ServiceHarness
     public StorageScope OtherTenantScope => StorageScope.Tenant(OtherTenant, true);
 
     public StorageConnection Seed(
-        string providerType, StorageOwnership ownership, string name = "Seeded", TenantId? tenant = null, string? quotaScope = null,
+        string providerType, StorageOwnership ownership, string name = "Seeded", TenantId? tenant = null,
         IReadOnlyDictionary<string, string>? configuration = null)
     {
-        var connection = new StorageConnection(Guid.NewGuid(), tenant ?? Tenant, name, providerType, ownership, quotaScope, configuration, isDefault: false, Start);
+        var connection = new StorageConnection(Guid.NewGuid(), tenant ?? Tenant, name, providerType, ownership, configuration, isDefault: false, Start);
         Store.Add(connection);
         return connection;
     }
@@ -286,7 +286,7 @@ internal sealed class ServiceHarness
     public async Task<StorageConnection> CreateFakeAsync(string name = "Archive", string password = "pw-initial")
     {
         var result = await Service.CreateAsync(
-            TenantScope(), Tenant, new CreateStorageConnectionCommand(TestProviders.Fake, name, null, null,
+            TenantScope(), Tenant, new CreateStorageConnectionCommand(TestProviders.Fake, name, null,
                 new Dictionary<string, string> { ["host"] = "backup.example" },
                 new Dictionary<string, string> { ["password"] = password }), Actor, CancellationToken.None);
         Assert.Equal(StorageConnectionOutcome.Changed, result.Outcome);

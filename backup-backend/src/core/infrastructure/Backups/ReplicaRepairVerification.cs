@@ -192,7 +192,7 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
         else
         {
             quotaDecision = await PostgreSqlBackupAdmissionPolicy.AdmitReplicaRepairAsync(
-                context, tenantId, artifact, targetDestination.StorageProvider, effectiveConnectionId, connection, now, cancellationToken);
+                context, tenantId, artifact, now, cancellationToken);
         }
         if (!quotaDecision.Allowed)
             return ReplicaRepairPersistence.Denied(quotaDecision);

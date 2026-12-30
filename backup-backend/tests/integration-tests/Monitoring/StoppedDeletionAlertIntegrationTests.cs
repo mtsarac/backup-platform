@@ -46,7 +46,7 @@ public sealed class StoppedDeletionAlertIntegrationTests
         var run = new BackupRun(Guid.NewGuid(), tenant, job.Id, agent.Id, job.Configuration, Guid.NewGuid().ToString("N"), now);
         run.QueueFirstAttempt(Guid.NewGuid(), now);
         var connection = new StorageConnection(Guid.NewGuid(), tenant, $"{provider} {Guid.NewGuid():N}"[..20], provider,
-            StorageOwnership.PlatformManaged, StorageQuotaScopes.Managed, new Dictionary<string, string>(), false, now);
+            StorageOwnership.PlatformManaged, new Dictionary<string, string>(), false, now);
         var artifact = new BackupArtifact(Guid.NewGuid(), tenant, run.CurrentAttempt.Id, 1024, checksum, checksum, "sha256", now, "{}", "{}");
         var replica = new BackupReplica(Guid.NewGuid(), tenant, artifact.Id, provider, "default", $"scope/{Guid.NewGuid():N}.bak",
             1024, checksum, "sha256", "Verified", "ReadBack", now, now, BackupStorageExecutionLocation.Backend, storageConnectionId: connection.Id);

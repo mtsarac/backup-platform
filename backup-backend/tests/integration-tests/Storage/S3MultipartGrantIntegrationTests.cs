@@ -69,7 +69,7 @@ public sealed class S3MultipartGrantIntegrationTests(PostgreSqlFixture fixture) 
             await using (var db = fixture.CreatePlatformContext())
             {
                 var connection = new StorageConnection(connectionId, scenario.Setup.Tenant.Id, "Direct S3", "s3",
-                    StorageOwnership.TenantManaged, "tenant",
+                    StorageOwnership.TenantManaged,
                     new Dictionary<string, string>
                     {
                         ["endpoint"] = s3Target.Endpoint.ToString(),

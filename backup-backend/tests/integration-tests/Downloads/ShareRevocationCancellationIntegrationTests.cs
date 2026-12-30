@@ -495,7 +495,7 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         await using (var context = scenario.World.Database.CreatePlatformContext())
         {
             context.StorageConnections.Add(new StorageConnection(connectionId, scenario.Backup.Backup.Setup.Tenant.Id, "Direct sftp", StorageProviderTypes.Sftp,
-                StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow()));
+                StorageOwnership.TenantManaged, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow()));
             await context.SaveChangesAsync();
             await context.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE backup_replicas SET "StorageProvider" = 'sftp', "StorageTarget" = {connectionId.ToString("D")}, "StorageConnectionId" = {connectionId} WHERE "Id" = {scenario.ReplicaId}

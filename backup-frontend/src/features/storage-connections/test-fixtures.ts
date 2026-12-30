@@ -1,12 +1,12 @@
 import type { ConnectionPermissions, ConnectionView, ProviderDescriptor } from './types'
 
-export const noPermissions: ConnectionPermissions = { canEdit: false, canSetQuotaScope: false, canToggle: false, canDelete: false, canManageSecret: false, canTest: false }
-export const tenantAdminPermissions: ConnectionPermissions = { canEdit: true, canSetQuotaScope: false, canToggle: true, canDelete: true, canManageSecret: true, canTest: true }
+export const noPermissions: ConnectionPermissions = { canEdit: false, canToggle: false, canDelete: false, canManageSecret: false, canTest: false }
+export const tenantAdminPermissions: ConnectionPermissions = { canEdit: true, canToggle: true, canDelete: true, canManageSecret: true, canTest: true }
 
 export function makeConnection(overrides: Partial<ConnectionView> = {}): ConnectionView {
   return {
     id: 'conn-local', tenantId: 'tenant-a', tenantName: 'Acme A.Ş.', name: 'Local', providerType: 'local', providerDisplayName: 'Local (Agent diski)', availability: 'Available',
-    ownership: 'TenantManaged', quotaScope: 'tenant', enabled: true, administrativelyDisabled: false, effectiveEnabled: (overrides.enabled ?? true) && !(overrides.administrativelyDisabled ?? false), isDefault: true, capabilities: ['storage.read', 'storage.delete'], configuration: {},
+    ownership: 'TenantManaged', enabled: true, administrativelyDisabled: false, effectiveEnabled: (overrides.enabled ?? true) && !(overrides.administrativelyDisabled ?? false), isDefault: true, capabilities: ['storage.read', 'storage.delete'], configuration: {},
     hasSecret: false, secretFieldNames: [], secretUpdatedAt: null, lastTest: null, replicaCount: 2, storedBytes: 6_200_000_000,
     createdAt: '2026-10-01T08:00:00Z', updatedAt: '2026-10-01T08:00:00Z', stateChangedAt: null, permissions: { ...noPermissions },
     ...overrides,
@@ -15,7 +15,7 @@ export function makeConnection(overrides: Partial<ConnectionView> = {}): Connect
 
 export function makeManaged(overrides: Partial<ConnectionView> = {}): ConnectionView {
   return makeConnection({
-    id: 'conn-central', name: 'Managed Storage', providerType: 'central', providerDisplayName: 'Managed Storage (Central)', ownership: 'PlatformManaged', quotaScope: 'managed',
+    id: 'conn-central', name: 'Managed Storage', providerType: 'central', providerDisplayName: 'Managed Storage (Central)', ownership: 'PlatformManaged',
     replicaCount: 3, storedBytes: 123_000_000, ...overrides,
   })
 }

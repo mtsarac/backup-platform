@@ -23,7 +23,7 @@ const SECRET_A = 'ak-12345-secret'
 const SECRET_B = 'sk-67890-secret'
 const base = '/tenants/tenant-a/storage'
 const detail = (id = 'conn-local', tab = 'overview') => `${base}/connections/${id}?tab=${tab}`
-const s3 = (overrides: Partial<ConnectionView> = {}) => makeConnection({ id: 'conn-s3', name: 'S3 Arşiv', providerType: 'fake-s3', providerDisplayName: 'Fake S3', isDefault: false, quotaScope: 'tenant', permissions: { ...tenantAdminPermissions }, ...overrides })
+const s3 = (overrides: Partial<ConnectionView> = {}) => makeConnection({ id: 'conn-s3', name: 'S3 Arşiv', providerType: 'fake-s3', providerDisplayName: 'Fake S3', isDefault: false, permissions: { ...tenantAdminPermissions }, ...overrides })
 
 function mount(path = base) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
@@ -158,16 +158,15 @@ describe('Storage connections list and detail', () => {
     expect(screen.getByRole('link', { name: 'Depolama bağlantısı ekle' })).toHaveAttribute('href', '/tenants/tenant-a/storage/connections/new')
   })
 
-  it('opens a destination from its row without exposing credentials or configuration; quota scope and capabilities are technical', async () => {
+  it('opens a destination from its row without exposing credentials or configuration; capabilities are technical', async () => {
     mount()
     await userEvent.click(await waitForRow('Yerel disk'))
     await screen.findByRole('heading', { level: 1, name: 'Yerel disk' })
     expect(screen.queryByRole('list', { name: 'Yerel disk yetenekleri' })).not.toBeInTheDocument()
-    expect(screen.queryByText('tenant')).not.toBeInTheDocument()
+
     await userEvent.click(screen.getByRole('button', { name: 'Teknik ayrıntılar' }))
     const dialog = within(screen.getByRole('region', { name: 'Teknik ayrıntılar' }))
     expect(dialog.getByRole('list', { name: 'Yerel disk yetenekleri' })).toHaveTextContent('Okuma ·Silme')
-    expect(dialog.getByText('tenant')).toBeVisible()
     expect(dialog.getByRole('button', { name: 'Kopyala' })).toBeInTheDocument()
   })
 
@@ -642,12 +641,11 @@ describe('Enablement, test, deletion and editing', () => {
     expect(api.deleteTenantConnection).toHaveBeenCalledWith('tenant-a', 'conn-local')
   })
 
-  it('edits only changed settings, never exposing a tenant quota-scope editor', async () => {
+  it('edits only changed settings', async () => {
     vi.mocked(api.updateTenantConnection).mockResolvedValue(makeConnection({ name: 'Yerel' }))
     mount(detail('conn-local', 'configuration'))
     await userEvent.click(await screen.findByRole('button', { name: 'Düzenle - Yerel disk' }))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).queryByLabelText('Kota kapsamı')).not.toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: 'Kaydet' })).toBeDisabled()
     await userEvent.clear(within(dialog).getByLabelText('Ad'))
     await userEvent.type(within(dialog).getByLabelText('Ad'), 'Yerel')

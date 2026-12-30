@@ -226,8 +226,7 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
         var server = SftpServer.Current;
         var id = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
-        var connection = new StorageConnection(id, tenant, "Chain SFTP", StorageProviderTypes.Sftp, StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant,
-            new Dictionary<string, string>
+        var connection = new StorageConnection(id, tenant, "Chain SFTP", StorageProviderTypes.Sftp, StorageOwnership.TenantManaged, new Dictionary<string, string>
             {
                 ["host"] = server.Host, ["port"] = server.Port.ToString(CultureInfo.InvariantCulture), ["username"] = server.User,
                 ["authenticationType"] = "password", ["remoteBaseDirectory"] = server.BaseDirectory, ["hostKeyFingerprint"] = server.Fingerprint

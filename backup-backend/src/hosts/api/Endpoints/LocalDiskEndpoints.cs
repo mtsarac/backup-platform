@@ -71,7 +71,7 @@ public static class LocalDiskEndpoints
                 ["volume"] = request.Path
             };
             var result = await service.CreateAsync(scope, tenant.TenantId!,
-                new CreateStorageConnectionCommand(StorageProviderTypes.Local, request.Name, null, null, configuration, null),
+                new CreateStorageConnectionCommand(StorageProviderTypes.Local, request.Name, null, configuration, null),
                 user.UserId!, cancellationToken);
             if (!result.Succeeded)
             {

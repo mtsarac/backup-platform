@@ -23,7 +23,6 @@ public sealed class CreateStorageConnectionRequest
     public string? ProviderType { get; init; }
     public string? Name { get; init; }
     public string? Ownership { get; init; }
-    public string? QuotaScope { get; init; }
     public Dictionary<string, string>? Configuration { get; init; }
     public Dictionary<string, string>? Secret { get; init; }
 }
@@ -31,7 +30,6 @@ public sealed class CreateStorageConnectionRequest
 public sealed class UpdateStorageConnectionRequest
 {
     public string? Name { get; init; }
-    public string? QuotaScope { get; init; }
     public Dictionary<string, string>? Configuration { get; init; }
 }
 
@@ -65,13 +63,13 @@ public sealed record SftpFolderListingResponse(string LoginFolder, string Curren
 
 public sealed record CreateSftpFolderRequest(string? Parent, string? Name);
 
-public sealed record StorageConnectionPermissionsResponse(bool CanEdit, bool CanSetQuotaScope, bool CanToggle, bool CanDelete, bool CanManageSecret, bool CanTest);
+public sealed record StorageConnectionPermissionsResponse(bool CanEdit, bool CanToggle, bool CanDelete, bool CanManageSecret, bool CanTest);
 
 public sealed record StorageConnectionResponse(
     Guid Id, Guid TenantId, string? TenantName, string Name, string ProviderType, string ProviderDisplayName,
     [property: JsonConverter(typeof(JsonStringEnumConverter<StorageProviderAvailability>))] StorageProviderAvailability Availability,
     StorageOwnership Ownership,
-    string QuotaScope, bool Enabled, bool IsDefault, bool AdministrativelyDisabled, bool EffectiveEnabled,
+    bool Enabled, bool IsDefault, bool AdministrativelyDisabled, bool EffectiveEnabled,
     IReadOnlyList<string> Capabilities, IReadOnlyDictionary<string, string> Configuration, bool HasSecret, IReadOnlyList<string> SecretFieldNames,
     DateTimeOffset? SecretUpdatedAt, StorageTestSummaryResponse? LastTest, int ReplicaCount, long StoredBytes,
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? StateChangedAt, StorageConnectionPermissionsResponse Permissions);
@@ -307,10 +305,10 @@ public static class StorageConnectionEndpoints
         result.Succeeded ? Results.NoContent() : Failure(result.Outcome, result.Code);
 
     private static CreateStorageConnectionCommand ToCommand(CreateStorageConnectionRequest? request) =>
-        new(request?.ProviderType, request?.Name, request?.Ownership, request?.QuotaScope, request?.Configuration, request?.Secret);
+        new(request?.ProviderType, request?.Name, request?.Ownership, request?.Configuration, request?.Secret);
 
     private static UpdateStorageConnectionCommand ToCommand(UpdateStorageConnectionRequest? request) =>
-        new(request?.Name, request?.QuotaScope, request?.Configuration);
+        new(request?.Name, request?.Configuration);
 
     private static StorageProviderResponse ToResponse(StorageProviderDescriptor descriptor) => new(
         descriptor.ProviderType, descriptor.DisplayName, descriptor.Availability, descriptor.Topology, descriptor.ExecutionLocation, descriptor.Capabilities,
@@ -321,11 +319,11 @@ public static class StorageConnectionEndpoints
 
     private static StorageConnectionResponse ToResponse(StorageConnectionView view) => new(
         view.Id, view.TenantId, view.TenantName, view.Name, view.ProviderType, view.ProviderDisplayName, view.Availability, view.Ownership,
-        view.QuotaScope, view.Enabled, view.IsDefault, view.AdministrativelyDisabled, view.EffectiveEnabled, view.Capabilities, view.Configuration,
+        view.Enabled, view.IsDefault, view.AdministrativelyDisabled, view.EffectiveEnabled, view.Capabilities, view.Configuration,
         view.HasSecret, view.SecretFieldNames, view.SecretUpdatedAt,
         view.LastTest is null ? null : new StorageTestSummaryResponse(view.LastTest.Status, view.LastTest.Code, view.LastTest.Message, view.LastTest.TestedAt),
         view.ReplicaCount, view.StoredBytes, view.CreatedAt, view.UpdatedAt, view.StateChangedAt,
-        new StorageConnectionPermissionsResponse(view.Permissions.CanEdit, view.Permissions.CanSetQuotaScope, view.Permissions.CanToggle, view.Permissions.CanDelete, view.Permissions.CanManageSecret, view.Permissions.CanTest));
+        new StorageConnectionPermissionsResponse(view.Permissions.CanEdit, view.Permissions.CanToggle, view.Permissions.CanDelete, view.Permissions.CanManageSecret, view.Permissions.CanTest));
 
     private static async Task<IResult> GoogleDriveAuthorizeAsync(
         Guid id, ITenantContext tenant, ICurrentUser user,

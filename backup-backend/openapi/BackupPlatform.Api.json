@@ -16341,12 +16341,6 @@
               "string"
             ]
           },
-          "quotaScope": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "configuration": {
             "type": [
               "null",
@@ -20033,13 +20027,11 @@
           "warningThreshold",
           "criticalThreshold",
           "accountingMode",
-          "enforcementMode",
           "subscriptionStatus",
           "newBackupsAllowed",
           "denialCode",
           "policy",
           "plan",
-          "includedStorageScopes",
           "calculatedAt"
         ],
         "type": "object",
@@ -20087,9 +20079,6 @@
           "accountingMode": {
             "$ref": "#/components/schemas/QuotaAccountingMode"
           },
-          "enforcementMode": {
-            "$ref": "#/components/schemas/QuotaEnforcementMode"
-          },
           "subscriptionStatus": {
             "$ref": "#/components/schemas/EntitlementStatus"
           },
@@ -20114,12 +20103,6 @@
                 "$ref": "#/components/schemas/QuotaPlanResponse"
               }
             ]
-          },
-          "includedStorageScopes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QuotaScopeSelectorResponse"
-            }
           },
           "calculatedAt": {
             "type": "string",
@@ -20390,13 +20373,6 @@
           "PhysicalReplicaBytes"
         ]
       },
-      "QuotaEnforcementMode": {
-        "enum": [
-          "BlockNewBackups",
-          "WarnOnly",
-          "None"
-        ]
-      },
       "QuotaPlanResponse": {
         "required": [
           "name",
@@ -20483,21 +20459,6 @@
               "string"
             ]
           },
-          "includedStorageScopes": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/QuotaScopeSelectorBody"
-            }
-          },
-          "enforcementMode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "warningThresholdPercent": {
             "type": [
               "null",
@@ -20527,9 +20488,6 @@
           "name",
           "version",
           "accountingMode",
-          "includedStorageScopes",
-          "enforcementMode",
-          "finitePackageBehavior",
           "warningThresholdPercent",
           "criticalThresholdPercent",
           "enabled",
@@ -20555,18 +20513,6 @@
           },
           "accountingMode": {
             "$ref": "#/components/schemas/QuotaAccountingMode"
-          },
-          "includedStorageScopes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QuotaScopeSelectorResponse"
-            }
-          },
-          "enforcementMode": {
-            "$ref": "#/components/schemas/QuotaEnforcementMode"
-          },
-          "finitePackageBehavior": {
-            "type": "string"
           },
           "warningThresholdPercent": {
             "type": "integer",
@@ -20605,46 +20551,6 @@
           "tenantsRecalculated": {
             "type": "integer",
             "format": "int32"
-          }
-        }
-      },
-      "QuotaScopeSelectorBody": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "values": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      },
-      "QuotaScopeSelectorResponse": {
-        "required": [
-          "kind"
-        ],
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string"
-          },
-          "values": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            }
           }
         }
       },
@@ -24013,7 +23919,6 @@
       "StorageConnectionPermissionsResponse": {
         "required": [
           "canEdit",
-          "canSetQuotaScope",
           "canToggle",
           "canDelete",
           "canManageSecret",
@@ -24022,9 +23927,6 @@
         "type": "object",
         "properties": {
           "canEdit": {
-            "type": "boolean"
-          },
-          "canSetQuotaScope": {
             "type": "boolean"
           },
           "canToggle": {
@@ -24051,7 +23953,6 @@
           "providerDisplayName",
           "availability",
           "ownership",
-          "quotaScope",
           "enabled",
           "isDefault",
           "administrativelyDisabled",
@@ -24099,9 +24000,6 @@
           },
           "ownership": {
             "$ref": "#/components/schemas/StorageOwnership"
-          },
-          "quotaScope": {
-            "type": "string"
           },
           "enabled": {
             "type": "boolean"
@@ -24539,7 +24437,6 @@
           "warningThreshold",
           "criticalThreshold",
           "accountingMode",
-          "enforcementMode",
           "newBackupsAllowed",
           "denialCode",
           "policy",
@@ -24620,9 +24517,6 @@
           },
           "accountingMode": {
             "$ref": "#/components/schemas/QuotaAccountingMode"
-          },
-          "enforcementMode": {
-            "$ref": "#/components/schemas/QuotaEnforcementMode"
           },
           "newBackupsAllowed": {
             "type": "boolean"
@@ -25372,9 +25266,7 @@
           "subscriptionStatus",
           "newBackupsAllowed",
           "denialCode",
-          "enforcementMode",
           "plan",
-          "includedStorageScopes",
           "calculatedAt"
         ],
         "type": "object",
@@ -25430,9 +25322,6 @@
               "string"
             ]
           },
-          "enforcementMode": {
-            "$ref": "#/components/schemas/QuotaEnforcementMode"
-          },
           "plan": {
             "oneOf": [
               {
@@ -25442,12 +25331,6 @@
                 "$ref": "#/components/schemas/QuotaPlanResponse"
               }
             ]
-          },
-          "includedStorageScopes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QuotaScopeSelectorResponse"
-            }
           },
           "calculatedAt": {
             "type": "string",
@@ -25771,12 +25654,6 @@
         "type": "object",
         "properties": {
           "name": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "quotaScope": {
             "type": [
               "null",
               "string"
