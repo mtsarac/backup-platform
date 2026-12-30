@@ -28,10 +28,11 @@ internal sealed class RestoreTaskHarness : IAsyncDisposable
     public VerificationProviderFake CleanupProvider { get; } = new();
     public RestoreCleanupWorker CleanupWorker { get; }
 
-    public RestoreTaskHarness(bool staging = true, AgentUpdateGate? updates = null)
+    public RestoreTaskHarness(bool staging = true, AgentUpdateGate? updates = null, ITaskStorageProviderFactory? storageFactory = null)
     {
         Client = new RestoreClient(Time);
-        var requests = new RestoreTaskRequestFactory(Credentials, staging ? [StagingArea.SameHost(Path.GetTempPath())] : []);
+        var requests = new RestoreTaskRequestFactory(Credentials, staging ? [StagingArea.SameHost(Path.GetTempPath())] : [],
+            storageFactory ?? new SingleStorageTaskProviderFactory(new MemoryReadableStorage(new StorageObjectKey("stub"), [])));
         Worker = new RestoreTaskWorker(Client, Store, Pipeline, requests,
             new AgentSoftwareInfo("1.2.3", "linux", null, null), Time, NullLogger<RestoreTaskWorker>.Instance, updates);
         CleanupWorker = new RestoreCleanupWorker(Client, Store, [CleanupProvider], requests, Time, NullLogger<RestoreCleanupWorker>.Instance, updates);
@@ -132,6 +133,13 @@ internal sealed class RestoreTaskHarness : IAsyncDisposable
         }
         _stop.Dispose();
     }
+}
+
+internal sealed class SingleStorageTaskProviderFactory(IStorageProvider provider) : ITaskStorageProviderFactory
+{
+    public IStorageProvider CreateBackup(BackupTaskSnapshot task, BackupDestinationContract destination) => provider;
+    public IStorageProvider CreateRestore(RestoreTaskSnapshot task, RestoreTaskPart part) => provider;
+    public IStorageProvider CreateScoped(DirectStorageScope scope) => throw new NotSupportedException();
 }
 
 internal sealed class RestorePipelineFake : IDatabaseRestorePipeline

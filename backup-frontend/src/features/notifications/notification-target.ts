@@ -14,7 +14,7 @@ export function notificationTarget(item: InAppNotification, role?: string, curre
   if (item.type === 'quota_critical' || item.subjectKind === 'quota') return { href: platform ? (tenant ? `/platform/tenants/${tenant}` : '/platform') : tenant ? `/tenants/${tenant}` : '/', label: tx('Kotaya git') }
   if (item.type === 'backup_deletion_warning' || item.subjectKind === 'tenant') return tenant ? { href: `/tenants/${tenant}/backup-runs`, label: tx('Yedeklere git') } : null
   if (item.subjectKind === 'agent' && item.subjectId && tenant) return { href: platform ? `/platform/tenants/${tenant}/agents/${encodeURIComponent(item.subjectId)}` : `/tenants/${tenant}/agents/${encodeURIComponent(item.subjectId)}`, label: tx('Bilgisayara git') }
-  if (item.subjectId && tenant && (item.subjectKind === 'backup_job' || ['backup_failed', 'backup_stale', 'backup_size_anomaly', 'replica_degraded'].includes(item.type))) return { href: `/tenants/${tenant}/backup-jobs/${encodeURIComponent(item.subjectId)}`, label: tx('Yedek işine git') }
+  if (item.subjectId && tenant && (item.subjectKind === 'backup_job' || ['backup_failed', 'backup_stale', 'backup_size_small', 'replica_degraded'].includes(item.type))) return { href: `/tenants/${tenant}/backup-jobs/${encodeURIComponent(item.subjectId)}`, label: tx('Yedek işine git') }
   if (item.subjectKind === 'storage_connection' && item.subjectId && !platform && tenant) return { href: `/tenants/${tenant}/storage/connections/${encodeURIComponent(item.subjectId)}`, label: tx('Depolama bağlantısına git') }
   if (item.subjectKind === 'storage_connection' && platform) return { href: '/platform/storage/connections', label: tx('Depolama bağlantısına git') }
   if (tenant && !platform) {

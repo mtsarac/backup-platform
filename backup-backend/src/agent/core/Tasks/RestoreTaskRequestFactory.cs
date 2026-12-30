@@ -9,7 +9,7 @@ namespace BackupPlatform.Agent.Core.Tasks;
 public sealed class RestoreTaskRequestFactory(
     IBackupTaskCredentialResolver credentials,
     IEnumerable<StagingArea> stagingAreas,
-    ITaskStorageProviderFactory? storageFactory = null, LocalVolumes? volumes = null, IArtifactKeyClient? artifactKeys = null, bool centralUpload = false)
+    ITaskStorageProviderFactory? storageFactory = null, LocalVolumes? volumes = null, IArtifactKeyClient? artifactKeys = null)
 {
     private const int MaxDatabaseNameLength = 128;
     private const int MaxHostLength = 253;
@@ -50,11 +50,9 @@ public sealed class RestoreTaskRequestFactory(
                     ExpectedChecksum = new ContentChecksum(ChecksumAlgorithm.Sha256, part.Source.Checksum),
                     Decryption = decryption,
                     BackupType = part.BackupType,
-                    StorageOverride = part.Source.Access is "AgentDirect"
+                    StorageOverride = part.Source.Access is "AgentDirect" or "CentralStorage"
                         ? (storageFactory ?? throw new RestoreTaskRequestException(RestoreAgentFailureCodes.AgentNotConfigured)).CreateRestore(task, part)
-                        : centralUpload && part.Source.Access == "CentralStorage"
-                            ? (storageFactory ?? throw new RestoreTaskRequestException(RestoreAgentFailureCodes.AgentNotConfigured)).CreateRestore(task, part)
-                            : LocalVolumeOverride(part.Source)
+                        : LocalVolumeOverride(part.Source)
                 });
             }
             catch (ArgumentException)

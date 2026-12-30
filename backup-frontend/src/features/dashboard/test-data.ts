@@ -10,6 +10,6 @@ export const makeDashboard = (patch: Pick<Dashboard, 'artifacts' | 'recentRuns' 
 
 export const makeHealthSummary = (patch: Pick<HealthSummary, 'totalJobs' | 'state'> & { jobs: BackupJobHealth[] }): HealthSummary => ({
   evaluatedAt: '2026-11-18T10:00:00Z', averageScore: null, healthy: 0, degraded: 0, critical: 0,
-  capacityRisks: [], recentSizeAnomalies: [], recentSizeAnomaliesTotal: 0,
+  capacityRisks: [],
   ...patch,
 })

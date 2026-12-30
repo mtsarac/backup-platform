@@ -105,7 +105,22 @@ internal sealed class QuotaWorld(PostgreSqlFixture database)
         var claim = await BackupStoreHarness.ClaimAsync(store, agent, at);
         Assert.NotNull(claim);
         await BackupStoreHarness.StartAttemptAsync(store, claim!, at);
-        await BackupStoreHarness.CompleteAsync(store, claim!, Success(sizeBytes, replicas, at), at);
+        var completion = Success(sizeBytes, replicas, at);
+        var central = completion.Artifact!.Replicas.FirstOrDefault(replica => replica.StorageProvider == "central");
+        bool hadReservation;
+        await using (var reservationContext = Database.CreatePlatformContext())
+            hadReservation = await reservationContext.QuotaReservations.AnyAsync(row => row.RunId == started.Run!.Id && row.TenantId == agent.TenantId);
+        if (central is not null)
+            await BackupStoreHarness.PublishCentralUploadAsync(Database, agent.TenantId, started.Run!.Id, claim!.Attempt.Id, central.Key, central.SizeBytes, central.Checksum, at);
+        await BackupStoreHarness.CompleteAsync(store, claim!, completion, at);
+        if (central is not null && !hadReservation)
+        {
+            await using var cleanupContext = Database.CreatePlatformContext();
+            await cleanupContext.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM central_upload_sessions WHERE "TenantId" = {agent.TenantId.Value} AND "AttemptId" = {claim!.Attempt.Id};
+                DELETE FROM quota_reservations WHERE "TenantId" = {agent.TenantId.Value} AND "RunId" = {started.Run!.Id};
+                """);
+        }
         await using var context = Database.CreatePlatformContext();
         var artifactId = await context.BackupArtifacts.AsNoTracking().Where(artifact => artifact.AttemptId == claim!.Attempt.Id).Select(artifact => artifact.Id).SingleAsync();
         return (started.Run!, artifactId);

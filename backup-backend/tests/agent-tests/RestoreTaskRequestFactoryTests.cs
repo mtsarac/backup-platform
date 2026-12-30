@@ -165,29 +165,11 @@ public sealed class RestoreTaskRequestFactoryTests
 
 
     [Fact]
-    public async Task LocalAndCentralSourcesPreserveNullStorageOverride()
+    public async Task CentralSourcesReadThroughThePlatformAndKeepLocalOnesLocal()
     {
         var stubProvider = new StubStorageProvider();
         var factory = new FakeTaskStorageProviderFactory(stubProvider);
         var requestFactory = new RestoreTaskRequestFactory(_credentials, [_staging], factory);
-
-        var localTask = CreateSnapshot("AgentLocal", "local", "Agent", "local");
-        var localRequest = await requestFactory.CreateAsync(localTask, CancellationToken.None);
-        Assert.Null(localRequest.Parts[0].StorageOverride);
-
-        var centralTask = CreateSnapshot("CentralStorage", "central", "Backend", "default");
-        var centralRequest = await requestFactory.CreateAsync(centralTask, CancellationToken.None);
-        Assert.Null(centralRequest.Parts[0].StorageOverride);
-
-        Assert.Equal(0, factory.RestoreCalls);
-    }
-
-    [Fact]
-    public async Task AnAgentSetUpForCentralUploadReadsCentralSourcesThroughThePlatformAndKeepsLocalOnesLocal()
-    {
-        var stubProvider = new StubStorageProvider();
-        var factory = new FakeTaskStorageProviderFactory(stubProvider);
-        var requestFactory = new RestoreTaskRequestFactory(_credentials, [_staging], factory, centralUpload: true);
 
         var central = await requestFactory.CreateAsync(CreateSnapshot("CentralStorage", "central", "Backend", "default"), CancellationToken.None);
         var local = await requestFactory.CreateAsync(CreateSnapshot("AgentLocal", "local", "Agent", "local"), CancellationToken.None);
@@ -198,9 +180,9 @@ public sealed class RestoreTaskRequestFactoryTests
     }
 
     [Fact]
-    public async Task AnAgentSetUpForCentralUploadWithoutAStorageFactoryRefusesACentralRestore()
+    public async Task ACentralRestoreWithoutAStorageFactoryIsRefused()
     {
-        var requestFactory = new RestoreTaskRequestFactory(_credentials, [_staging], centralUpload: true);
+        var requestFactory = new RestoreTaskRequestFactory(_credentials, [_staging]);
 
         var failure = await Assert.ThrowsAsync<RestoreTaskRequestException>(() =>
             requestFactory.CreateAsync(CreateSnapshot("CentralStorage", "central", "Backend", "default"), CancellationToken.None).AsTask());

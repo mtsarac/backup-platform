@@ -79,7 +79,7 @@ Legend: **UI** = doable fully in UI; **API** = needs API/CLI for part; **VM** = 
 | Notification transports | `/platform/notification-transports` (SMTP/SMS) | UI + mail sink |
 | Audit | `/platform/audit` filter/integrity | UI |
 | Platform shares | `/platform/shares` | needs artifact |
-| Feature flags | `/api/features` (sms, smb, sizeAnomaly, replicaRepair) change visible UI | API/env restart |
+| Feature flags | `/api/features` (sms, smb, replicaRepair) change visible UI | API/env restart |
 
 ### C. Agent enrollment (VM)
 | Flow | Steps | Expected |

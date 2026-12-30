@@ -1,5 +1,5 @@
 """Feature flags: every flagged feature answers 404 / is absent while its flag is off and works once the operator turns it on.
-sms, smb, sizeAnomaly and replicaRepair (default ON) are API flags: bp-api is recreated with Features__<key> flipped
+sms, smb and replicaRepair (default ON) are API flags: bp-api is recreated with Features__<key> flipped
 (e2e/compose/docker-compose.e2e.override.yml reads E2E_FEATURE_<KEY>) and always put back to the product defaults. windowsVss is an agent flag: the
 agent host refuses to start with a file source configured for that snapshot kind. Run: python3 flags.py [filter]"""
 import os, subprocess, sys, time, uuid, requests, api, lib
@@ -8,7 +8,7 @@ from lib import scenario
 COMPOSE = ["docker", "compose", "-p", "bpe2e", "--env-file", ".env.e2e", "-f", "docker-compose.yml", "-f", "e2e/compose/docker-compose.e2e.override.yml"]
 GATEWAY = {"enabled": True, "endpoint": "https://sms.e2e.test/send", "authentication": "none"}
 PHONE = "+905551230000"
-DEFAULTS = {"sms": False, "smb": False, "sizeAnomaly": False, "replicaRepair": True}
+DEFAULTS = {"sms": False, "smb": False, "replicaRepair": True}
 
 def features():
     return requests.get(f"{api.BASE}/api/features", verify=False, timeout=5).json()
@@ -125,7 +125,7 @@ def windows_vss_flag(t):
     assert "Features:windowsVss" in out and "service restored: Running" in out, f"the windows agent did not refuse a Vss file source while windowsVss is off (or was not restored): {out[-600:]}"
     return {"offStatus": "refused at startup"}
 
-SCENARIOS = [sms_flag, smb_flag, size_anomaly_flag, repair_flag, windows_vss_flag]
+SCENARIOS = [sms_flag, smb_flag, repair_flag, windows_vss_flag]
 
 if __name__ == "__main__":
     t = lib.Tenant("a")

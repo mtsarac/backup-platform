@@ -35,7 +35,7 @@ public sealed class PostgreSqlNotificationObservationSource(
                     NotificationEventTypes.QuotaCritical => new(type, true, await QuotaAsync(policy, now, cancellationToken)),
                     NotificationEventTypes.ReplicaDegraded => new(type, true, await DegradedReplicasAsync(policy, cancellationToken)),
                     NotificationEventTypes.StorageCapacityCritical => new(type, true, await StorageCapacityAsync(policy, now, cancellationToken)),
-                    NotificationEventTypes.BackupSizeAnomaly => new(type, false, await SizeAnomaliesAsync(policy, now, cancellationToken)),
+                    NotificationEventTypes.BackupSizeSmall => new(type, false, await SmallBackupsAsync(policy, now, cancellationToken)),
                     _ => throw new InvalidOperationException("Unknown notification event type.")
                 });
             }
@@ -93,32 +93,55 @@ public sealed class PostgreSqlNotificationObservationSource(
             WithAgent(new Dictionary<string, string> { ["code"] = Code(run.TerminalReason, run.Status == BackupStatus.AgentLost ? "agent_lost" : "failed"), ["runId"] = run.Id.ToString("D") }, run.JobId, jobAgents))).ToList();
     }
 
-    private async Task<IReadOnlyList<NotificationObservation>> SizeAnomaliesAsync(NotificationPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<NotificationObservation>> SmallBackupsAsync(NotificationPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var context = PlatformOperationsDbContext.Create(options);
         var since = new[] { policy.ActiveSince ?? policy.UpdatedAt, now - FailureLookback }.Max();
-        var runs = await context.BackupRuns.AsNoTracking()
-            .Where(run => run.TenantId == policy.TenantId && run.Status == BackupStatus.Succeeded &&
-                run.SizeAnomalyStatus == BackupSizeAnomalyStatuses.SizeAnomalyWarning && run.CompletedAt >= since &&
-                !context.NotificationEvents.Any(e => e.TenantId == policy.TenantId && e.DedupKey == NotificationEventTypes.BackupSizeAnomaly + ":" + run.Id.ToString().Replace("-", "")))
-            .OrderBy(run => run.CompletedAt).ThenBy(run => run.Id).Take(MaximumFailuresPerSweep)
-            .Include(run => run.Attempts).ThenInclude(attempt => attempt.Artifacts).ToListAsync(cancellationToken);
-        var names = await JobNamesAsync(context, policy, runs.Select(run => run.JobId).Distinct().ToList(), cancellationToken);
-        var agents = await JobAgentsAsync(context, policy.TenantId, runs.Select(run => run.JobId).Distinct().ToList(), cancellationToken);
-        return runs.Select(run => SizeAnomaly(run, names.GetValueOrDefault(run.JobId, "Backup job"), agents.GetValueOrDefault(run.JobId))).ToList();
+        var rows = await context.Database.SqlQuery<SmallBackupRow>($"""
+            WITH full_runs AS (
+                SELECT run."Id" AS "RunId", run."JobId", run."CompletedAt",
+                    COALESCE((SELECT SUM(artifact."SizeBytes")
+                        FROM backup_artifacts artifact
+                        JOIN backup_run_attempts attempt ON attempt."Id" = artifact."AttemptId" AND attempt."TenantId" = run."TenantId"
+                        WHERE attempt."RunId" = run."Id" AND attempt."TenantId" = run."TenantId"
+                          AND attempt."Status" = 4 AND attempt."Number" = run."CurrentAttemptNumber"), 0) AS "SizeBytes"
+                FROM backup_runs run
+                WHERE run."TenantId" = {policy.TenantId.Value} AND run."BackupType" = 'Full' AND run."Status" = 4 AND run."CompletedAt" IS NOT NULL
+            ), ordered AS (
+                SELECT "RunId", "JobId", "CompletedAt", "SizeBytes",
+                    LAG("SizeBytes") OVER (PARTITION BY "JobId" ORDER BY "CompletedAt", "RunId") AS "PreviousSizeBytes"
+                FROM full_runs
+            )
+            SELECT ordered."RunId", ordered."JobId", ordered."CompletedAt", ordered."SizeBytes", ordered."PreviousSizeBytes"
+            FROM ordered
+            WHERE ordered."CompletedAt" >= {since} AND ordered."PreviousSizeBytes" IS NOT NULL AND ordered."SizeBytes" < ordered."PreviousSizeBytes" / 2
+              AND NOT EXISTS (SELECT 1 FROM notification_events event
+                  WHERE event."TenantId" = {policy.TenantId.Value}
+                    AND event."DedupKey" = {NotificationEventTypes.BackupSizeSmall + ":"} || replace(ordered."RunId"::text, '-', ''))
+            ORDER BY ordered."CompletedAt", ordered."RunId"
+            LIMIT {MaximumFailuresPerSweep}
+            """).ToListAsync(cancellationToken);
+        var names = await JobNamesAsync(context, policy, rows.Select(row => row.JobId).Distinct().ToList(), cancellationToken);
+        var agents = await JobAgentsAsync(context, policy.TenantId, rows.Select(row => row.JobId).Distinct().ToList(), cancellationToken);
+        return rows.Select(row => new NotificationObservation(
+            $"{NotificationEventTypes.BackupSizeSmall}:{row.RunId:N}", NotificationEventTypes.BackupSizeSmall, NotificationSeverity.Warning,
+            new("backup_job", row.JobId, names.GetValueOrDefault(row.JobId, "Backup job")), row.CompletedAt,
+            WithAgent(new Dictionary<string, string>
+            {
+                ["runId"] = row.RunId.ToString("D"),
+                ["sizeBytes"] = row.SizeBytes.ToString(CultureInfo.InvariantCulture),
+                ["previousSizeBytes"] = row.PreviousSizeBytes.ToString(CultureInfo.InvariantCulture)
+            }, row.JobId, agents))).ToList();
     }
 
-    internal static NotificationObservation SizeAnomaly(BackupRun run, string jobName, (Guid AgentId, string? AgentName) agent = default) => new(
-        $"{NotificationEventTypes.BackupSizeAnomaly}:{run.Id:N}", NotificationEventTypes.BackupSizeAnomaly, NotificationSeverity.Warning,
-        new("backup_job", run.JobId, jobName), run.CompletedAt!.Value,
-        WithAgent(new Dictionary<string, string>
-        {
-            ["runId"] = run.Id.ToString("D"),
-            ["sizeBytes"] = run.CurrentAttempt.Artifacts.Sum(artifact => artifact.SizeBytes).ToString(CultureInfo.InvariantCulture),
-            ["baselineBytes"] = run.SizeAnomalyBaselineBytes!.Value.ToString(CultureInfo.InvariantCulture),
-            ["deviationPercent"] = (run.SizeAnomalyDeviationRatio!.Value * 100).ToString("0.##", CultureInfo.InvariantCulture)
-        }, run.JobId, agent.AgentId == Guid.Empty ? [] : new Dictionary<Guid, (Guid, string?)> { [run.JobId] = agent }));
-
+    private sealed class SmallBackupRow
+    {
+        public Guid RunId { get; set; }
+        public Guid JobId { get; set; }
+        public DateTimeOffset CompletedAt { get; set; }
+        public long SizeBytes { get; set; }
+        public long PreviousSizeBytes { get; set; }
+    }
 
     private async Task<IReadOnlyList<NotificationObservation>> StaleJobsAsync(NotificationPolicy policy, DateTimeOffset now, CancellationToken cancellationToken)
     {

@@ -92,7 +92,7 @@ tenant_id=$(python3 "$REPO_ROOT/scripts/dev/multi-destination-acceptance.py" ten
 scope="m7d3-$suffix"
 printf 'Restarting the dev API and Agent with a Central root and the SFTP allowlist (data untouched)\n'
 restart_stack "BP_DEV_CENTRAL_ROOT=$work/central" "Backups__Storage__Central__TenantScopes__${tenant_id}=$scope" \
-    "Backups__Sftp__AllowedPrivateNetworks__0=$sftp_ip/32" "Agent__Backup__CentralStorage__RootDirectory=$work/central" "Agent__Backup__CentralStorage__TenantScope=$scope" \
+    "Backups__Sftp__AllowedPrivateNetworks__0=$sftp_ip/32" \
     -- "${build_args[@]}"
 sleep 20
 

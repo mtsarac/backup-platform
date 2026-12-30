@@ -40,7 +40,7 @@ The architecture tests enforce the dependency direction between these layers, so
 - Backup and restore engines sit behind provider interfaces. Adding an engine means adding a provider and an agent capability, not changing the pipeline.
 - Secrets are stored encrypted with ASP.NET Data Protection and are not logged or returned by the API.
 - Tenant data and platform-wide work use separate stores and database contexts (ADR [0003](../docs/adr/0003-tenant-and-platform-operations-contexts.md)). Tenant requests go through a tenant store on `PlatformDbContext`, bound to the request's tenant with global query filters and a write guard. Workers, agent identity and leases, authentication and platform administration use a platform-operations store on `PlatformOperationsDbContext`, which is unfiltered. Stores that served both kinds of caller are split into one interface per side. This is application-level isolation, not PostgreSQL row-level security: `PlatformOperationsContextTests` in `tests/architecture-tests` pins which files may name `PlatformOperationsDbContext` or call the `PlatformCompanion`/`PlatformSide` helpers, so a new use is a visible, reviewed allow-list change. Tenant members are all tenant administrators ([ADR 0002](../docs/adr/0002-tenant-members-are-administrators.md)).
-- Successful runs also record advisory size metadata (`sizeAnomalyStatus`, `sizeAnomalyDeviationRatio`, `sizeAnomalyBaselineBytes`, and derived `isSizeAnomaly`) in run list/detail responses. The first three successes establish a baseline; later runs compare against the last ten successful runs of that tenant/job. Only deviations greater than both 30% and two standard deviations raise `SizeAnomalyWarning`. Artifacts, checksums, and success status are unchanged. The warning audit entry and policy-admitted `backup_size_anomaly` event/deliveries commit with completion; email/webhook delivery stays asynchronous through the existing N1 outbox.
+- A successful full backup smaller than half of the previous successful full backup of the same job raises one `backup_size_small` notification with both sizes. Differential, incremental and log backups are not compared, and run completion is unaffected.
 
 Subscription expiry starts a 90-day countdown (`subscription end + 90 days`). Tenant members read it at `GET /api/tenants/{tenantId}/backup-deletion` and platform administrators at `GET /api/platform/tenants/{tenantId}/backup-deletion`; an administrator pauses or resumes it with `PUT` and `{"paused":true|false}` (audited). Assigning any package clears the deadline and takes back deletions still waiting out their grace period. Tenant administrators get an in-app `backup_deletion_warning` 30 and 7 days before the deadline. At the deadline, `BackupDeletionWorker` queues every available backup for deletion through the normal artifact delete path (reason `PlanExpired`, the artifact's own grace period applies, agent-direct destinations are still deleted by their agent), and once all copies are gone writes a content-free record (tenant, job, backup id, size, created and deleted times, reason `subscription_expired`) readable at `GET /api/platform/tenants/{tenantId}/backup-deletion-records` and `GET /api/tenants/{tenantId}/backup-deletion-records`. For development and tests only, `ManagedService:BackupDeletion:GracePeriod` (for example `00:09:00`) shortens the 90 days and the two warnings scale with it; `ManagedService:BackupDeletion:Enabled` and `Interval` control the worker. Pausing also restores deletions still in their grace period; a physical delete that already began is not stopped. Subscriptions that ended before this feature was first deployed get their deadline counted from that deployment (now plus 90 days), never in the past, so no backup is queued on the first worker pass.
 
@@ -92,13 +92,7 @@ Scores of at least 80 are Healthy, 50–79 Degraded, and below 50 Critical.
 Untested or expired (over 30 days) successful restore verification earns twenty
 points; a failed latest test earns zero. Empty tenants return null average and
 state rather than a fabricated healthy score. Summaries batch latest evidence
-per job/connection and include tenant-owned capacity risks. `recentSizeAnomalies`
-contains the latest 20 successful `SizeAnomalyWarning` runs completed during the
-seven days ending at `evaluatedAt` (inclusive), ordered by `completedAt` then
-`runId` descending. Each item exposes `runId`, `jobId`, `jobName`, `completedAt`,
-`sizeBytes`, `baselineMeanBytes`, and signed `deviationRatio`.
-`recentSizeAnomaliesTotal` counts all matching runs, including those beyond the
-list limit; legacy runs without advisory metadata are not warnings. The job detail
+per job/connection and include tenant-owned capacity risks. The job detail
 screen explains all four factors. Health reads never change backup admission,
 leases, execution, or completion.
 
@@ -333,10 +327,8 @@ A feature that can be switched off is one line in `Features` (`src/core/contract
 |---|---|---|
 | `sms` | off | SMS transport, secrets and channels are hidden or rejected; queued deliveries wait until re-enabled |
 | `smb` | off | SMB connections are hidden or rejected, new backup admissions and credential issuance are blocked, and SMB is not offered as a provider |
-| `sizeAnomaly` | off | runs are not evaluated, the health summary lists none, the `backup_size_anomaly` event cannot be selected |
 | `windowsVss` | off | agent-side: the agent refuses to start with a file source whose `SnapshotKind` is `Vss` (set `Features__windowsVss=true` in the agent's environment). Windows VSS uses the native requester API and needs `NT SERVICE\BackupAgent` in Backup Operators (`install.ps1 -BinaryDirectory .\bin -EnableVss`, see `deploy/release/README-agent-windows.txt`); a missing membership is reported as `PermissionDenied`, other snapshot errors as `SnapshotFailed` / `InvalidConfiguration`, never as `StagingInvalid` |
 | `replicaRepair` | **on** | policy exception so multi-destination repair keeps working; off removes the manual repair routes and stops automatic repair |
-| `mountedCentral` | off | internal-network option: off means a job with a central destination is refused unless its agent reports `storage.central-upload`, and a central backup completes only with the server's own size and SHA-256 evidence; on lets agents with a mounted central share keep writing without the upload protocol |
 
 Disabling SMB or SMS retains existing resources. Re-enabling SMS permits queued deliveries to resume; already-issued SMB credentials cannot be recalled by changing the flag.
 
@@ -479,7 +471,7 @@ Run from this directory.
 | MSSQL integration | `dotnet test tests/integration-tests -c Release --filter "FullyQualifiedName~IntegrationTests.MsSql\|FullyQualifiedName~BackupPipelineSmoke"` | Docker |
 | Windows | `dotnet test tests/windows-tests -c Release` | Windows host |
 
-**Frozen features' tests.** Tests of Windows VSS, backup size anomaly and SMB carry `[Trait("Category", "Frozen")]` and are left out of every `dotnet test` run: `Directory.Build.props` points all test projects at `tests/default.runsettings` (`Category!=Frozen`), and a `--filter` you pass replaces that filter. Run them on demand with `scripts/integration/run-frozen-tests.sh`, or per project with `dotnet test tests/unit-tests -p:IncludeFrozenTests=true --filter "Category=Frozen"` (the Windows VSS test: `tests/windows-tests`, on Windows). Replica repair stays on by default, so its tests are not frozen. A new test of a frozen feature takes the same trait.
+**Frozen features' tests.** Tests of Windows VSS and SMB carry `[Trait("Category", "Frozen")]` and are left out of every `dotnet test` run: `Directory.Build.props` points all test projects at `tests/default.runsettings` (`Category!=Frozen`), and a `--filter` you pass replaces that filter. Run them on demand with `scripts/integration/run-frozen-tests.sh`, or per project with `dotnet test tests/unit-tests -p:IncludeFrozenTests=true --filter "Category=Frozen"` (the Windows VSS test: `tests/windows-tests`, on Windows). Replica repair stays on by default, so its tests are not frozen. A new test of a frozen feature takes the same trait.
 
 The integration fixtures start their own PostgreSQL 18 Alpine, SQL Server 2025 (plus a second one for the cross-instance restore row) and SFTP (`atmoz/sftp`) containers with Testcontainers, and the real-Agent.Host smokes publish the agent from this repository once per test run (`dotnet publish` without the Go direct-download helper, which these tests never use). Docker and the .NET SDK are the only prerequisites; no variable has to be set.
 

@@ -76,7 +76,7 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
         {
             case Ending.Succeeded:
                 var claim = await ClaimStartedAsync(seed.Store, seed.Agent, At);
-                await BackupStoreHarness.CompleteAsync(seed.Store, claim, QuotaWorld.Success(Gb, Central, At.AddMinutes(1)), At.AddMinutes(1));
+                await BackupStoreHarness.CompleteWithCentralAsync(seed.Store, claim, QuotaWorld.Success(Gb, Central, At.AddMinutes(1)), At.AddMinutes(1));
                 break;
             case Ending.FailedWithoutRetry:
                 await FailNextAsync(seed.Store, seed.Agent, BackupFailureCodes.PreCheckFailed, At);
@@ -120,7 +120,7 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
         Assert.Contains(await seed.Store.StartDueRetriesAsync(At.AddMinutes(1), 500, default), item => item.RunId == run.Id);
         var claim = await ClaimStartedAsync(seed.Store, seed.Agent, At.AddMinutes(1));
         Assert.Null((await ReservationOfAsync(fixture, tenant, run.Id)).ReleasedAt);
-        await BackupStoreHarness.CompleteAsync(seed.Store, claim, QuotaWorld.Success(Gb, Central, At.AddMinutes(2)), At.AddMinutes(2));
+        await BackupStoreHarness.CompleteWithCentralAsync(seed.Store, claim, QuotaWorld.Success(Gb, Central, At.AddMinutes(2)), At.AddMinutes(2));
 
         Assert.Equal(BackupStatus.Succeeded, (await RunAsync(_world, tenant, run.Id)).Status);
         Assert.Equal(QuotaReservation.ReasonRunFinished, (await ReservationOfAsync(fixture, tenant, run.Id)).ReleaseReason);
@@ -136,7 +136,7 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
         var run = await StartAsync(seed.Store, seed.Job, "r", At);
         var claim = await ClaimStartedAsync(seed.Store, seed.Agent, At);
         var completion = QuotaWorld.Success(Gb, Central, At.AddMinutes(1));
-        await BackupStoreHarness.CompleteAsync(seed.Store, claim, completion, At.AddMinutes(1));
+        await BackupStoreHarness.CompleteWithCentralAsync(seed.Store, claim, completion, At.AddMinutes(1));
         var releasedAt = (await ReservationOfAsync(fixture, tenant, run.Id)).ReleasedAt;
 
         await seed.Store.CompleteAttemptAsync(BackupStoreHarness.Command(claim, At.AddMinutes(2)), completion, default);
@@ -395,7 +395,7 @@ public sealed class ReservationIntegrationTests(PostgreSqlFixture fixture) : ICl
         var run = await StartAsync(seed.Store, seed.Job, "r", At);
         var claim = await ClaimStartedAsync(seed.Store, seed.Agent, At);
         Assert.NotNull(await RenewAsync(seed, claim, At.AddMinutes(1), TimeSpan.FromHours(8)));
-        await BackupStoreHarness.CompleteAsync(seed.Store, claim, QuotaWorld.Success(Gb, Central, At.AddMinutes(2)), At.AddMinutes(2));
+        await BackupStoreHarness.CompleteWithCentralAsync(seed.Store, claim, QuotaWorld.Success(Gb, Central, At.AddMinutes(2)), At.AddMinutes(2));
         Assert.Equal(BackupStatus.Succeeded, (await RunAsync(_world, tenant, run.Id)).Status);
         await using (var context = fixture.CreatePlatformContext())
         {

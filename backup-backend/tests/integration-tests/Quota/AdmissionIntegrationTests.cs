@@ -351,7 +351,7 @@ public sealed class AdmissionIntegrationTests(PostgreSqlFixture fixture) : IClas
         Assert.Equal(BackupRetryOutcome.Started, manual.Outcome);
         var claim = await ClaimStartedAsync(store, agent, T0.AddMinutes(2));
         Assert.Equal(run.Id, claim.Run.Id);
-        await BackupStoreHarness.CompleteAsync(store, claim, QuotaWorld.Success(Gb / 10, Central, T0.AddMinutes(3)), T0.AddMinutes(3));
+        await BackupStoreHarness.CompleteWithCentralAsync(store, claim, QuotaWorld.Success(Gb / 10, Central, T0.AddMinutes(3)), T0.AddMinutes(3));
 
         Assert.Equal(BackupStatus.Succeeded, (await RunAsync(_world, agent.TenantId, run.Id)).Status);
         Assert.Equal(3, await _world.Harness.CountAttemptsAsync(run.Id));

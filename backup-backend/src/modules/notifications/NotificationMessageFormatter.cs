@@ -130,9 +130,9 @@ public static class NotificationMessageFormatter
             NotificationEventTypes.StorageCapacityCritical => tr
                 ? ($"Depolama kapasitesi kritik: {name}", $"\"{name}\" depolama hedefi %{Fact("percent")} doluluğa ulaştı (%90 kritik eşik aşıldı).")
                 : ($"Storage capacity critical: {name}", $"Storage target \"{name}\" is at {Fact("percent")}% capacity (critical threshold 90% exceeded)."),
-            NotificationEventTypes.BackupSizeAnomaly => tr
-                ? ($"Yedek boyutunda olağandışı değişim: {name}", $"\"{name}\" işinin yedeği başarıyla tamamlandı ancak boyutu olağandışı: {Bytes("sizeBytes")} (son ortalama {Bytes("baselineBytes")}, %{Fact("deviationPercent")} değişim). Bu yalnızca bir uyarıdır, yedeği geçersiz kılmaz.")
-                : ($"Backup size anomaly: {name}", $"A backup of job \"{name}\" succeeded with an unusual backup file size: {Bytes("sizeBytes")} compared with a recent average of {Bytes("baselineBytes")} ({Fact("deviationPercent")}% change). This advisory does not invalidate the backup."),
+            NotificationEventTypes.BackupSizeSmall => tr
+                ? ($"Yedek beklenenden çok küçük: {name}", $"\"{name}\" işinin yeni tam yedeği {Bytes("sizeBytes")} boyutunda; bir önceki tam yedek {Bytes("previousSizeBytes")} boyutundaydı.")
+                : ($"Backup much smaller than expected: {name}", $"The latest full backup of job \"{name}\" is {Bytes("sizeBytes")}; the previous full backup was {Bytes("previousSizeBytes")}."),
             NotificationEventTypes.BackupShareCreated => tr
                 ? ($"Paylaşım oluşturuldu: {name}", $"\"{name}\" için bir yedek paylaşımı oluşturuldu.")
                 : ($"Backup share created: {name}", $"A backup share was created for \"{name}\"."),

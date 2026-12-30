@@ -114,17 +114,18 @@ public sealed class RestorePointListingTests(PostgreSqlFixture fixture) : IClass
         var harness = new BackupStoreHarness(fixture);
         var store = harness.Store();
         var agent = await harness.AddAgentAsync();
-        var job = await AddChainJobAsync(harness, agent);
+        var job = await AddChainJobAsync(harness, agent, includeLocal: true);
+        var local = await BackupStoreHarness.EnsureConnectionAsync(fixture, agent.TenantId, "local");
         var at = T0;
         var replicas = new BackupReplicaResult[]
         {
-            new("central", "default", "tenant/job/run/attempt/primary.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Failed", "ReadBack", at, null),
-            new("central", "alternate", "tenant/job/run/attempt/alternate.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)
+            new("local", local.Id.ToString("D"), "tenant/job/run/attempt/primary.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Failed", "ReadBack", at, null),
+            new("central", "default", "tenant/job/run/attempt/alternate.bak", 100, BackupStoreHarness.ArtifactHash, "sha256", "Verified", "ReadBack", at, at)
         };
         await harness.StartRunAsync(store, job, "replica-full", at);
         var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
         await BackupStoreHarness.StartAttemptAsync(store, claim, at);
-        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), Chain(at.AddMinutes(1)), replicas), at.AddMinutes(1));
+        await BackupStoreHarness.CompleteWithCentralAsync(store, claim, Success(at.AddMinutes(1), Chain(at.AddMinutes(1)), replicas), at.AddMinutes(1));
 
         var now = T0.AddHours(1);
         var service = new RestorePointService(new PostgreSqlRestorePointStore(fixture.Options, new MutableTenantContext(agent.TenantId)), new FixedTime(now));
@@ -140,7 +141,7 @@ public sealed class RestorePointListingTests(PostgreSqlFixture fixture) : IClass
         await harness.StartRunAsync(store, job, key, at);
         var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
         await BackupStoreHarness.StartAttemptAsync(store, claim, at);
-        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain ?? Chain(at.AddMinutes(1))), at.AddMinutes(1));
+        await BackupStoreHarness.CompleteWithCentralAsync(store, claim, Success(at.AddMinutes(1), chain ?? Chain(at.AddMinutes(1))), at.AddMinutes(1));
     }
 
     private static async Task CompleteDifferentialAsync(RunStoreFacade store, StoreAgent agent, BackupJob job,
@@ -150,7 +151,7 @@ public sealed class RestorePointListingTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(BackupStartOutcome.Started, started.Outcome);
         var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
         await BackupStoreHarness.StartAttemptAsync(store, claim, at);
-        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain), at.AddMinutes(1));
+        await BackupStoreHarness.CompleteWithCentralAsync(store, claim, Success(at.AddMinutes(1), chain), at.AddMinutes(1));
     }
 
     private static async Task CompleteLogAsync(RunStoreFacade store, StoreAgent agent, BackupJob job,
@@ -160,15 +161,21 @@ public sealed class RestorePointListingTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(BackupStartOutcome.Started, started.Outcome);
         var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
         await BackupStoreHarness.StartAttemptAsync(store, claim, at);
-        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain), at.AddMinutes(1));
+        await BackupStoreHarness.CompleteWithCentralAsync(store, claim, Success(at.AddMinutes(1), chain), at.AddMinutes(1));
     }
 
-    private async Task<BackupJob> AddChainJobAsync(BackupStoreHarness harness, StoreAgent agent)
+    private async Task<BackupJob> AddChainJobAsync(BackupStoreHarness harness, StoreAgent agent, bool includeLocal = false)
     {
         var connection = await BackupStoreHarness.EnsureConnectionAsync(fixture, agent.TenantId, "central");
+        var destinations = new List<BackupDestination> { new("central", connection.Id, true) { StorageExecutionLocation = BackupStorageExecutionLocation.Backend } };
+        if (includeLocal)
+        {
+            var local = await BackupStoreHarness.EnsureConnectionAsync(fixture, agent.TenantId, "local");
+            destinations.Add(new("local", local.Id, false) { StorageExecutionLocation = BackupStorageExecutionLocation.Backend });
+        }
         var configuration = new BackupConfiguration(DatabaseEngines.MsSql, "Database", "localhost", null, true, null,
             true, false, "default", "", false, "Preferred", "Preferred")
-        { Destinations = [new BackupDestination("central", connection.Id, true) { StorageExecutionLocation = BackupStorageExecutionLocation.Backend }] };
+        { Destinations = destinations };
         BackupSchedule Schedule() => BackupSchedule.Create(true, "0 * * * *", "UTC", null, T0);
         var plan = new[] { BackupPlanEntry.Create(BackupTypes.Full, Schedule()), BackupPlanEntry.Create(BackupTypes.Differential, Schedule()), BackupPlanEntry.Create(BackupTypes.TransactionLog, Schedule()) };
         await using (var context = fixture.CreatePlatformContext())

@@ -363,6 +363,8 @@ internal sealed class AgentWorld : IAsyncDisposable
     {
         await using var context = Database.CreatePlatformContext();
         context.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(agent.AgentId), new TenantId(agent.TenantId),
+            BackupPlatform.Contracts.Backups.BackupTaskProtocol.CentralUploadCapability, CapabilitySupport.Supported, null, "fixture", DateTimeOffset.UtcNow));
+        context.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(agent.AgentId), new TenantId(agent.TenantId),
             "file-system.backup.full", CapabilitySupport.Supported, null, "fixture", DateTimeOffset.UtcNow));
         foreach (var engineCapability in new[] { BackupPlatform.Domain.Backups.DatabaseEngines.MsSql + ".backup.full" })
             context.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(agent.AgentId), new TenantId(agent.TenantId),

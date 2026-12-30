@@ -8,7 +8,7 @@ namespace BackupPlatform.IntegrationTests;
 
 public sealed class FeatureFlagsApiIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
-    private static readonly Feature[] Off = [Features.Smb, Features.Sms, Features.SizeAnomaly, Features.ReplicaRepair];
+    private static readonly Feature[] Off = [Features.Smb, Features.Sms, Features.ReplicaRepair];
 
     [Fact]
     public async Task A_disabled_feature_is_reported_off_and_its_routes_answer_404()

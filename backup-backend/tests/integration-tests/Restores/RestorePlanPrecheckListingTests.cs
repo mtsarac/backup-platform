@@ -650,7 +650,7 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
         await harness.StartRunAsync(store, job, key, at);
         var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
         await BackupStoreHarness.StartAttemptAsync(store, claim, at);
-        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain, job.Configuration.Destinations[0].StorageProvider), at.AddMinutes(1));
+        await BackupStoreHarness.CompleteWithCentralAsync(store, claim, Success(at.AddMinutes(1), chain, job.Configuration.Destinations[0].StorageProvider), at.AddMinutes(1));
     }
 
     private static async Task CompleteLogAsync(RunStoreFacade store, StoreAgent agent, BackupJob job, string key, DateTimeOffset at, WireChain chain)
@@ -659,7 +659,7 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
         Assert.Equal(BackupStartOutcome.Started, started.Outcome);
         var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
         await BackupStoreHarness.StartAttemptAsync(store, claim, at);
-        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain, job.Configuration.Destinations[0].StorageProvider), at.AddMinutes(1));
+        await BackupStoreHarness.CompleteWithCentralAsync(store, claim, Success(at.AddMinutes(1), chain, job.Configuration.Destinations[0].StorageProvider), at.AddMinutes(1));
     }
 
     private static async Task CompleteDifferentialAsync(RunStoreFacade store, StoreAgent agent, BackupJob job, string key, DateTimeOffset at, WireChain chain)
@@ -668,7 +668,7 @@ public sealed class RestorePlanPrecheckListingTests(PostgreSqlFixture fixture) :
         Assert.Equal(BackupStartOutcome.Started, started.Outcome);
         var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
         await BackupStoreHarness.StartAttemptAsync(store, claim, at);
-        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain, job.Configuration.Destinations[0].StorageProvider), at.AddMinutes(1));
+        await BackupStoreHarness.CompleteWithCentralAsync(store, claim, Success(at.AddMinutes(1), chain, job.Configuration.Destinations[0].StorageProvider), at.AddMinutes(1));
     }
 
     private async Task<BackupJob> AddChainJobAsync(BackupStoreHarness harness, StoreAgent agent,

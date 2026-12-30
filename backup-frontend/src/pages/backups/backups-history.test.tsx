@@ -7,7 +7,6 @@ import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { LocationProbe } from '@/features/platform/location-probe'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setFeatureFlags } from '@/features/feature-flags/feature-flags'
 import { setViewport } from '@/test/viewport'
 import { makeRun } from '@/features/backups/test-data'
 import type { BackupRun, BackupRunFilters } from '@/features/backups/types'
@@ -73,7 +72,6 @@ function succeededRun() {
 
 beforeEach(() => {
   vi.mocked(getTenantStorageQuota).mockResolvedValue(makeTenantQuota())
-  setFeatureFlags({ sizeAnomaly: true })
   setViewport(true)
   state.runFilters = []
   state.restoreFilters = []

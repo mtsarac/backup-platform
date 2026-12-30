@@ -40,7 +40,7 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
     public ValueTask DisposeAsync() => Backup.DisposeAsync();
 
     private static AgentCapabilityReport[] BackupCapabilities { get; } =
-        [AgentWorld.CapabilityReport("mssql.backup.full")];
+        [AgentWorld.CapabilityReport(BackupTaskProtocol.CentralUploadCapability), AgentWorld.CapabilityReport("mssql.backup.full")];
 
     public async Task SyncCapabilityAsync(EnrolledAgent agent, string support = "Supported")
     {
@@ -100,6 +100,7 @@ internal sealed class RestoreApiScenario : IAsyncDisposable
                 AppliedOptionsJson = """{"copyOnly":false,"checksum":true,"compression":true}"""
             } };
         var acceptedAt = Clock.GetUtcNow();
+        if (connection is null) await Backup.PublishCentralUploadAsync(claim, replica.Key, replica.SizeBytes, replica.Checksum);
         using var completed = await Backup.CompleteRawAsync(claim, request);
         Assert.Equal(HttpStatusCode.NoContent, completed.StatusCode);
         var artifact = RetentionApiSupport.ArtifactOf(await Backup.RunAsync(runId));

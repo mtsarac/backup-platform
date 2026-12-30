@@ -22,12 +22,11 @@ public sealed class BackupHealthEvaluator(IBackupHealthStore store, TimeProvider
         var evidence = await store.ReadAsync(tenantId, null, now, cancellationToken);
         var jobs = evidence.Select(item => Evaluate(item, now)).ToArray();
         double? average = jobs.Length == 0 ? null : Math.Round(jobs.Average(job => job.Score), 2);
-        var anomalies = await store.ReadRecentSizeAnomaliesAsync(tenantId, now, cancellationToken);
         var critical = jobs.Count(job => job.State == BackupHealthState.Critical);
         var degraded = jobs.Count(job => job.State == BackupHealthState.Degraded);
         BackupHealthState? state = jobs.Length == 0 ? null : critical > 0 ? BackupHealthState.Critical : degraded > 0 ? BackupHealthState.Degraded : BackupHealthState.Healthy;
         return new(now, jobs.Length, average, state, jobs.Count(job => job.State == BackupHealthState.Healthy), degraded, critical, jobs,
-            await store.ReadCapacityRisksAsync(tenantId, now, cancellationToken), anomalies.Items, anomalies.Total);
+            await store.ReadCapacityRisksAsync(tenantId, now, cancellationToken));
     }
 
     private static BackupJobHealth Evaluate(BackupHealthEvidence evidence, DateTimeOffset now)

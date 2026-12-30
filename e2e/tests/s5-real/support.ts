@@ -37,7 +37,7 @@ export function realWorld(): Promise<RealWorld> {
     const deadline = Date.now() + 90_000
     let agentId = ''
     docker(['compose', '-p', project, ...composeFiles, '--profile', 'agent', 'up', '-d', '--force-recreate', '--no-deps', 's5-agent', 'sftp-proof', 'samba-proof'],
-        undefined, { S5_AGENT_TOKEN: token, S5_AGENT_NAME: hostName, AGENT_CENTRAL_SCOPE: tenantId })
+        undefined, { S5_AGENT_TOKEN: token, S5_AGENT_NAME: hostName })
     while (Date.now() < deadline) {
       const agents = await tenant.call('GET', `/api/tenants/${tenantId}/agents`)
       const list = Array.isArray(agents) ? agents : agents.items ?? []

@@ -110,7 +110,7 @@ internal static class StorageTargetGate
                 return new(null, BackupAdmissionDenialCodes.DestinationCombinationUnsupported);
             }
             var volume = connection.ProviderType == StorageProviderTypes.Local ? connection.Configuration.GetValueOrDefault("volume") : null;
-            if (dest.StorageProvider == StorageProviderTypes.Central && !(flags?.IsEnabled(Features.MountedCentral) ?? true)
+            if (dest.StorageProvider == StorageProviderTypes.Central
                 && !await SupportsCapabilityAsync(context, tenantId, agentId, BackupPlatform.Contracts.Backups.BackupTaskProtocol.CentralUploadCapability, cancellationToken))
                 return new(null, BackupAdmissionDenialCodes.AgentCentralUploadUnsupported);
             var media = connection.Configuration.GetValueOrDefault("mediaClass")

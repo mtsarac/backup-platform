@@ -375,11 +375,22 @@ describe('in-app notifications', () => {
     expect(sheet).toHaveClass('data-open:animate-in', 'data-open:slide-in-from-right', 'motion-reduce:animate-none')
   })
 
+  it('shows both sizes for a backup size warning', async () => {
+    const user = userEvent.setup()
+    records = [{ ...first, type: 'backup_size_small', subjectName: 'Gece yedeği', subjectKind: 'backup_job', subjectId: 'job-3', severity: 'warning', facts: { sizeBytes: '4000000000', previousSizeBytes: '10000000000' } }]
+    mount()
+    await user.click(await screen.findByRole('button', { name: /Bildirimler/ }))
+    await user.click(await screen.findByRole('button', { name: /^Gece yedeği/ }))
+    const sheet = await screen.findByRole('dialog', { name: 'Yedek beklenenden çok küçük' })
+    expect(within(sheet).getByText('"Gece yedeği" işinin yeni tam yedeği 4 GB boyutunda; önceki tam yedek 10 GB boyutundaydı.')).toBeInTheDocument()
+    unmountAll()
+  })
+
   it('gives every notification type a related-page target in the panel', async () => {
     const user = userEvent.setup()
     const cases: [string, string, string, string][] = [
       ['backup_stale', 'backup_job', 'job-2', '/tenants/tenant-a/backup-jobs/job-2'],
-      ['backup_size_anomaly', 'backup_job', 'job-3', '/tenants/tenant-a/backup-jobs/job-3'],
+      ['backup_size_small', 'backup_job', 'job-3', '/tenants/tenant-a/backup-jobs/job-3'],
       ['replica_degraded', 'backup_job', 'job-4', '/tenants/tenant-a/backup-jobs/job-4'],
       ['quota_critical', 'quota', 'tenant-a', '/tenants/tenant-a'],
       ['backup_deletion_warning', 'tenant', 'tenant-a', '/tenants/tenant-a/backup-runs'],

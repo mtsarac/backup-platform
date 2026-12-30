@@ -438,7 +438,7 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
             var run = await harness.StartRunAsync(store, job, name, at);
             var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
             await BackupStoreHarness.StartAttemptAsync(store, claim, at);
-            await BackupStoreHarness.CompleteAsync(store, claim,
+            await BackupStoreHarness.CompleteWithCentralAsync(store, claim,
                 Success(at.AddMinutes(1), Chain(at.AddMinutes(1), first: first, last: first + 10), Object(name, at.AddMinutes(1))), at.AddMinutes(1));
         }
 
@@ -1068,7 +1068,7 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
         var run = await harness.StartRunAsync(store, job, key, at);
         var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
         await BackupStoreHarness.StartAttemptAsync(store, claim, at);
-        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain ?? Chain(at.AddMinutes(1))), at.AddMinutes(1));
+        await BackupStoreHarness.CompleteWithCentralAsync(store, claim, Success(at.AddMinutes(1), chain ?? Chain(at.AddMinutes(1))), at.AddMinutes(1));
         return run;
     }
 
@@ -1079,7 +1079,7 @@ public sealed class RetentionRestorePathTests(PostgreSqlFixture fixture) : IClas
         Assert.Equal(BackupStartOutcome.Started, started.Outcome);
         var claim = (await BackupStoreHarness.ClaimAsync(store, agent, at))!;
         await BackupStoreHarness.StartAttemptAsync(store, claim, at);
-        await BackupStoreHarness.CompleteAsync(store, claim, Success(at.AddMinutes(1), chain, replicas), at.AddMinutes(1));
+        await BackupStoreHarness.CompleteWithCentralAsync(store, claim, Success(at.AddMinutes(1), chain, replicas), at.AddMinutes(1));
         return started.Run!;
     }
 

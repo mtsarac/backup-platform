@@ -1334,16 +1334,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ScheduledOccurrence")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<long?>("SizeAnomalyBaselineBytes")
-                        .HasColumnType("bigint");
-
-                    b.Property<double?>("SizeAnomalyDeviationRatio")
-                        .HasColumnType("double precision");
-
-                    b.Property<string>("SizeAnomalyStatus")
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
-
                     b.Property<string>("SkippedFiles")
                         .HasColumnType("jsonb");
 
@@ -1441,8 +1431,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "JobId", "IdempotencyKey")
                         .IsUnique();
 
-                    b.HasIndex("TenantId", "SizeAnomalyStatus", "CompletedAt");
-
                     b.HasIndex("TenantId", "Status", "CreatedAt");
 
                     b.HasIndex("TenantId", "AgentId", "Status", "CreatedAt");
@@ -1468,8 +1456,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_backup_runs_retry_schedule", "(\"Status\" = 8) = (\"NextAttemptAt\" IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_backup_runs_retry_state", "\"RetryState\" BETWEEN 0 AND 3 AND ((\"Status\" = 8) = (\"RetryState\" = 1))");
-
-                            t.HasCheckConstraint("ck_backup_runs_size_anomaly_status", "\"SizeAnomalyStatus\" IS NULL OR \"SizeAnomalyStatus\" IN ('BaselinePending','Normal','SizeAnomalyWarning')");
 
                             t.HasCheckConstraint("ck_backup_runs_status", "\"Status\" BETWEEN 1 AND 9");
 
