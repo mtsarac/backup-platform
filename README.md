@@ -68,13 +68,12 @@ Test installs from before v0.5 have no upgrade path: remove the old database and
 
 ```bash
 cp .env.example .env
-# Set POSTGRES_PASSWORD, BOOTSTRAP_ADMIN_PASSWORD and PUBLIC_HOST in .env.
-docker compose run --build --rm bootstrap
+# Set POSTGRES_PASSWORD and PUBLIC_HOST in .env.
 docker compose up --build -d
 docker compose ps
 ```
 
-The bootstrap account is created once. The example passwords are public and must not be reused. The HTTPS UI defaults to `https://localhost:5173`; trust a self-signed certificate only after verifying it. The bootstrap step creates the first PlatformAdmin only; the API creates the agent mTLS issuer CA in `agent_ca` on first start. Sign in as PlatformAdmin and create the recovery file and code under Platform settings as shown in [deploy/README.md](deploy/README.md#start). Back up `agent_ca` with the server data. See [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md#install-and-the-recovery-file).
+Open the site and finish setup right away: while no PlatformAdmin exists, the first visitor becomes the administrator and receives the recovery file and code. If someone else did, delete the database and install again. Keep two copies of the recovery file and keep the code in another place. The example passwords are public and must not be reused. The HTTPS UI defaults to `https://localhost:5173`; trust a self-signed certificate only after verifying it. The API creates the agent mTLS issuer CA in `agent_ca` on first start. After setup the recovery file and code can be renewed under Platform settings as shown in [deploy/README.md](deploy/README.md#start). Back up `agent_ca` with the server data. See [DISASTER_RECOVERY.md](DISASTER_RECOVERY.md#install-and-the-recovery-file).
 
 ### Production
 

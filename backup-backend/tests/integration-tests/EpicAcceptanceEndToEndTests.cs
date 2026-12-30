@@ -4,7 +4,6 @@ using System.Text.Json;
 using BackupPlatform.Application.Downloads;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Identity;
-using BackupPlatform.Infrastructure.Identity;
 using BackupPlatform.Application.Backups;
 using BackupPlatform.Domain.Audit;
 using BackupPlatform.Domain.Identity;
@@ -32,13 +31,6 @@ public sealed class EpicAcceptanceEndToEndTests(PostgreSqlFixture fixture) : ICl
         await using var scenario = await ShareRevocationCancellationIntegrationTests.CreateGatedScenarioAsync(fixture, new([gate]));
         var world = scenario.World;
         var clock = scenario.Backup.Clock;
-
-        var dbOptions = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(fixture.ConnectionString).Options;
-        var bootstrapLogin = $"bootstrap-{Guid.NewGuid():N}"[..20];
-        var bootstrapEmail = $"{bootstrapLogin}@example.com";
-        var bootstrapPassword = "Bootstrap-Password-42!";
-        await Assert.ThrowsAsync<InvalidOperationException>(() => UserBootstrapper.CreateInitialUserAsync(
-            dbOptions, bootstrapLogin, "Bootstrap Admin", bootstrapEmail, bootstrapPassword, default));
 
         var platformAccount = await world.SeedUserAsync(platformAdmin: true);
         var platform = await world.SignInAsync(platformAccount);

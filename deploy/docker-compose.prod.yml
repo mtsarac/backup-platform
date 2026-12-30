@@ -1,7 +1,7 @@
 name: backup-platform
 # Production: `docker compose -f deploy/docker-compose.prod.yml --env-file .env.prod up -d`.
 # Required in .env.prod: IMAGE_TAG (a commit SHA built by the Images workflow; images are pulled, never built), POSTGRES_PASSWORD, POSTGRES_OWNER_PASSWORD, POSTGRES_RUNTIME_PASSWORD, PUBLIC_HOST (the public DNS name), TLS_CERT_FILE and TLS_KEY_FILE (host paths of a certificate chain and key for PUBLIC_HOST; the stack never generates one). DATA_PROTECTION_CERT_FILE, DATA_PROTECTION_CERT_PASSWORD, AGENT_MTLS_ISSUER_PFX_PATH and AGENT_MTLS_ISSUER_PASSWORD are optional: without them the API creates its Data Protection certificate and agent mTLS issuer on first start in its persistent folders.
-# First administrator (once): `docker compose -f deploy/docker-compose.prod.yml --env-file .env.prod run --rm bootstrap` with BOOTSTRAP_ADMIN_LOGIN and BOOTSTRAP_ADMIN_PASSWORD set.
+# Open the site right after start and finish setup; the first visitor becomes the administrator.
 # Everything (UI, API, agent paths, agent hub, OAuth callback) is served on https://PUBLIC_HOST:443 by nginx. PostgreSQL and the API are not published on the host.
 services:
   postgres:
@@ -63,22 +63,6 @@ services:
       - api_dp_keys:/app/dp-keys
       - agent_ca:/app/agent-ca
       - agent_updates:/app/agent-updates
-
-  bootstrap:
-    image: ghcr.io/mtsarac/backup-platform-api:${IMAGE_TAG:?set IMAGE_TAG to a commit SHA built by the Images workflow}
-    profiles: ["bootstrap"]
-    environment:
-      ASPNETCORE_ENVIRONMENT: Production
-      BACKUP_PLATFORM_CONNECTION_STRING: Host=postgres;Port=5432;Database=backup_platform;Username=backup_platform_owner;Password=${POSTGRES_OWNER_PASSWORD:?set POSTGRES_OWNER_PASSWORD in .env.prod}
-      BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING: Host=postgres;Port=5432;Database=backup_platform;Username=backup_platform_owner;Password=${POSTGRES_OWNER_PASSWORD:?set POSTGRES_OWNER_PASSWORD in .env.prod}
-      BACKUP_PLATFORM_BOOTSTRAP_LOGIN: ${BOOTSTRAP_ADMIN_LOGIN:-}
-      BACKUP_PLATFORM_BOOTSTRAP_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
-      BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME: ${BOOTSTRAP_ADMIN_NAME:-}
-      BACKUP_PLATFORM_BOOTSTRAP_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
-    command: ["--bootstrap-user"]
-    depends_on:
-      postgres:
-        condition: service_healthy
 
   frontend:
     image: ghcr.io/mtsarac/backup-platform-frontend:${IMAGE_TAG:?set IMAGE_TAG to a commit SHA built by the Images workflow}

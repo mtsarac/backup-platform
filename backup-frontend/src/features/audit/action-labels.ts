@@ -160,7 +160,7 @@ const actionLabels: Record<string, string> = {
   get 'user.enabled'() { return tx("Kullanıcı etkinleştirildi") },
   get 'user.password_changed'() { return tx("Kullanıcı parolasını değiştirdi") },
   get 'user.temporary_password_assigned'() { return tx("Kullanıcıya geçici parola atandı") },
-  get 'user.bootstrap'() { return tx("İlk Platform Yöneticisi oluşturuldu") },
+  get 'user.setup_completed'() { return tx("İlk Platform Yöneticisi oluşturuldu") },
   get 'auth.email_verification_requested'() { return tx("E-posta doğrulaması istendi") },
   get 'auth.email_verified'() { return tx("E-posta adresi doğrulandı") },
   get 'auth.password_reset_requested'() { return tx("Parola sıfırlama istendi") },

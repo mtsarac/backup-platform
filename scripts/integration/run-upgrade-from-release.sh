@@ -7,10 +7,10 @@ script_path="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/$(basename -- "
 pin_file="${PIN_FILE:-${REPO_ROOT}/scripts/integration/previous-release.env}"
 fixture_file="${REPO_ROOT}/scripts/integration/upgrade-fixture.sql"
 backend_dir="${REPO_ROOT}/backup-backend"
-bootstrap_login=upgrade-admin
-bootstrap_email=upgrade@example.test
-bootstrap_password='Upgrade-Password-123!'
-bootstrap_name='Upgrade Admin'
+admin_login=upgrade-admin
+admin_email=upgrade@example.test
+admin_password='Upgrade-Password-123!'
+admin_name='Upgrade Admin'
 seeded_tenant_name='Upgrade Seeded Tenant'
 
 detect=0
@@ -244,21 +244,14 @@ database_phase() {
     [[ $actual == "$expected_old" ]] || fail "The ${previous_tag} database history does not match the migrations recorded by its release script."
     printf 'The %s database has its complete migration history.\n' "$previous_tag"
 
-    api_environment "$connection" "$(free_port)"
-    env "${api_env[@]}" \
-        BACKUP_PLATFORM_BOOTSTRAP_LOGIN="$bootstrap_login" \
-        BACKUP_PLATFORM_BOOTSTRAP_EMAIL="$bootstrap_email" \
-        BACKUP_PLATFORM_BOOTSTRAP_PASSWORD="$bootstrap_password" \
-        BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME="$bootstrap_name" \
-        "${RELEASE_ROOT}/bin/BackupPlatform.Api" --bootstrap-user
-
-    psql_database "$database" --set ON_ERROR_STOP=1 --quiet --file - < "$fixture_file"
-
     old_log="${runtime}/previous-release-api.log"
     old_port=$(free_port)
     api_environment "$connection" "$old_port"
     start_api "$old_log" "${RELEASE_ROOT}/bin/BackupPlatform.Api"
     wait_ready "$old_port" "$api_pid" || show_log_and_fail "$old_log" "The ${previous_tag} API did not start on the migrated database."
+    python3 "${REPO_ROOT}/scripts/lib/setup-api.py" --server "http://127.0.0.1:${old_port}" --login "$admin_login" --password "$admin_password" \
+        --email "$admin_email" --name "$admin_name" > /dev/null || show_log_and_fail "$old_log" "The ${previous_tag} setup API did not finish."
+    psql_database "$database" --set ON_ERROR_STOP=1 --quiet --file - < "$fixture_file"
     curl -sf "http://127.0.0.1:${old_port}/api/features" > /dev/null || show_log_and_fail "$old_log" "The ${previous_tag} API did not answer a read request."
     stop_api
     printf 'The %s API started and answered a read request on the seeded database.\n' "$previous_tag"
@@ -315,7 +308,7 @@ database_phase() {
     token=$(curl "${api_curl[@]}" -sf -c "$jar" "${base}/api/auth/antiforgery" | jq -r '.requestToken')
     login_code=$(curl "${api_curl[@]}" -s -o "${runtime}/login.json" -w '%{http_code}' -b "$jar" -c "$jar" \
         -H "X-CSRF-TOKEN: ${token}" -H 'Content-Type: application/json' \
-        -d "{\"loginIdentifier\":\"${bootstrap_login}\",\"password\":\"${bootstrap_password}\",\"rememberMe\":false}" \
+        -d "{\"loginIdentifier\":\"${admin_login}\",\"password\":\"${admin_password}\",\"rememberMe\":false}" \
         "${base}/api/auth/login")
     [[ $login_code == 200 || $login_code == 204 ]] || { cat "${runtime}/login.json" >&2; fail "The previous release administrator could not sign in to this checkout (HTTP ${login_code})."; }
     token=$(curl "${api_curl[@]}" -sf -b "$jar" -c "$jar" "${base}/api/auth/antiforgery" | jq -r '.requestToken')

@@ -51,7 +51,7 @@ jobs:
       - name: Start S2 default stack
         if: matrix.slice == 'S2'
         run: |
-          printf '%s\n' 'POSTGRES_PASSWORD=postgres' 'POSTGRES_PORT=5433' 'PUBLIC_HOST=localhost' 'BOOTSTRAP_ADMIN_PASSWORD=PlatformAdmin123!' > .env.e2e
+          printf '%s\n' 'POSTGRES_PASSWORD=postgres' 'POSTGRES_PORT=5433' 'PUBLIC_HOST=localhost' 'E2E_ADMIN_PASSWORD=PlatformAdmin123!' > .env.e2e
           bash e2e/up.sh
       - name: Start S2 sink stack
         if: matrix.slice == 'S2-sinks'

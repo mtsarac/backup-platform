@@ -82,23 +82,6 @@ services:
       - "traefik.http.middlewares.backup-strip-cert.headers.customrequestheaders.X-Forwarded-Proto=https"
       - "traefik.http.services.backup-api.loadbalancer.server.port=5000"
 
-  bootstrap:
-    image: ghcr.io/mtsarac/backup-platform-api:${IMAGE_TAG:?set IMAGE_TAG to a commit SHA built by the Images workflow}
-    profiles: ["bootstrap"]
-    environment:
-      ASPNETCORE_ENVIRONMENT: Production
-      BACKUP_PLATFORM_CONNECTION_STRING: Host=postgres;Port=5432;Database=backup_platform;Username=backup_platform_owner;Password=${POSTGRES_OWNER_PASSWORD:?set POSTGRES_OWNER_PASSWORD};Maximum Pool Size=20;Minimum Pool Size=0;Connection Idle Lifetime=30
-      BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING: Host=postgres;Port=5432;Database=backup_platform;Username=backup_platform_owner;Password=${POSTGRES_OWNER_PASSWORD:?set POSTGRES_OWNER_PASSWORD};Maximum Pool Size=20;Minimum Pool Size=0;Connection Idle Lifetime=30
-      BACKUP_PLATFORM_BOOTSTRAP_LOGIN: ${BOOTSTRAP_ADMIN_LOGIN:-}
-      BACKUP_PLATFORM_BOOTSTRAP_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
-      BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME: ${BOOTSTRAP_ADMIN_NAME:-}
-      BACKUP_PLATFORM_BOOTSTRAP_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
-    command: ["--bootstrap-user"]
-    depends_on:
-      postgres:
-        condition: service_healthy
-    mem_limit: 512m
-
   frontend:
     image: ghcr.io/mtsarac/backup-platform-frontend:${IMAGE_TAG:?set IMAGE_TAG to a commit SHA built by the Images workflow}
     restart: unless-stopped

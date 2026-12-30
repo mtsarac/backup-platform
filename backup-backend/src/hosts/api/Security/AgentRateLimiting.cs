@@ -20,6 +20,9 @@ public sealed class AgentRateLimitOptions
     public int ConnectPerAgent { get; init; } = 20;
     public int PasskeyLoginOptionsPerClient { get; init; } = 30;
     public int DemoRequestsPerClient { get; init; } = 5;
+    public int SetupStatusPerClient { get; init; } = 120;
+    public int SetupStartPerClient { get; init; } = 10;
+    public int SetupFinishPerClient { get; init; } = 10;
     public int FolderListingPerTenant { get; init; } = 30;
     public int ParallelDeletionChecksPerTenant { get; init; } = 2;
 
@@ -36,6 +39,9 @@ public sealed class AgentRateLimitOptions
         public const string Connect = "agent-connect";
         public const string PasskeyLoginOptions = "passkey-login-options";
         public const string DemoRequests = "demo-requests";
+        public const string SetupStatus = "setup-status";
+        public const string SetupStart = "setup-start";
+        public const string SetupFinish = "setup-finish";
         public const string DeletionCheck = "deletion-check";
     }
 }
@@ -173,6 +179,9 @@ public static class AgentRateLimiting
                 return RateLimitPartition.GetSlidingWindowLimiter(AgentClientKey.From(context.Connection.RemoteIpAddress),
                     _ => Window(limits, limits.DemoRequestsPerClient));
             });
+            AddSetupPolicy(options, AgentRateLimitOptions.Policies.SetupStatus, limits => limits.SetupStatusPerClient);
+            AddSetupPolicy(options, AgentRateLimitOptions.Policies.SetupStart, limits => limits.SetupStartPerClient);
+            AddSetupPolicy(options, AgentRateLimitOptions.Policies.SetupFinish, limits => limits.SetupFinishPerClient);
             options.AddPolicy(AgentRateLimitOptions.Policies.DeletionCheck, context =>
             {
                 var limits = context.RequestServices.GetRequiredService<AgentRateLimitOptions>();
@@ -212,6 +221,13 @@ public static class AgentRateLimiting
         if (resolved is not null) return resolved.Value.ToString("N");
         return Guid.TryParse(context.Request.RouteValues["tenantId"]?.ToString(), out var parsed) ? parsed.ToString("N") : string.Empty;
     }
+
+    private static void AddSetupPolicy(RateLimiterOptions options, string name, Func<AgentRateLimitOptions, int> permits) =>
+        options.AddPolicy(name, context =>
+        {
+            var limits = context.RequestServices.GetRequiredService<AgentRateLimitOptions>();
+            return RateLimitPartition.GetSlidingWindowLimiter(AgentClientKey.From(context.Connection.RemoteIpAddress), _ => Window(limits, permits(limits)));
+        });
 
     private static void AddPerAgentPolicy(RateLimiterOptions options, string name, Func<AgentRateLimitOptions, int> permits) =>
         options.AddPolicy(name, context =>

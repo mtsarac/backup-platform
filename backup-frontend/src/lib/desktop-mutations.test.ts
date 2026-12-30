@@ -22,6 +22,8 @@ const directCallExceptions: Record<string, Record<string, string>> = {
   changeBackupRetention: { 'src/features/backup-jobs/save-section.ts': 'runs inside the save job mutation' },
   storeDatabaseLogin: { 'src/features/restores/stored-login-panel.tsx': 'the restore wizard is hidden below 1024 px' },
   issueRecoveryFile: { 'src/features/platform/recovery-file/recovery-file-form.tsx': 'direct call keeps the password, file and code out of the mutation cache' },
+  startPlatformSetup: { 'src/pages/setup/setup-page.tsx': 'public first-run screen; direct call keeps the password, file and code out of the mutation cache' },
+  finishPlatformSetup: { 'src/pages/setup/setup-page.tsx': 'public first-run screen; direct call keeps the password, file and code out of the mutation cache' },
 }
 
 type AstNode = { type: string; start: number; end: number; loc?: { start: { line: number } } | null } & Record<string, unknown>

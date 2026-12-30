@@ -17,22 +17,20 @@ public sealed class PlatformEncryptionStatusApiTests(PostgreSqlFixture fixture) 
     public async Task PlatformAdminSeesWhetherTheMasterKeyIsConfiguredWithoutAnyKeyMaterial()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
+        await world.SeedMasterKeyAsync();
         var account = await world.SeedUserAsync(platformAdmin: true);
         var admin = await world.SignInAsync(account);
         using var response = await admin.GetAsync(StatusRoute);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var recovery = AgentWorld.ReadJson(response).GetProperty("platformRecovery");
-        Assert.Equal("not_configured", recovery.GetProperty("state").GetString());
-        Assert.Equal(JsonValueKind.Null, recovery.GetProperty("keyId").ValueKind);
+        Assert.Equal("configured", recovery.GetProperty("state").GetString());
+        Assert.NotEqual(JsonValueKind.Null, recovery.GetProperty("keyId").ValueKind);
 
         using var issued = await admin.SendAsync(HttpMethod.Post, RecoveryFileRoute, new { currentPassword = account.Password });
         Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
         var body = AgentWorld.ReadJson(issued);
-        using var withKey = await admin.GetAsync(StatusRoute);
-        var status = AgentWorld.ReadJson(withKey);
-        Assert.Equal("configured", status.GetProperty("platformRecovery").GetProperty("state").GetString());
-        Assert.Equal(body.GetProperty("keyId").GetString(), status.GetProperty("platformRecovery").GetProperty("keyId").GetString());
-        Assert.DoesNotContain("PUBLIC KEY", await withKey.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Equal(recovery.GetProperty("keyId").GetString(), body.GetProperty("keyId").GetString());
+        Assert.DoesNotContain("PUBLIC KEY", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
         var privatePem = (await world.Factory.Services.GetRequiredService<ISecretStore>().ResolveAsync(PlatformMasterKeyService.Secret, CancellationToken.None)).Reveal();
         using var recovered = RecoveryFile.Import(body.GetProperty("file").GetString()!, body.GetProperty("code").GetString());

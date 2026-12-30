@@ -252,4 +252,4 @@ BackupPlatform.IntegrationTests.TenantWorkflowRowLevelSecurityIntegrationTests 1
 BackupPlatform.IntegrationTests.TotpAndRecoveryIntegrationTests 37.5
 BackupPlatform.IntegrationTests.UploadBandwidthApiIntegrationTests 47.9
 BackupPlatform.IntegrationTests.UploadBandwidthStoreIntegrationTests 14.5
-BackupPlatform.IntegrationTests.UserBootstrapTests 3.5
+BackupPlatform.IntegrationTests.PlatformSetupIntegrationTests 3.5

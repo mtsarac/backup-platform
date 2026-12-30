@@ -25,6 +25,7 @@ public static class AuditActions
     public const string AgentUpdateRetired = "agent_update.retired";
     public const string AgentUpdateRestored = "agent_update.restored";
     public const string UserCreated = "user.created";
+    public const string UserSetupCompleted = "user.setup_completed";
     public const string UserUpdated = "user.updated";
     public const string AccountDeletionRequested = "user.deletion_requested";
     public const string AccountDeletionCancelled = "user.deletion_cancelled";

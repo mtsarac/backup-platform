@@ -18,10 +18,11 @@ Deploy
        BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING='Host=...;Database=...;Username=<owner>;Password=...'
        BACKUP_PLATFORM_CONNECTION_STRING='Host=...;Database=...;Username=<runtime>;Password=...'
      The API refuses to start when the runtime login is a superuser, inherits BYPASSRLS or DDL rights, owns protected tables, or holds unexpected privileges.
-  4. Create the first administrator once: ./bin/BackupPlatform.Api --bootstrap-user
-       (reads BACKUP_PLATFORM_BOOTSTRAP_LOGIN / _EMAIL / _PASSWORD / _DISPLAY_NAME; see config/backend.env.example)
-  5. Run ./bin/BackupPlatform.Api with standard ASP.NET Core settings (ASPNETCORE_URLS, HTTPS certificate).
+  4. Run ./bin/BackupPlatform.Api with standard ASP.NET Core settings (ASPNETCORE_URLS, HTTPS certificate).
      Persist and protect ASP.NET Data Protection keys in production.
+  5. Open the frontend and finish setup right away: while no PlatformAdmin exists, every page leads to setup and
+     the first visitor becomes the administrator. If someone else did, delete the database and install again.
+     Setup hands over the recovery file and code; keep two copies of the file and the code in another place.
 
 Notification emails (confirmation and unsubscribe links)
   Set Notifications__PublicBaseUrl to the public https origin users reach the API at; without it no email is sent (every mail

@@ -21,11 +21,6 @@ for _ in $(seq 1 90); do
   [ "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:7473/api/auth/antiforgery)" = 200 ] && break; sleep 1
 done
 
-$DC exec -T \
-  -e BACKUP_PLATFORM_BOOTSTRAP_LOGIN=admin -e BACKUP_PLATFORM_BOOTSTRAP_PASSWORD='PlatformAdmin123!' \
-  -e BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME='Platform Admin' -e BACKUP_PLATFORM_BOOTSTRAP_EMAIL=admin@example.test \
-  api dotnet BackupPlatform.Api.dll --bootstrap-user || echo "(bootstrap skipped: admin already exists)"
-
 for _ in $(seq 1 30); do
   $DC exec -T -e MC_CONFIG_DIR=/tmp/mc minio sh -c \
     '/opt/bitnami/minio-client/bin/mc --insecure alias set s2 https://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null && /opt/bitnami/minio-client/bin/mc --insecure mb --ignore-existing s2/s2bucket >/dev/null' 2>/dev/null && break

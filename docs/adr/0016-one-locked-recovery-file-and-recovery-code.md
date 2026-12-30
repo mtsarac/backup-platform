@@ -25,9 +25,8 @@ recovery public key settings. Nothing is in production, so there is no migration
   account security notice. Renewal makes a new file and code for the same master key. The newest pair opens all
   backups, old and new, and an old file with its old code still works: renewal does not revoke it and does not rotate
   the master key. The page says so.
-- Until the setup screen (#1268) lands, the first use of the panel action creates the master key and the bootstrap
-  command creates no recovery key. The first creation is serialized so two concurrent first uses end with one master
-  key and both files open it.
+- The setup screen creates the master key with the first PlatformAdmin and hands over its recovery file and code. The
+  panel action renews the file and code for the same master key and never creates a key.
 - `bp-decrypt` opens an artifact with a tenant's own private key or with a recovery file and its code. It asks for the
   code or reads it from standard input and never accepts it as a command-line argument. A missing or wrong code opens
   nothing and fails with a plain message.

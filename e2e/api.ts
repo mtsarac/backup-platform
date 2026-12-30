@@ -5,6 +5,29 @@ import type { Account } from './state'
 const host = process.env.PUBLIC_HOST ?? '192.168.122.1'
 export const apiUrl = process.env.E2E_API_URL ?? process.env.E2E_BASE_URL ?? `https://${host}:5173`
 
+export async function ensureSetup(admin: Account, base = apiUrl) {
+  const ctx = await request.newContext({ baseURL: base, ignoreHTTPSErrors: true })
+  try {
+    const status = await (await ctx.get('/api/setup/status')).json()
+    if (!status.required) return
+    const token = await (await ctx.get('/api/auth/antiforgery')).json()
+    const headers = { [token.headerName]: token.requestToken }
+    const started = await ctx.post('/api/setup/start', { headers })
+    if (!started.ok()) throw new Error(`POST /api/setup/start -> ${started.status()}`)
+    const { attemptId } = await started.json()
+    const finished = await ctx.post('/api/setup/finish', {
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      data: {
+        attemptId, displayName: process.env.E2E_ADMIN_NAME ?? 'Platform Admin', loginIdentifier: admin.login,
+        email: process.env.E2E_ADMIN_EMAIL ?? `${admin.login}@example.test`, password: admin.password, confirmed: true,
+      },
+    })
+    if (finished.status() !== 204 && finished.status() !== 409) throw new Error(`POST /api/setup/finish -> ${finished.status()}`)
+  } finally {
+    await ctx.dispose()
+  }
+}
+
 export class Api {
   private constructor(private ctx: APIRequestContext, readonly baseUrl = apiUrl) {}
 

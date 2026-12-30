@@ -298,14 +298,7 @@ def start_lab(lab, record, criterion="C1"):
 
 
 def create_tenant(lab):
-    env = api.env
-    lab.compose("exec", "-T",
-                "-e", f"BACKUP_PLATFORM_BOOTSTRAP_LOGIN={env['BOOTSTRAP_ADMIN_LOGIN']}",
-                "-e", f"BACKUP_PLATFORM_BOOTSTRAP_PASSWORD={env['BOOTSTRAP_ADMIN_PASSWORD']}",
-                "-e", "BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME=Platform Admin",
-                "-e", f"BACKUP_PLATFORM_BOOTSTRAP_EMAIL={env['BOOTSTRAP_ADMIN_EMAIL']}",
-                "api", "dotnet", "BackupPlatform.Api.dll", "--bootstrap-user")
-
+    api.ensure_setup()
     lab.compose("exec", "-T", "-u", "0", "api", "install", "-d", "-m", "0700", "-o", "app", "-g", "app", "/app/e2e-storage")
     platform = api.login()
     claim_load.call(platform, "POST", "/api/platform/storage/areas", {"name": "SMB lab central", "rootDirectory": "/app/e2e-storage"})

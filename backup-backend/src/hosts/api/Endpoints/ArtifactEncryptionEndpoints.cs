@@ -33,7 +33,7 @@ public sealed class IssueRecoveryFileRequest
     public string? CurrentPassword { get; init; }
 }
 
-public sealed record RecoveryFileResponse(string File, string Code, string KeyId, bool Created);
+public sealed record RecoveryFileResponse(string File, string Code, string KeyId);
 
 public sealed record WrapKeyResponse(
     int Version, string KeyId, [property: JsonConverter(typeof(JsonStringEnumConverter<Domain.Backups.TenantWrapKeyState>))] Domain.Backups.TenantWrapKeyState State,
@@ -109,7 +109,7 @@ public static class ArtifactEncryptionEndpoints
         try
         {
             var handover = await masterKey.IssueAsync(user, cancellationToken);
-            return Results.Ok(new RecoveryFileResponse(handover.File, handover.Code, handover.KeyId, handover.Created));
+            return Results.Ok(new RecoveryFileResponse(handover.File, handover.Code, handover.KeyId));
         }
         catch (SecretUnavailableException)
         {

@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 
 namespace BackupPlatform.Api.Backups;
 
-public sealed record RecoveryFileHandover(string File, string Code, string KeyId, bool Created);
+public sealed record RecoveryFileHandover(string File, string Code, string KeyId);
 
 public sealed class PlatformMasterKeyService(ISecretStore secrets, IDataProtectionProvider protection, DbContextOptions<PlatformDbContext> options, TimeProvider time, ILogger<PlatformMasterKeyService> logger) : IPlatformRecoveryKeyProvider
 {
@@ -39,46 +39,41 @@ public sealed class PlatformMasterKeyService(ISecretStore secrets, IDataProtecti
         }
     }
 
-    public async Task<RecoveryFileHandover> IssueAsync(UserId? actor, CancellationToken cancellationToken)
+    public (string PrivateKeyPem, RecoveryFileHandover Handover) GenerateMasterKey()
     {
-        await using var context = PlatformOperationsDbContext.Create(options);
-        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
-        await context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtextextended('platform-master-key', 0))", cancellationToken);
-        var existing = (await context.Database.SqlQuery<string>($"""
-            SELECT "Ciphertext" AS "Value" FROM platform_secrets WHERE "Name" = {Secret.Name}
-            """).ToListAsync(cancellationToken)).SingleOrDefault();
-        string privateKeyPem;
-        bool created;
-        if (existing is not null)
-        {
-            privateKeyPem = DataProtectionSecretStore.UnprotectValue(protection, Secret, existing);
-            created = false;
-        }
-        else
-        {
-            using var generated = RSA.Create(KeyBits);
-            privateKeyPem = generated.ExportPkcs8PrivateKeyPem();
-            var createdAt = time.GetUtcNow().ToUniversalTime();
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO platform_secrets ("Name", "Ciphertext", "CreatedAt", "UpdatedAt")
-                VALUES ({Secret.Name}, {DataProtectionSecretStore.ProtectValue(protection, Secret, privateKeyPem)}, {createdAt}, {createdAt})
-                """, cancellationToken);
-            created = true;
-        }
+        using var generated = RSA.Create(KeyBits);
+        var privateKeyPem = generated.ExportPkcs8PrivateKeyPem();
+        var keyId = BpeKeyId.FromSpki(generated.ExportSubjectPublicKeyInfo());
+        var code = RecoveryFile.GenerateCode();
+        return (privateKeyPem, new RecoveryFileHandover(RecoveryFile.Encrypt(generated, code), code, keyId));
+    }
 
+    public async Task StoreSetupMasterKeyAsync(PlatformOperationsDbContext context, string privateKeyPem, string keyId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await context.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO platform_secrets ("Name", "Ciphertext", "CreatedAt", "UpdatedAt")
+            VALUES ({Secret.Name}, {DataProtectionSecretStore.ProtectValue(protection, Secret, privateKeyPem)}, {now}, {now})
+            """, cancellationToken);
+        context.RecordAudit(AuditEvent.Record(now, UserId.System, AuditActorKind.System, AuditActions.PlatformMasterKeyCreated, null, "platform_master_key", "platform",
+            new Dictionary<string, object?> { ["result"] = "created", ["keyId"] = keyId }));
+    }
+
+    public async Task<RecoveryFileHandover> IssueAsync(UserId actor, CancellationToken cancellationToken)
+    {
+        var privateKeyPem = (await secrets.ResolveAsync(Secret, cancellationToken)).Reveal();
         using var rsa = ReadKey(privateKeyPem);
         var keyId = BpeKeyId.FromSpki(rsa.ExportSubjectPublicKeyInfo());
         var code = RecoveryFile.GenerateCode();
         var file = RecoveryFile.Encrypt(rsa, code);
-        var user = actor ?? UserId.System;
+        await using var context = PlatformOperationsDbContext.Create(options);
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
         var now = time.GetUtcNow();
-        context.RecordAudit(AuditEvent.Record(now, user, actor is null ? AuditActorKind.System : AuditActorKind.PlatformAdmin,
-            created ? AuditActions.PlatformMasterKeyCreated : AuditActions.PlatformRecoveryFileRenewed, null, "platform_master_key", "platform",
-            new Dictionary<string, object?> { ["result"] = created ? "created" : "renewed", ["keyId"] = keyId }));
-        if (actor is not null && !created) await SecurityNotifications.RecordAsync(context, user, NotificationEventTypes.SecurityRecoveryFileRenewed, now, cancellationToken);
+        context.RecordAudit(AuditEvent.Record(now, actor, AuditActorKind.PlatformAdmin, AuditActions.PlatformRecoveryFileRenewed, null, "platform_master_key", "platform",
+            new Dictionary<string, object?> { ["result"] = "renewed", ["keyId"] = keyId }));
+        await SecurityNotifications.RecordAsync(context, actor, NotificationEventTypes.SecurityRecoveryFileRenewed, now, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return new RecoveryFileHandover(file, code, keyId, created);
+        return new RecoveryFileHandover(file, code, keyId);
     }
 
     private static RSA ReadKey(string privateKeyPem)

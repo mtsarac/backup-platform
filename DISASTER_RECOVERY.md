@@ -11,8 +11,7 @@ Losing either one narrows what can be recovered, so keep both.
 
 ## What the master key is
 
-The platform has one platform recovery key pair, the master key. The API creates it on the first use of the recovery
-file action under Platform settings (the setup screen will use the same service). Its private half is kept encrypted
+The platform has one platform recovery key pair, the master key. The API creates it when setup finishes. Its private half is kept encrypted
 in the platform secret store and is never shown or handed out in the clear. Its public half is the `platform-recovery`
 recipient of every encrypted artifact. The artifact format does not change.
 
@@ -33,11 +32,10 @@ platform's own keys are available.
 
 ## Install and the recovery file
 
-The bootstrap step creates the first PlatformAdmin and nothing else; it creates no recovery key. Sign in as
-PlatformAdmin, open Platform settings (Platform ayarları) and the Recovery file (Kurtarma dosyası) page, confirm your
-password and download the file. Keep the file and the code in different places, both offline and apart from the server.
-The first use creates the master key. Until then, newly encrypted artifacts have no `platform-recovery` recipient and
-the panel warns about it.
+Finish setup right after starting the stack. Setup creates the first PlatformAdmin and the master key and hands over
+the recovery file and its recovery code; download the file and keep two copies, and keep the code in another place,
+both offline and apart from the server. If someone else became the administrator before you, delete the database and
+install again. After setup, the Recovery file (Kurtarma dosyası) page under Platform settings renews the file and code.
 
 Renewing from the same page asks for the PlatformAdmin's current password and makes a new file and a new code for the
 same master key. The renewal is audited and raises an account security notice. The newest file and code open all
@@ -136,7 +134,7 @@ artifacts in storage plus the recovery file and its code are enough.
    supplied key does not match). After decryption the engine archive carries its own header, for example the
    PostgreSQL custom-format header with the source database name.
 3. For each artifact, run `bp-decrypt` with the recovery file and code, then restore the plaintext with the engine tool as above.
-4. Rebuild the platform empty (bootstrap a PlatformAdmin), create a new recovery file and code under Platform settings, recreate tenants, enroll agents and re-add storage connections, then start new backups. The old history, shares and job definitions are lost with the database.
+4. Rebuild the platform empty and finish setup to create the first PlatformAdmin and a new master key, then recreate tenants, enroll agents and re-add storage connections, then start new backups. The old history, shares and job definitions are lost with the database.
 
 ## After a breach: rotate the keys
 

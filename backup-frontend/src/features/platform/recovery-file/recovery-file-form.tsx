@@ -6,20 +6,7 @@ import { ErrorNotice, Notice } from '@/components/ui/notice'
 import { Fact, Facts, Section } from '@/components/ui/section'
 import { TextInput } from '@/components/ui/text-input'
 import { issueRecoveryFile, type RecoveryFileHandover } from '@/features/platform/api'
-
-const RECOVERY_FILE_NAME = 'backup-recovery-file.pem'
-
-function downloadRecoveryFile(file: string) {
-  const url = URL.createObjectURL(new Blob([file], { type: 'application/x-pem-file' }))
-  try {
-    const link = document.createElement('a')
-    link.href = url
-    link.download = RECOVERY_FILE_NAME
-    link.click()
-  } finally {
-    URL.revokeObjectURL(url)
-  }
-}
+import { downloadRecoveryFile } from '@/lib/download-recovery-file'
 
 export function RecoveryFileForm() {
   const formId = useId()
@@ -45,7 +32,7 @@ export function RecoveryFileForm() {
     }
   }
 
-  return <Section title={tx('Kurtarma dosyası')} description={tx('Platformun acil durum kurtarma dosyasını ve kodunu oluşturun veya yenileyin.')}>
+  return <Section title={tx('Kurtarma dosyası')} description={tx('Platformun acil durum kurtarma dosyasını ve kodunu yenileyin.')}>
     <div className="max-w-2xl space-y-4">
       <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
         <li>{tx('Dosyayı ve kodu farklı yerlerde saklayın.')}</li>
@@ -53,16 +40,16 @@ export function RecoveryFileForm() {
         <li>{tx('Eski dosya eski koduyla çalışmaya devam eder.')}</li>
       </ul>
       <form id={formId} onSubmit={submit} noValidate className="space-y-4">
-        <Field label={tx('Mevcut şifreniz')} hint={tx('Dosyayı oluşturmadan veya yenilemeden önce mevcut şifrenizi doğrulayın.')} required>
+        <Field label={tx('Mevcut şifreniz')} hint={tx('Dosyayı yenilemeden önce mevcut şifrenizi doğrulayın.')} required>
           {control => <TextInput {...control} type="password" autoComplete="current-password" value={password}
             onChange={event => { setPassword(event.target.value); setError(null) }} />}
         </Field>
         <Button type="submit" disabled={pending || !password.trim()}>
-          {pending ? tx('Oluşturuluyor…') : handover ? tx('Yeni dosya ve kod oluştur') : tx('Kurtarma dosyasını oluştur')}
+          {pending ? tx('Oluşturuluyor…') : tx('Yeni dosya ve kod oluştur')}
         </Button>
       </form>
       {Boolean(error) && <ErrorNotice error={error} />}
-      {handover && <Notice tone="success" title={handover.created ? tx('Kurtarma dosyası oluşturuldu.') : tx('Kurtarma dosyası yenilendi.')}>
+      {handover && <Notice tone="success" title={tx('Kurtarma dosyası yenilendi.')}>
         <div className="space-y-3">
           <Facts columns={1}>
             <Fact label={tx('Kurtarma kodu')} hint={tx('Bu kod yalnızca bir kez gösterilir. Kaydettikten sonra tekrar görüntülenemez.')}>

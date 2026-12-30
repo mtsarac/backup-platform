@@ -137,7 +137,8 @@ public sealed class ApiBoundaryIntegrationTests(PostgreSqlFixture fixture) : ICl
             ("GET", "/api/platform/google-drive/oauth/callback"),
             ("POST", "/api/auth/passkeys/login/options"), ("POST", "/api/auth/passkeys/login"),
             ("GET", "/api/auth/email-recovery"), ("POST", "/api/auth/password-reset/request"),
-            ("POST", "/api/auth/password-reset/complete"), ("POST", "/api/auth/email-verification/confirm"), ("POST", "/api/demo-requests/")
+            ("POST", "/api/auth/password-reset/complete"), ("POST", "/api/auth/email-verification/confirm"), ("POST", "/api/demo-requests/"),
+            ("GET", "/api/setup/status"), ("POST", "/api/setup/start"), ("POST", "/api/setup/finish")
         };
         var authenticated = new HashSet<(string Method, string Pattern)>
         {

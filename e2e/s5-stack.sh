@@ -33,10 +33,6 @@ for _ in $(seq 1 90); do
   sleep 2
 done
 curl -fsk -o /dev/null "$E2E_API_URL/api/auth/antiforgery"
-"${DC[@]}" exec -T \
-  -e BACKUP_PLATFORM_BOOTSTRAP_LOGIN=admin -e BACKUP_PLATFORM_BOOTSTRAP_PASSWORD='PlatformAdmin123!' \
-  -e BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME='Platform Admin' -e BACKUP_PLATFORM_BOOTSTRAP_EMAIL=admin@example.test \
-  api dotnet BackupPlatform.Api.dll --bootstrap-user || echo "(bootstrap skipped: admin already exists)"
 "${DC[@]}" exec -T -u 0 api install -d -m 0700 -o app -g app /app/e2e-storage
 cd e2e
 bun seed.ts

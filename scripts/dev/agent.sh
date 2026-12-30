@@ -25,7 +25,7 @@ fi
 export SSL_CERT_FILE="$BP_DEV_HOME/cert.pem"
 if [[ -z $(ls -A "$BP_DEV_HOME/agent-identity") ]]; then
     token_file="$BP_DEV_HOME/run/enroll-token.json"
-    python3 "$REPO_ROOT/scripts/dev/bootstrap.py" enrollment-token --accounts-file "$BP_DEV_ACCOUNTS_FILE" --server "$BP_DEV_API_TLS_URL" \
+    python3 "$REPO_ROOT/scripts/dev/accounts.py" enrollment-token --accounts-file "$BP_DEV_ACCOUNTS_FILE" --server "$BP_DEV_API_TLS_URL" \
         --certificate "$BP_DEV_HOME/cert.pem" --output "$token_file.new"
     mv -f "$token_file.new" "$token_file"
     "$REPO_ROOT/scripts/integration/enroll-agent.sh" --host "$agent_dir/BackupPlatform.Agent.Host" --server "$BP_DEV_API_TLS_URL" \

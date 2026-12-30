@@ -258,7 +258,6 @@ dotnet tool restore
 export BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING='Host=localhost;Port=5432;Database=backup_platform;Username=<owning role>;Password=...'
 export BACKUP_PLATFORM_CONNECTION_STRING='Host=localhost;Port=5432;Database=backup_platform;Username=<runtime role>;Password=...'
 dotnet ef database update --context PlatformDbContext --project src/core/infrastructure
-dotnet run --project src/hosts/api -- --bootstrap-user   # creates the first platform admin
 dotnet run --project src/hosts/api
 dotnet run --project src/hosts/agent
 ```
@@ -267,14 +266,14 @@ Package restore is locked: each project has a committed `packages.lock.json` (en
 
 In the container image `docker-entrypoint.sh` runs the EF migration bundle (`/app/efbundle`) before the API, retrying up to 30 times two seconds apart when `BACKUP_PLATFORM_MIGRATION_CONNECTION_STRING` is set and the bundle exists. If it never succeeds the script exits with status 1 and does not start the API; `EFBUNDLE` points the script at another bundle (`DockerEntrypointTests` uses this). The API itself connects with `BACKUP_PLATFORM_CONNECTION_STRING` as the restricted runtime role and refuses to start when that role is a superuser, inherits BYPASSRLS or DDL rights, owns protected tables, or holds unexpected privileges. It also refuses to start when a mapped table is missing from the inventory or a protected table has row level security disabled, not forced, or without its expected read and write policy. The release archive's backend never migrates by itself, see `deploy/release/README-backend.txt`.
 
-`--bootstrap-user` reads `BACKUP_PLATFORM_BOOTSTRAP_LOGIN`, `BACKUP_PLATFORM_BOOTSTRAP_EMAIL`, `BACKUP_PLATFORM_BOOTSTRAP_PASSWORD`, and `BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME`. It creates a platform administrator without tenant membership and refuses if one already exists. The password is the real sign-in password, must contain 12–1024 characters, and is never printed. Supply it through a protected environment or secret store, not command-line arguments. The .NET tools do not load dotenv files, so export variables or use a secret store.
+While no PlatformAdmin exists, open the frontend and finish setup right away: the first visitor becomes the administrator. Setup creates the first PlatformAdmin and the master key and hands over the recovery file and its code. If someone else became the administrator, delete the database and install again. The setup API is also at /api/setup/status, /api/setup/start and /api/setup/finish.
 
-The master key is created on the first use of the recovery file action under Platform settings, which also asks for the PlatformAdmin's current password, returns the encrypted recovery file with its recovery code once, and stores the private half encrypted in the secret store. Renewing makes a new file and code for the same key. See [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md#install-and-the-recovery-file).
+The master key is created when setup finishes and stored encrypted in the secret store. The recovery file action under Platform settings asks for the PlatformAdmin's current password, returns the encrypted recovery file with its recovery code once, and renews the file and code for the same key. See [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md#install-and-the-recovery-file).
 
 Platform administrators manage accounts through `/api/platform/users`. Creation requires a username,
 email, initial password and role; `UserAdmin` accounts also require at least one tenant ID, while
 `PlatformAdmin` accounts cannot have memberships. Usernames and email addresses are case-insensitively
-unique, and either can be used to sign in. Existing bootstrap credentials without an email can be
+unique, and either can be used to sign in. Existing credentials without an email can be
 updated by a platform administrator. Account and membership changes are audited without passwords.
 
 For the Google Drive test on the deployed instance, sign in as PlatformAdmin, create a customer workspace under Platform administration, and create a separate UserAdmin under Users with that workspace selected. Supply the initial password privately; do not put it in a command, issue, or log. Sign out, sign in as the new UserAdmin, change the initial password when prompted, and configure Google Drive in that workspace. Existing backups remain in their current workspace; grant the customer user membership in that workspace if those backups must remain accessible.
@@ -298,7 +297,7 @@ hourly; active shares and running downloads are never pruned. The security model
 
 To enroll an agent, see [Agents](../README.md#agents) in the root README.
 
-The `Dockerfile` builds the API image. The image runs as the non-root `app` user (uid 1654) and has a `HEALTHCHECK` that requests `/health/live` on port 5000; `/health/ready` is the traffic and deploy gate. `/app/dp-keys` belongs to `app`; a volume created by an older root-run image keeps root ownership and must be fixed once, for example `docker run --rm -u 0 -v <volume>:/v alpine chown -R 1654:1654 /v`. `docker-compose.yml` in the repository root starts it with PostgreSQL and the frontend (nginx, TLS); the one-time first-admin step is `docker compose run --build --rm bootstrap` (see the [root README](../README.md#quick-start)).
+The `Dockerfile` builds the API image. The image runs as the non-root `app` user (uid 1654) and has a `HEALTHCHECK` that requests `/health/live` on port 5000; `/health/ready` is the traffic and deploy gate. `/app/dp-keys` belongs to `app`; a volume created by an older root-run image keeps root ownership and must be fixed once, for example `docker run --rm -u 0 -v <volume>:/v alpine chown -R 1654:1654 /v`. `docker-compose.yml` in the repository root starts it with PostgreSQL and the frontend (nginx, TLS); open the site and finish setup right away (see the [root README](../README.md#quick-start)).
 
 ### Data Protection key ring encryption
 

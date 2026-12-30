@@ -144,7 +144,7 @@ integration_slices_for_path() {
             printf 'filter\tFullyQualifiedName~TotpAndRecoveryIntegrationTests\n'
             printf 'filter\tFullyQualifiedName~SessionLifecycleIntegrationTests\n'
             printf 'filter\tFullyQualifiedName~LoginThrottleIntegrationTests\n'
-            printf 'filter\tFullyQualifiedName~UserBootstrapTests\n'
+            printf 'filter\tFullyQualifiedName~PlatformSetupIntegrationTests\n'
             printf 'filter\tFullyQualifiedName~IdentityAuditSafetyIntegrationTests\n' ;;
         backup-backend/src/agent/direct-download/*|\
         backup-backend/src/core/application/Downloads/*|\

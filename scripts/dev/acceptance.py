@@ -24,10 +24,10 @@ import uuid
 from pathlib import Path
 
 HERE = Path(__file__).parent
-spec = importlib.util.spec_from_file_location('bootstrap', HERE / 'bootstrap.py')
-bootstrap = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(bootstrap)
-shared, Api, FixtureFailure = bootstrap.shared, bootstrap.Api, bootstrap.FixtureFailure
+spec = importlib.util.spec_from_file_location('accounts', HERE / 'accounts.py')
+accounts = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(accounts)
+shared, Api, FixtureFailure = accounts.shared, accounts.Api, accounts.FixtureFailure
 
 HOME = Path(os.environ.get('BP_DEV_HOME', Path.home() / '.local/share/backup-platform-dev'))
 ACCOUNTS = Path(os.environ.get('BP_DEV_ACCOUNTS_FILE') or HERE.parent.parent / 'docs' / 'local-development-accounts.yaml')
@@ -59,13 +59,13 @@ def out(**values):
 
 
 def session():
-    accounts = bootstrap.read_accounts(ACCOUNTS)
+    fixture = accounts.read_accounts(ACCOUNTS)
     platform = Api(SERVER, str(HOME / 'cert.pem'))
-    platform.login(accounts['platform_admin_login'], accounts['platform_admin_password'])
+    platform.login(fixture['platform_admin_login'], fixture['platform_admin_password'])
     _, tenants = platform.call('GET', '/api/platform/tenants?search=Local%20Development%20Tenant&pageSize=100')
-    tenant_id = bootstrap.find_by(tenants['items'], 'name', bootstrap.TENANT_NAME)['tenantId']
+    tenant_id = accounts.find_by(tenants['items'], 'name', accounts.TENANT_NAME)['tenantId']
     owner = Api(SERVER, str(HOME / 'cert.pem'))
-    owner.login(accounts['tenant_owner_login'], accounts['tenant_owner_password'])
+    owner.login(fixture['tenant_owner_login'], fixture['tenant_owner_password'])
     return owner, f'/api/tenants/{tenant_id}'
 
 
@@ -117,13 +117,13 @@ def pick_connection(api, tenant, provider):
 
 @contextlib.contextmanager
 def unlimited_while_unsized():
-    """A fresh job has no size history, which a hard quota refuses by design (quota_size_unknown); bootstrap it through the documented
+    """A fresh job has no size history, which a hard quota refuses by design (quota_size_unknown); seed it through the documented
     explicit unlimited override and always restore the plan's own limit afterwards."""
-    accounts = bootstrap.read_accounts(ACCOUNTS)
+    fixture = accounts.read_accounts(ACCOUNTS)
     platform = Api(SERVER, str(HOME / 'cert.pem'))
-    platform.login(accounts['platform_admin_login'], accounts['platform_admin_password'])
+    platform.login(fixture['platform_admin_login'], fixture['platform_admin_password'])
     _, tenants = platform.call('GET', '/api/platform/tenants?search=Local%20Development%20Tenant&pageSize=100')
-    tenant_id = bootstrap.find_by(tenants['items'], 'name', bootstrap.TENANT_NAME)['tenantId']
+    tenant_id = accounts.find_by(tenants['items'], 'name', accounts.TENANT_NAME)['tenantId']
     path = f'/api/platform/tenants/{tenant_id}/subscription/storage-limit-override'
     platform.call('PUT', path, {'kind': 'unlimited'})
     try:
