@@ -60,8 +60,10 @@ public sealed record CapacityProbeTaskResult
         };
 }
 
-public interface ISftpCapacityProbeExecutor
+public interface IStorageCapacityProbeExecutor
 {
+    string ProviderType { get; }
+
     Task<CapacityProbeTaskResult> ProbeAsync(CapacityProbeTaskRequest request, CancellationToken cancellationToken);
 }
 

@@ -375,6 +375,8 @@ public sealed class DatabaseBackupPipelineTests : IDisposable
     [InlineData(StorageFailureKind.FolderIsLink, BackupPipelineReasons.StorageFolderIsLink, BackupFailureCause.FolderIsLink)]
     [InlineData(StorageFailureKind.AuthenticationFailed, BackupPipelineReasons.StorageAuthenticationFailed, BackupFailureCause.StorageAuthenticationFailed)]
     [InlineData(StorageFailureKind.HostKeyMismatch, BackupPipelineReasons.StorageHostKeyMismatch, BackupFailureCause.StorageHostKeyMismatch)]
+    [InlineData(StorageFailureKind.UnsupportedSecurity, BackupPipelineReasons.StorageUnsupportedSecurity, BackupFailureCause.StorageUnsupportedSecurity)]
+    [InlineData(StorageFailureKind.ShareNotFound, BackupPipelineReasons.StorageShareNotFound, BackupFailureCause.StorageShareNotFound)]
     [InlineData(StorageFailureKind.Io, BackupPipelineReasons.StorageIoError, BackupFailureCause.StorageUnavailable)]
     [InlineData(StorageFailureKind.Unexpected, BackupPipelineReasons.StorageUnexpected, BackupFailureCause.StorageUnavailable)]
     [InlineData(StorageFailureKind.NotFound, BackupPipelineReasons.StorageUnexpected, BackupFailureCause.StorageUnavailable)]

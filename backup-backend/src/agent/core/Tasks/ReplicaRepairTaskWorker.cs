@@ -185,7 +185,10 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
             return Failed(task, exception.Kind switch
             {
                 StorageFailureKind.InsufficientSpace => RepairFailure.StorageInsufficientSpace,
+                StorageFailureKind.AuthenticationFailed => RepairFailure.StorageAuthenticationFailed,
                 StorageFailureKind.HostKeyMismatch => RepairFailure.StorageHostKeyMismatch,
+                StorageFailureKind.UnsupportedSecurity => RepairFailure.StorageUnsupportedSecurity,
+                StorageFailureKind.ShareNotFound => RepairFailure.StorageShareNotFound,
                 StorageFailureKind.Timeout => RepairFailure.OperationTimedOut,
                 StorageFailureKind.NotFound or StorageFailureKind.AccessDenied or StorageFailureKind.FolderIsLink or StorageFailureKind.Io => RepairFailure.StorageWriteFailed,
                 _ => RepairFailure.StorageUnavailable
@@ -292,7 +295,10 @@ public sealed partial class ReplicaRepairTaskWorker : IAgentTaskSink
         public const string DestinationNotConfigured = "DestinationNotConfigured";
         public const string StorageWriteFailed = "StorageWriteFailed";
         public const string StorageUnavailable = "StorageUnavailable";
+        public const string StorageAuthenticationFailed = "StorageAuthenticationFailed";
         public const string StorageHostKeyMismatch = "StorageHostKeyMismatch";
+        public const string StorageUnsupportedSecurity = "StorageUnsupportedSecurity";
+        public const string StorageShareNotFound = "StorageShareNotFound";
         public const string StorageInsufficientSpace = "StorageInsufficientSpace";
         public const string OperationTimedOut = "OperationTimedOut";
         public const string InternalError = "InternalError";

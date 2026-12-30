@@ -9,7 +9,10 @@ public static class RestoreAgentFailureCodes
     public const string ArtifactKeyUnavailable = "ArtifactKeyUnavailable";
     public const string ChecksumMismatch = "ChecksumMismatch";
     public const string StorageUnavailable = "StorageUnavailable";
+    public const string StorageAuthenticationFailed = "StorageAuthenticationFailed";
     public const string StorageHostKeyMismatch = "StorageHostKeyMismatch";
+    public const string StorageUnsupportedSecurity = "StorageUnsupportedSecurity";
+    public const string StorageShareNotFound = "StorageShareNotFound";
     public const string BackupInvalid = "BackupInvalid";
     public const string BackupTypeUnsupported = "BackupTypeUnsupported";
     public const string IncompatibleVersion = "IncompatibleVersion";
@@ -46,7 +49,7 @@ public static class RestoreAgentFailureCodes
 
     public static IReadOnlyList<string> Reportable { get; } =
     [
-        ReplicaUnavailable, ArtifactTransferFailed, ArtifactKeyUnavailable, ChecksumMismatch, StorageUnavailable, StorageHostKeyMismatch,
+        ReplicaUnavailable, ArtifactTransferFailed, ArtifactKeyUnavailable, ChecksumMismatch, StorageUnavailable, StorageAuthenticationFailed, StorageHostKeyMismatch, StorageUnsupportedSecurity, StorageShareNotFound,
         BackupInvalid, BackupTypeUnsupported, IncompatibleVersion, FileMappingFailed,
         PreCheckFailed, TargetDatabaseExists, TargetDatabaseNotFound, TargetInUse, TargetProtected, InsufficientDiskSpace,
         SqlRestoreFailed, DatabaseUnavailable, OperationTimedOut, AuthenticationFailed, PermissionDenied,

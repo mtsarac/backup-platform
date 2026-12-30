@@ -29,7 +29,7 @@ public sealed class AgentRateLimitOptions
         public const string Heartbeat = "agent-heartbeat";
         public const string Poll = "agent-poll";
         public const string Discovery = "agent-discovery";
-        public const string SftpFolderListing = "sftp-folder-listing";
+        public const string FolderListing = "folder-listing";
         public const string Browse = "tenant-file-browse";
         public const string DownloadPrepare = "tenant-download-prepare";
         public const string CreateDirectory = "file-browse-create-directory";
@@ -137,7 +137,7 @@ public static class AgentRateLimiting
             });
             AddPerAgentPolicy(options, AgentRateLimitOptions.Policies.Heartbeat, limits => limits.HeartbeatPerAgent);
             AddPerAgentPolicy(options, AgentRateLimitOptions.Policies.Poll, limits => limits.PollPerAgent);
-            options.AddPolicy(AgentRateLimitOptions.Policies.SftpFolderListing, context =>
+            options.AddPolicy(AgentRateLimitOptions.Policies.FolderListing, context =>
             {
                 var limits = context.RequestServices.GetRequiredService<AgentRateLimitOptions>();
                 return RateLimitPartition.GetSlidingWindowLimiter(ResolvedTenantKey(context), _ => Window(limits, limits.FolderListingPerTenant));

@@ -11,11 +11,10 @@ using FakeShare = BackupPlatform.UnitTests.Storage.SmbResumedUploadTests.FakeSha
 
 namespace BackupPlatform.UnitTests.Storage;
 
-[Trait("Category", "Frozen")]
 public sealed class SmbDeadConnectionTests
 {
     private static readonly StorageObjectKey Key = new("tenant/job/run/attempt/backup.bak");
-    private static readonly SmbStorageOptions Options = new("nas.example", "backups", Guid.NewGuid(), Guid.NewGuid());
+    private static readonly SmbStorageOptions Options = new("nas.example", "backups", null, Guid.NewGuid(), Guid.NewGuid());
     private static readonly TimeSpan Guard = TimeSpan.FromSeconds(20);
     private readonly SignallingTime _time = new();
     private readonly TaskCompletionSource _writing = new(TaskCreationOptions.RunContinuationsAsynchronously);

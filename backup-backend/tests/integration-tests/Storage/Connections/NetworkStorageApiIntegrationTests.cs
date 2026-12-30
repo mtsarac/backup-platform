@@ -15,10 +15,10 @@ public sealed class NetworkStorageApiIntegrationTests(PostgreSqlFixture fixture)
         await using var foreign = await StorageConnectionApiIntegrationTests.ApiWorld.CreateAsync(fixture);
         var configuration = provider == "s3"
             ? new Dictionary<string, string> { ["endpoint"] = "https://objects.example", ["bucket"] = "backups", ["region"] = "us-east-1", ["site"] = "remote" }
-            : new Dictionary<string, string> { ["host"] = "nas.example", ["share"] = "backups", ["site"] = "office" };
+            : new Dictionary<string, string> { ["host"] = "nas.example", ["share"] = "backups", ["username"] = "private-user-123", ["site"] = "office" };
         var secret = provider == "s3"
             ? new Dictionary<string, string> { ["accessKey"] = "private-access-123", ["secretKey"] = "private-secret-456" }
-            : new Dictionary<string, string> { ["username"] = "private-user-123", ["password"] = "private-secret-456" };
+            : new Dictionary<string, string> { ["password"] = "private-secret-456" };
         using var created = await env.Admin.SendAsync(HttpMethod.Post, env.TenantRoot + "/storage-connections",
             new { providerType = provider, name = "Network backups", configuration, secret });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);

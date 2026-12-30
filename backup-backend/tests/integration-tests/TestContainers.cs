@@ -14,11 +14,14 @@ internal static class TestContainers
     private const string PostgresImage = "postgres:18-alpine";
     private const string MsSqlImage = "mcr.microsoft.com/mssql/server:2025-latest";
     private const string SftpImage = "atmoz/sftp:alpine";
+    private const string SmbImage = "dockurr/samba:latest";
     private const string S3Image = "chrislusf/seaweedfs:latest";
     private const string S3AccessKey = "minioadmin";
     private const string S3SecretKey = "minioadmin";
     private const string SftpUser = "testuser";
     private const string SftpPassword = "testpass";
+    private const string SmbUser = "smbtest";
+    private const string SmbPassword = "smbtestpass";
 
     private static readonly DotNet.Testcontainers.Networks.INetwork Network = new NetworkBuilder().WithName($"bp-integration-{Guid.NewGuid():N}").Build();
 
@@ -31,6 +34,7 @@ internal static class TestContainers
     private static readonly Lazy<string> ZonedStagingDirectory = new(CreateMsSqlStagingDirectory);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<MsSqlServer>> ZonedSql = new(StringComparer.Ordinal);
     private static readonly Lazy<SftpServer> Sftp = new(StartSftp);
+    private static readonly Lazy<SmbServer> Smb = new(StartSmb);
     private static readonly Lazy<SftpServer> SftpHome = new(StartSftpWithHome);
     private static readonly Lazy<S3TargetServer> S3 = new(StartS3);
 
@@ -48,6 +52,7 @@ internal static class TestContainers
         ZonedSql.GetOrAdd(zone, key => new Lazy<MsSqlServer>(() => InAgentHostDirectory(StartMsSql(ZonedStagingDirectory.Value, key, ZonedNetwork)))).Value;
 
     public static SftpServer SftpServer => Sftp.Value;
+    public static SmbServer SmbServer => Smb.Value;
     public static S3TargetServer S3TargetServer => S3.Value;
 
     private static T Start<T>(Func<T> create) where T : IContainer => ContainerStartup.StartWithRetry(create, container => container.StartAsync());
@@ -139,6 +144,53 @@ internal static class TestContainers
         return new SftpServer(container.Hostname, port, "homeuser", "homepass", HostKeyFingerprint(container.Hostname, port, "homeuser", "homepass"), "/home/homeuser/upload");
     }
 
+    internal static IContainer StartSmbContainer(bool requireSigning = true, string? maxProtocol = null) => Start(() =>
+    {
+        var protocol = maxProtocol is null ? string.Empty : $"server max protocol = {maxProtocol}";
+        var config = $$"""
+            [global]
+               workgroup = WORKGROUP
+               server role = standalone server
+               map to guest = never
+               server min protocol = SMB2_10
+               {{protocol}}
+               server signing = {{(requireSigning ? "mandatory" : "auto")}}
+               log level = 1
+               [Data]
+               path = /shared
+               read only = no
+               valid users = {{SmbUser}}
+               force user = {{SmbUser}}
+               force group = smb
+               [Small]
+               path = /small
+               read only = no
+               valid users = {{SmbUser}}
+               force user = {{SmbUser}}
+               force group = smb
+            """;
+        var network = new NetworkBuilder().WithName($"bp-smb-{Guid.NewGuid():N}").Build();
+        return new ContainerBuilder(SmbImage)
+            .WithNetwork(network)
+            .WithEnvironment("NAME", "Data")
+            .WithEnvironment("USER", SmbUser)
+            .WithEnvironment("PASS", SmbPassword)
+            .WithResourceMapping(System.Text.Encoding.UTF8.GetBytes(config), FilePath.Of("/etc/samba/smb.conf"))
+            .WithCreateParameterModifier(parameters =>
+            {
+                parameters.HostConfig ??= new();
+                parameters.HostConfig.Tmpfs = new Dictionary<string, string> { ["/small"] = "size=1m" };
+            })
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/445"))
+            .Build();
+    });
+
+    private static SmbServer StartSmb()
+    {
+        var container = StartSmbContainer();
+        return new SmbServer(container, container.IpAddress, "Data", "Small", SmbUser, SmbPassword);
+    }
+
     private static string HostKeyFingerprint(string host, int port)
     {
         string? fingerprint = null;
@@ -194,6 +246,8 @@ internal sealed record MsSqlServer(string Host, int Port, string User, string Pa
     private static string Required(string name) => Environment.GetEnvironmentVariable("BACKUP_PLATFORM_TEST_MSSQL_" + name) is { Length: > 0 } value
         ? value : throw new InvalidOperationException($"BACKUP_PLATFORM_TEST_MSSQL_HOST is set, so BACKUP_PLATFORM_TEST_MSSQL_{name} must be set too.");
 }
+
+internal sealed record SmbServer(IContainer Container, string Host, string Share, string SmallShare, string User, string Password);
 
 internal sealed record SftpServer(string Host, int Port, string User, string Password, string Fingerprint, string BaseDirectory)
 {

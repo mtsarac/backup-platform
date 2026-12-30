@@ -9,11 +9,7 @@ using Renci.SshNet.Sftp;
 
 namespace BackupPlatform.StorageProviders.Sftp;
 
-public sealed record SftpFolderEntry(string Name, string Path, bool CanOpen);
-
-public sealed record SftpFolderListing(string LoginFolder, string CurrentFolder, string ResolvedBaseDirectory, IReadOnlyList<SftpFolderEntry> Entries, bool Truncated);
-
-public sealed class SftpStorageProvider : IStorageProvider, IDefaultFolderProvider
+public sealed class SftpStorageProvider : IStorageProvider, IDefaultFolderProvider, IFolderBrowser
 {
     public static StorageProviderId ProviderId { get; } = new("sftp");
 
@@ -22,7 +18,6 @@ public sealed class SftpStorageProvider : IStorageProvider, IDefaultFolderProvid
         StorageCapabilityIds.Delete,
         StorageCapabilityIds.VerifyAbsence
     ]);
-    public const int MaximumFolderEntries = 500;
 
     private const int StreamBufferSize = 64 * 1024;
     private const int CheckpointIntervalBytes = 8 * 1024 * 1024;
@@ -103,23 +98,23 @@ public sealed class SftpStorageProvider : IStorageProvider, IDefaultFolderProvid
         return resolved;
     }
 
-    public async Task<SftpFolderListing> ListFoldersAsync(string folder, CancellationToken cancellationToken)
+    public async Task<StorageFolderListing> ListFoldersAsync(string folder, CancellationToken cancellationToken)
     {
         await EnsureBaseDirectoryAsync(cancellationToken).ConfigureAwait(false);
         var normalized = SftpConfiguration.NormalizeFolderPath(folder);
         using var client = await _sessionManager.CreateConnectedClientAsync(cancellationToken).ConfigureAwait(false);
         var loginFolder = await ReadLoginFolderAsync(client, cancellationToken).ConfigureAwait(false);
-        var entries = new List<SftpFolderEntry>();
+        var entries = new List<StorageFolderEntry>();
         var truncated = false;
         try
         {
             await foreach (var item in client.ListDirectoryAsync(normalized, cancellationToken).ConfigureAwait(false))
             {
                 if (item.Name is "." or ".." || !item.IsDirectory || item.IsSymbolicLink) continue;
-                if (entries.Count == MaximumFolderEntries) { truncated = true; break; }
+                if (entries.Count == IFolderBrowser.MaximumFolderEntries) { truncated = true; break; }
                 var path = normalized == "/" ? "/" + item.Name : normalized + "/" + item.Name;
                 var canOpen = item.OwnerCanExecute || item.GroupCanExecute || item.OthersCanExecute;
-                entries.Add(new SftpFolderEntry(item.Name, path, canOpen));
+                entries.Add(new StorageFolderEntry(item.Name, path, canOpen));
             }
         }
         catch (SftpPathNotFoundException ex)
@@ -134,10 +129,10 @@ public sealed class SftpStorageProvider : IStorageProvider, IDefaultFolderProvid
         {
             throw SftpExceptionMapper.Map(ex, "Failed to list SFTP folders.");
         }
-        return new SftpFolderListing(loginFolder, normalized, _resolvedBaseDirectory!, entries, truncated);
+        return new StorageFolderListing(loginFolder, normalized, _resolvedBaseDirectory!, entries, truncated);
     }
 
-    public async Task<SftpFolderEntry> CreateFolderAsync(string parent, string name, CancellationToken cancellationToken)
+    public async Task<StorageFolderEntry> CreateFolderAsync(string parent, string name, CancellationToken cancellationToken)
     {
         await EnsureBaseDirectoryAsync(cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrEmpty(name) || name.Contains('/'))
@@ -177,7 +172,7 @@ public sealed class SftpStorageProvider : IStorageProvider, IDefaultFolderProvid
             catch (SftpPathNotFoundException) { }
             throw SftpExceptionMapper.Map(ex, "Failed to create SFTP folder.");
         }
-        return new SftpFolderEntry(name, path, true);
+        return new StorageFolderEntry(name, path, true);
     }
 
     private static async Task<string> ReadLoginFolderAsync(SftpClient client, CancellationToken cancellationToken)

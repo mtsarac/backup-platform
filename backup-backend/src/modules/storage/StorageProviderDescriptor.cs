@@ -135,11 +135,12 @@ public static class BuiltInStorageProviders
         StorageTestMode.BackendReadAccess);
 
     public static StorageProviderDescriptor Smb { get; } = new(
-        StorageProviderTypes.Smb, "SMB / NAS (encrypted SMB 3)", StorageProviderAvailability.Available, StorageTopology.AgentDirect, BackupStorageExecutionLocation.Backend,
+        StorageProviderTypes.Smb, "SMB / NAS", StorageProviderAvailability.Available, StorageTopology.AgentDirect, BackupStorageExecutionLocation.Backend,
         ["storage.read", "storage.delete", "storage.atomic-publish", "storage.verify-absence"], [StorageOwnership.TenantManaged],
         tenantCreatable: true, platformCreatable: false, maxConnectionsPerTenant: null,
-        [new("host", "NAS host", StorageFieldKind.Text, true, 253), new("share", "Share name", StorageFieldKind.Text, true, 80)],
-        [new("username", "Username", true), new("password", "Password", true), new("domain", "Domain", false)], StorageTestMode.AgentSide);
+        [new("host", "NAS host", StorageFieldKind.Text, true, 253), new("share", "Share name", StorageFieldKind.Text, true, 80),
+            new("folder", "Folder", StorageFieldKind.Text, false, 512), new("username", "Username", StorageFieldKind.Text, true, 128)],
+        [new("password", "Password", true), new("domain", "Domain", false)], StorageTestMode.AgentSide);
 
     public static IReadOnlyList<StorageProviderDescriptor> All { get; } = [Local, Central, Sftp, GoogleDrive, S3, Smb];
 }

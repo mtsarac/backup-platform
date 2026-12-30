@@ -181,9 +181,10 @@ Agent never substitutes its own host filesystem's capacity.
 
 SFTP login and host-key failures are reported apart, in the connection test and in a run. The client sends no credentials until the server's key matches the pinned `hostKeyFingerprint`. A key that does not match gives the test code `host_key_mismatch` and the run failure code `StorageHostKeyMismatch` (reason `storage-host-key-mismatch`); a server that refuses the user, password or key gives `authentication_failed` and `StorageAuthenticationFailed` (reason `storage-authentication-failed`). Neither is retried, and neither message carries a credential, the fingerprint or the library's exception text. `PermissionDenied` stays for a missing permission (for example on the remote directory). `AuthenticationFailed` is the database login only.
 
-S3 and SMB expose no capacity or quota to the platform, so their probe and GET
-return `status: "NotMeasurable"` immediately: nothing is queued to an Agent and
-no snapshot is stored. Capacity whose total or used/free amount is unknown is
+S3 exposes no capacity or quota to the platform, so its probe and GET return
+`status: "NotMeasurable"` immediately: nothing is queued to an Agent and no
+snapshot is stored. SMB capacity is measured by an online Agent from the share's
+file system (total, used and free bytes). Capacity whose total or used/free amount is unknown is
 never evaluated as Available; it is CapacityUnavailable.
 
 Capacity and health reads use the same current routing/liveness checks. Expired
@@ -326,11 +327,10 @@ A feature that can be switched off is one line in `Features` (`src/core/contract
 | Key | Default | Off means |
 |---|---|---|
 | `sms` | off | SMS transport, secrets and channels are hidden or rejected; queued deliveries wait until re-enabled |
-| `smb` | off | SMB connections are hidden or rejected, new backup admissions and credential issuance are blocked, and SMB is not offered as a provider |
 | `windowsVss` | off | agent-side: the agent refuses to start with a file source whose `SnapshotKind` is `Vss` (set `Features__windowsVss=true` in the agent's environment). Windows VSS uses the native requester API and needs `NT SERVICE\BackupAgent` in Backup Operators (`install.ps1 -BinaryDirectory .\bin -EnableVss`, see `deploy/release/README-agent-windows.txt`); a missing membership is reported as `PermissionDenied`, other snapshot errors as `SnapshotFailed` / `InvalidConfiguration`, never as `StagingInvalid` |
 | `replicaRepair` | **on** | policy exception so multi-destination repair keeps working; off removes the manual repair routes and stops automatic repair |
 
-Disabling SMB or SMS retains existing resources. Re-enabling SMS permits queued deliveries to resume; already-issued SMB credentials cannot be recalled by changing the flag.
+Disabling SMS retains existing resources; re-enabling it permits queued deliveries to resume. SMB is always available and has no feature flag.
 
 ## 3-2-1 and protected external storage
 
@@ -396,25 +396,32 @@ S3 connection tests authenticate bucket access and protection without creating
 an unaccounted locked probe; the UI distinguishes this from a write/delete test.
 Configure the bucket's incomplete-multipart lifecycle rule as crash cleanup.
 
-SMB configuration is `host` and `share`; `username`, `password`, and optional
-`domain` are secret fields. Windows uses an isolated outbound logon session,
-never global `net use` credentials; apply SMB signing/encryption policy on the
-Windows client and NAS. Linux needs no mount privilege or `cifs-utils`: the agent
-uses a managed SMB client (SMBLibrary, LGPL-3.0, linked dynamically; see
-`src/providers/storage/smb/THIRD-PARTY-NOTICES.txt`) over TCP 445 with NTLMv2 and SMB 2.1 to 3.1.1. SMB 3
-encryption (AES-128-CCM) is used whenever the server offers or requires it; a
-server without encryption is accepted. Not supported on Linux: Kerberos-only
-servers and servers that allow only AES-GCM. Content is written to a hidden
-`.partial` file, validated and renamed (atomic publish); reparse points are
-never followed; each operation opens its own session and a read stream keeps
-its session until closed. Failures are distinguishable: rejected credentials,
-missing share, access refused, unreachable server. Writes are verified by
-read-back. SMB tests from the backend are explicitly NotTestable;
-the agent authenticates the share when executing the backup.
-The managed client does not support DFS paths: a DFS share is refused. It waits
-60 seconds for each response and moves 1 MiB blocks, so an upload or a read-back
-slower than about 140 kbit/s per transfer cannot finish and starts again from
-the beginning on every retry.
+SMB configuration is `host`, `share`, optional `folder` (default `/backup-platform`)
+and `username`; secret fields are `password` and optional `domain`. Windows and
+Linux use the same managed SMB client (SMBLibrary, LGPL-3.0, linked dynamically;
+see `src/providers/storage/smb/THIRD-PARTY-NOTICES.txt`) over TCP 445 with NTLMv2 and SMB 2.1 to 3.1.1;
+no mount privilege, `cifs-utils` or Windows logon session is used. SMB 1 is never
+used. Every session requires signing and guest sessions are refused; SMB 3
+encryption (AES-128-CCM) is used whenever
+the server offers or requires it; a server without encryption is
+accepted. Kerberos-only servers, servers that allow only AES-GCM, and DFS paths
+are not supported on either system; a share that refuses for such a reason
+reports `unsupported_security` (backup, restore and repair code
+`StorageUnsupportedSecurity`) instead of a rejected credential. Content is
+written to a hidden `.partial` file, validated and renamed (atomic publish);
+reparse points are never followed; each operation opens its own session and a
+read stream keeps its session until closed. Failures are distinguishable:
+rejected credentials, missing share, access refused, unreachable server, and
+unsupported sign-in or encryption method. Writes are verified by read-back. The
+backend tests SMB connections with a write, verify and delete probe and lists
+folders through the same connection; private networks need the operator's
+`Backups:Smb:AllowedPrivateNetworks` allowlist (empty by default). Agents allow
+private networks by default and accept `Agent:Backup:Smb:AllowedPrivateNetworks`.
+When the backend network policy refuses the address, the connection test reports
+`agent_side_storage` and the agent authenticates the share during the backup.
+The managed client waits 60 seconds for each response and moves 1 MiB blocks, so
+an upload or a read-back slower than about 140 kbit/s per transfer cannot finish
+and starts again from the beginning on every retry.
 
 SMB access is issued only while the run lease is valid. The response carries
 the share, a run-scoped path (never the connection root), the username, the
@@ -471,9 +478,9 @@ Run from this directory.
 | MSSQL integration | `dotnet test tests/integration-tests -c Release --filter "FullyQualifiedName~IntegrationTests.MsSql\|FullyQualifiedName~BackupPipelineSmoke"` | Docker |
 | Windows | `dotnet test tests/windows-tests -c Release` | Windows host |
 
-**Frozen features' tests.** Tests of Windows VSS and SMB carry `[Trait("Category", "Frozen")]` and are left out of every `dotnet test` run: `Directory.Build.props` points all test projects at `tests/default.runsettings` (`Category!=Frozen`), and a `--filter` you pass replaces that filter. Run them on demand with `scripts/integration/run-frozen-tests.sh`, or per project with `dotnet test tests/unit-tests -p:IncludeFrozenTests=true --filter "Category=Frozen"` (the Windows VSS test: `tests/windows-tests`, on Windows). Replica repair stays on by default, so its tests are not frozen. A new test of a frozen feature takes the same trait.
+**Frozen features' tests.** Tests of Windows VSS carry `[Trait("Category", "Frozen")]` and are left out of every `dotnet test` run: `Directory.Build.props` points all test projects at `tests/default.runsettings` (`Category!=Frozen`), and a `--filter` you pass replaces that filter. Run them on demand with `scripts/integration/run-frozen-tests.sh`, or per project with `dotnet test tests/unit-tests -p:IncludeFrozenTests=true --filter "Category=Frozen"` (the Windows VSS test: `tests/windows-tests`, on Windows). Replica repair stays on by default, so its tests are not frozen. A new test of a frozen feature takes the same trait.
 
-The integration fixtures start their own PostgreSQL 18 Alpine, SQL Server 2025 (plus a second one for the cross-instance restore row) and SFTP (`atmoz/sftp`) containers with Testcontainers, and the real-Agent.Host smokes publish the agent from this repository once per test run (`dotnet publish` without the Go direct-download helper, which these tests never use). Docker and the .NET SDK are the only prerequisites; no variable has to be set.
+The integration fixtures start their own PostgreSQL 18 Alpine, SQL Server 2025 (plus a second one for the cross-instance restore row) and SFTP (`atmoz/sftp`) containers with Testcontainers, and the real-Agent.Host smokes publish the agent from this repository once per test run (`dotnet publish` without the Go direct-download helper, which these tests never use). Samba (`dockurr/samba`) runs in its own network without published ports and with mandatory SMB signing for the SMB integration tests. Docker and the .NET SDK are the only prerequisites; no variable has to be set.
 
 Each test process uses a separate Docker bridge network for those servers. The Testcontainers reaper removes it after the run when the reaper starts successfully. Docker's default address pool must have room for one network per concurrent test process, and the default bridge must have room for the reaper.
 

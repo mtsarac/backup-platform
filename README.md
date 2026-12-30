@@ -51,7 +51,7 @@ A tenant can send backups to one or more destinations:
 | Google Drive | OAuth connection. |
 | S3-compatible | The API needs network access; private endpoints require an explicit CIDR allowlist. The connection test reports `agent_side_storage` because the agent, not the platform, reaches this storage. Capacity is not measurable. |
 | SFTP | The server host key is pinned. Private networks need an allowlist. |
-| SMB | Behind a feature flag, off by default. Exercised only on a Windows 11 lab share with a linux-x64 agent; see [Known limitations](#known-limitations). |
+| SMB | NAS shares on Windows and Linux with the same managed client. Kerberos-only shares, AES-GCM-only shares and DFS are not supported. Capacity is measured. |
 
 S3 capacity is reported as not measurable. Configure private S3 access with `Backups__S3__AllowedPrivateNetworks__0` on the API, using the narrowest appropriate CIDR. The default is empty. Notification destinations use the separate `Notifications__AllowedPrivateNetworks__0` allowlist. These settings do not replace routing, TLS trust or credentials.
 
@@ -126,10 +126,10 @@ The interface supports Turkish and English.
 
 ## Known limitations
 
-* SMB storage is behind a feature flag. File backup, restore, fail-closed flag off and unfinished-upload cleanup passed against an encrypted share on a Windows 11 lab VM with a linux-x64 agent and synthetic files of up to 96 MiB ([record](docs/e2e/results/smb-windows-vm-share.md)). A NAS, a Windows Server share and a Windows agent are not covered by that record. Fencing covers only the issuance of new SMB credentials: a credential already issued keeps working until the account is changed on the SMB server, and the platform's stated expiry is advice to the agent that the server does not enforce ([access record](docs/e2e/results/smb-windows-vm-share-access.md)).
-* SMB from a Linux agent or the backend does not support DFS paths. Each request waits 60 seconds for its response and data moves in 1 MiB blocks, so an upload or a read-back slower than about 140 kbit/s per transfer cannot finish.
+* SMB uses one managed client (SMBLibrary) on Windows and Linux, never SMB 1; every session requires signing and guest sessions are refused, with SMB 3 encryption (AES-128-CCM) whenever the server offers or requires it. Kerberos-only shares, shares that allow only AES-GCM, and DFS paths are not supported on either system. Fencing covers only the issuance of new SMB credentials: a credential already issued keeps working until the account is changed on the SMB server, and the platform's stated expiry is advice to the agent that the server does not enforce ([access record](docs/e2e/results/smb-windows-vm-share-access.md)).
+* Each SMB request waits 60 seconds for its response and data moves in 1 MiB blocks, so an upload or a read-back slower than about 140 kbit/s per transfer cannot finish.
 * First-backup timing and some accessibility measurements are not covered.
-* S3 and SMB expose no capacity or quota to the platform.
+* S3 exposes no capacity or quota to the platform.
 
 ## Development and tests
 

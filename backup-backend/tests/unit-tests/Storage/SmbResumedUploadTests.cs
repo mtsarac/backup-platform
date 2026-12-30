@@ -8,12 +8,11 @@ using SmbAttributes = SMBLibrary.FileAttributes;
 
 namespace BackupPlatform.UnitTests.Storage;
 
-[Trait("Category", "Frozen")]
 public sealed class SmbResumedUploadTests
 {
     private static readonly StorageObjectKey Key = new("tenant/job/run/attempt/backup.bak");
-    private static readonly SmbStorageOptions Options = new("nas.example", "backups", Guid.NewGuid(), Guid.NewGuid());
-    private static readonly string Folder = $@"tenants\{Options.TenantId:N}\connections\{Options.ConnectionId:N}\tenant\job\run\attempt";
+    private static readonly SmbStorageOptions Options = new("nas.example", "backups", null, Guid.NewGuid(), Guid.NewGuid());
+    private static readonly string Folder = $@"backup-platform\tenants\{Options.TenantId:N}\connections\{Options.ConnectionId:N}\tenant\job\run\attempt";
     private static readonly byte[] Content = Encoding.UTF8.GetBytes("short");
 
     [Fact]

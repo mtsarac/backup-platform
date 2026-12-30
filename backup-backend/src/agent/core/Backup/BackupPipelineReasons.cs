@@ -20,6 +20,8 @@ public static class BackupPipelineReasons
     public const string StorageFolderIsLink = "storage-folder-is-link";
     public const string StorageAuthenticationFailed = "storage-authentication-failed";
     public const string StorageHostKeyMismatch = "storage-host-key-mismatch";
+    public const string StorageUnsupportedSecurity = "storage-unsupported-security";
+    public const string StorageShareNotFound = "storage-share-not-found";
     public const string StorageNotSupported = "storage-not-supported";
     public const string StorageInvalidConfiguration = "storage-invalid-configuration";
     public const string StorageIoError = "storage-io-error";
