@@ -200,7 +200,7 @@ Specs: `e2e/tests/s1/` (login, password-change, totp, passkeys, recovery, accoun
 
 ## Manual lab scenario records
 
-Manual SMB, ZFS and arm64 lab scenarios publish their criteria before running and print one PASS, FAIL or BLOCKED line per criterion. A run that cannot execute is recorded BLOCKED with the reason, never passed. Sanitized result records are committed under `docs/e2e/results/`; raw logs and hashes stay local, and VMs are shut down after the run and never snapshotted. Start from `docs/e2e/RECORD_TEMPLATE.md`, use `scripts/e2e/lab_record.py` at runtime, and validate a record before committing it:
+Manual SMB and arm64 lab scenarios publish their criteria before running and print one PASS, FAIL or BLOCKED line per criterion. A run that cannot execute is recorded BLOCKED with the reason, never passed. Sanitized result records are committed under `docs/e2e/results/`; raw logs and hashes stay local, and VMs are shut down after the run and never snapshotted. Start from `docs/e2e/RECORD_TEMPLATE.md`, use `scripts/e2e/lab_record.py` at runtime, and validate a record before committing it:
 
 ```bash
 python3 scripts/e2e/lab_record.py validate docs/e2e/results/<record>.md
