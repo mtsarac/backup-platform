@@ -1,4 +1,11 @@
 export const sourceCatalog: Record<string, { tr: string; en: string }> = {
+  "Yedekleme bilgisayarının veritabanı girişinin bu veritabanını kaldırma izni yok.": { tr: "Yedekleme bilgisayarının veritabanı girişinin bu veritabanını kaldırma izni yok.", en: "The agent's database login is not allowed to remove the database." },
+  "Veritabanı sunucusuna ulaşılamadı.": { tr: "Veritabanı sunucusuna ulaşılamadı.", en: "The database server could not be reached." },
+  "Veritabanında hâlâ etkin oturumlar var.": { tr: "Veritabanında hâlâ etkin oturumlar var.", en: "The database still has active sessions." },
+  "Veritabanı platformun geri alma kopyası olarak işaretli değil, bu yüzden olduğu gibi bırakıldı.": { tr: "Veritabanı platformun geri alma kopyası olarak işaretli değil, bu yüzden olduğu gibi bırakıldı.", en: "The database is not marked as a platform rollback copy, so it was left alone." },
+  "Bu veritabanı motoru bu tür bir veritabanını tutmuyor.": { tr: "Bu veritabanı motoru bu tür bir veritabanını tutmuyor.", en: "This engine does not keep this kind of database." },
+  "Seçilen yedekleme bilgisayarı etkin değil; geri yükleme yapamaz.": { tr: "Seçilen yedekleme bilgisayarı etkin değil; geri yükleme yapamaz.", en: "The selected backup computer is not active, so it cannot run a restore." },
+  "Seçilen yedekleme bilgisayarı bu veritabanı motorunu geri yükleyebildiğini bildirmedi.": { tr: "Seçilen yedekleme bilgisayarı bu veritabanı motorunu geri yükleyebildiğini bildirmedi.", en: "The selected backup computer has not reported that it can restore this database engine." },
   "Yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı.": { tr: "Yedeklenecek bir dosya veya klasör izin eksikliği nedeniyle okunamadı.", en: "A file or folder to back up could not be read because of missing permissions." },
   "Yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı.": { tr: "Yedeklenecek bir dosya başka bir program tarafından kullanıldığı için okunamadı.", en: "A file to back up could not be read because another program is using it." },
   "Dosya yedekleme işlemi tamamlanamadı.": { tr: "Dosya yedekleme işlemi tamamlanamadı.", en: "The file backup could not be completed." },
@@ -1184,7 +1191,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Geri yükleme şekli": {"tr":"Geri yükleme şekli","en":"How to restore"},
   "Veritabanı listesi alınamadı. Yedekleme bilgisayarı çevrimdışı olabilir; veritabanının adını yazın.": {"tr":"Veritabanı listesi alınamadı. Yedekleme bilgisayarı çevrimdışı olabilir; veritabanının adını yazın.","en":"The database list could not be loaded. The backup computer may be offline; type the database name."},
   "{0} okunabilir / {1} kullanıcı tablosu": {"tr":"{0} okunabilir / {1} kullanıcı tablosu","en":"{0} readable / {1} user {1?table|tables}"},
-  "Rollback kopyası sunucu mesajı": {"tr":"Geri alma kopyası sunucu mesajı","en":"Rollback copy server message"},
   "Düzenle: {0}": {"tr":"Düzenle: {0}","en":"Edit: {0}"},
   "Geçen kontroller ({0})": {"tr":"Geçen kontroller ({0})","en":"Passed checks ({0})"},
   "Eski veritabanı kenarda saklanır; kurtarma ve temizlik size aittir.": {"tr":"Eski veritabanı kenarda saklanır; kurtarma ve temizlik size aittir.","en":"The old database is kept aside; recovery and cleanup are yours."},
@@ -1193,7 +1199,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Nereye ve nasıl geri yüklensin?": {"tr":"Nereye ve nasıl geri yüklensin?","en":"Where and how should it be restored?"},
   "{0} sunucusu": {"tr":"{0} sunucusu","en":"{0} server"},
   "Mevcut veritabanlarına dokunulmaz.": {"tr":"Mevcut veritabanlarına dokunulmaz.","en":"Existing databases are not touched."},
-  "Geçici Database sunucu mesajı": {"tr":"Geçici veritabanı sunucu mesajı","en":"Temporary database server message"},
   "Test geçici bir Database'e geri yükler; kullanıcının Database'i değiştirilmez.": {"tr":"Test, geçici bir veritabanına geri yükler; kullanıcının veritabanı değiştirilmez.","en":"The test restores to a temporary database; the user's database is not modified."},
   "Süre": {"tr":"Süre","en":"Duration"},
   "Doğrulama kontrolleri": {"tr":"Doğrulama kontrolleri","en":"Validation checks"},
@@ -4447,5 +4452,4 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Bu indirme henüz hazır değil veya zaten başlatıldı. Gerekirse yeni bir indirme başlatın.": { tr: "Bu indirme henüz hazır değil veya zaten başlatıldı. Gerekirse yeni bir indirme başlatın.", en: "This download is not ready or has already started. Start a new download if needed." },
   "Hazırlanan indirme seçimi artık geçerli değil. Öğeleri yeniden seçip indirmeyi başlatın.": { tr: "Hazırlanan indirme seçimi artık geçerli değil. Öğeleri yeniden seçip indirmeyi başlatın.", en: "The prepared download selection is no longer available. Select the items again and start the download." },
   "İstek geçersiz. Sayfayı yenileyip yeniden deneyin.": { tr: "İstek geçersiz. Sayfayı yenileyip yeniden deneyin.", en: "The request is invalid. Refresh the page and try again." },
-  "Bu yedeğin şifreleme anahtarına şu anda erişilemiyor.": { tr: "Bu yedeğin şifreleme anahtarına şu anda erişilemiyor.", en: "The encryption key for this backup is currently unavailable." },
 }

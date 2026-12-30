@@ -251,7 +251,6 @@ public sealed class BackupRetryApiTests(PostgreSqlFixture fixture) : IClassFixtu
         Assert.Equal("Scheduled", retry.GetProperty("state").GetString());
         Assert.Equal(failedAt.AddSeconds(30), retry.GetProperty("nextAttemptAt").GetDateTimeOffset());
         Assert.Equal(("DatabaseUnavailable", true), (retry.GetProperty("lastFailureCode").GetString(), retry.GetProperty("lastFailureRetryable").GetBoolean()));
-        Assert.False(string.IsNullOrWhiteSpace(retry.GetProperty("lastFailureReason").GetString()));
         Assert.True(AttemptsOf(scheduled)[0].GetProperty("retryable").GetBoolean());
 
         scenario.Clock.Advance(TimeSpan.FromSeconds(30));

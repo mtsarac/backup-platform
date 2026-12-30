@@ -298,7 +298,7 @@ public static class BackupEndpoints
             case BackupStartOutcome.SkippedOverlap:
                 return Results.Conflict(new { error = "overlap_skipped", message = "The job's overlap policy is Skip and another run of this job is active; no run was started.", activeRunId = result.ActiveRunId });
             case BackupStartOutcome.AdmissionDenied:
-                return Results.Conflict(new { error = "admission_denied", code = result.DenialCode, message = BackupOrchestrator.AdmissionMessage(result.DenialCode) });
+                return Results.Conflict(new { error = "admission_denied", code = result.DenialCode });
             default:
                 await HintAsync(push, result.Run!.AgentId, "WorkAvailable", logger);
                 return Results.Ok(BackupOrchestrator.ToView(result.Run, (await store.GetJobAsync(tenant.TenantId!, jobId, cancellationToken))?.RetentionPolicy));

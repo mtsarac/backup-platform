@@ -14171,7 +14171,6 @@ export interface components {
             /** Format: date-time */
             completedAt: null | string;
             reasonCode: null | string;
-            reason: null | string;
             retryable: null | boolean;
             progressStage: null | string;
             /** Format: double */
@@ -14272,7 +14271,6 @@ export interface components {
             isPrimary: boolean;
             state: string;
             failureCode: null | string;
-            failureReason: null | string;
             objectMayRemain: boolean;
             /** Format: uuid */
             replicaId: null | string;
@@ -14655,7 +14653,6 @@ export interface components {
             /** Format: date-time */
             nextAttemptAt: null | string;
             lastFailureCode: null | string;
-            lastFailureReason: null | string;
             lastFailureRetryable: null | boolean;
             overlapPolicy: components["schemas"]["BackupOverlapPolicy"];
             policy: components["schemas"]["BackupRetryPolicyView"];
@@ -14713,7 +14710,6 @@ export interface components {
             /** Format: date-time */
             cancellationRequestedAt: null | string;
             reasonCode: null | string;
-            reason: null | string;
             retry: components["schemas"]["BackupRetryView"];
             attempts: components["schemas"]["BackupAttemptView"][];
             /** Format: date-time */
@@ -16315,7 +16311,6 @@ export interface components {
             /** Format: date-time */
             completedAt: null | string;
             failureCode: null | string;
-            reason: null | string;
             targetState: null | components["schemas"]["RestoreTargetState"];
             progressStage: null | string;
             /** Format: double */
@@ -16346,7 +16341,6 @@ export interface components {
             /** Format: date-time */
             nextAttemptAt: null | string;
             lastFailureCode: null | string;
-            reason: null | string;
             needsAttention: boolean;
             canRequest: boolean;
             /** Format: date-time */
@@ -16624,7 +16618,6 @@ export interface components {
             sourceEligible: boolean;
             sourceAccess: null | string;
             rejectionCode: null | string;
-            rejectionMessage: null | string;
             /** @default false */
             canVerify: boolean;
             platform?: null | string;
@@ -16757,9 +16750,7 @@ export interface components {
             /** Format: date-time */
             cancellationRequestedAt: null | string;
             failureCode: null | string;
-            reason: null | string;
             targetState: null | components["schemas"]["RestoreTargetState"];
-            targetStateSummary: null | string;
             progress: components["schemas"]["RestoreProgressView"];
             replicaPinned: boolean;
             result: null | components["schemas"]["RestoreTaskResult"];

@@ -50,7 +50,7 @@ const validPrecheck: RestorePlanPrecheckView = {
 }
 const targets: RestoreTargetsResponse = {
   artifactId: 'anchor-1', sourceDatabase: 'SalesDB', backupType: 'Full', sizeBytes: 1000,
-  agents: [{ agentId: 'agent-a', hostName: 'SQL Agent', status: 'Active', connectivity: 'online', canRestore: true, canPrecheck: true, canDiscover: true, sourceEligible: true, sourceAccess: 'Central', rejectionCode: null, rejectionMessage: null, canVerify: false }],
+  agents: [{ agentId: 'agent-a', hostName: 'SQL Agent', status: 'Active', connectivity: 'online', canRestore: true, canPrecheck: true, canDiscover: true, sourceEligible: true, sourceAccess: 'Central', rejectionCode: null, canVerify: false }],
   targets: [{ jobId: 'job-1', jobName: 'ERP backup', agentId: 'agent-a', database: 'SalesDB', target: { host: 'sql.local', port: 1433, integratedSecurity: true, databaseCredentialReference: null, encrypt: true, trustServerCertificate: false } }],
   engine: 'mssql',
 }
@@ -60,7 +60,7 @@ const anchorPrecheckView: RestoreView = {
   databaseName: 'SalesDB_restored', target: targets.targets[0]!.target,
   options: { terminateActiveConnections: false, verifyChecksum: true, verifyBackup: true },
   createdAt: '2026-11-10T11:00:00Z', startedAt: null, completedAt: '2026-11-10T11:00:01Z',
-  cancellationRequestedAt: null, failureCode: null, reason: null, targetState: 'NotModified', targetStateSummary: null,
+  cancellationRequestedAt: null, failureCode: null, targetState: 'NotModified',
   progress: { stage: 'Completed', percent: 100, at: '2026-11-10T11:00:01Z' }, replicaPinned: false,
   result: { preCheck: [{ checkId: 'restore.disk-space', status: 'Passed', reasonCode: 'ok', message: 'Enough.' }], warnings: [], checksumVerified: true, backupVerified: true },
   attempts: [], purpose: 'Precheck', precheckId: null,

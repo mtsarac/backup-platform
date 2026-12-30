@@ -14,8 +14,6 @@ public static class RestorePlanReasons
     public const string NewerLog = "newer-log";
     public const string PathRemoved = "path-removed";
     public const string SourceTimeZoneUnknown = "source-time-zone-unknown";
-    public const string SourceTimeZoneUnknownMessage =
-        "A restore to a point in time is not possible because the time zone of the source server is not known for this backup. Restore the latest point or take a new full backup.";
 }
 
 public sealed record RestorePlanPart(int Ordinal, Guid ArtifactId, string BackupType, decimal FirstLsn, decimal LastLsn, DateTimeOffset At)

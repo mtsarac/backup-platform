@@ -143,7 +143,6 @@ public sealed class RestoreVerificationApiTests(PostgreSqlFixture fixture) : ICl
         var failed = await scenario.RestoreAsync(restoreId);
         Assert.Equal(("Failed", "Failed", "VerificationFailed", "Pending"), (StatusOf(failed), failed.GetProperty("verificationOutcome").GetString(),
             failed.GetProperty("failureCode").GetString(), Property(failed, "cleanup", "state").GetString()));
-        Assert.Equal("The backup restored, but the restored database did not pass its integrity or data-read checks.", failed.GetProperty("reason").GetString());
 
         using var poll = await scenario.World.PollAsync(scenario.Agent);
         var envelope = Assert.Single(AgentWorld.ReadJson(poll).GetProperty("tasks").EnumerateArray(), item => item.GetProperty("type").GetString() == Cleanup);

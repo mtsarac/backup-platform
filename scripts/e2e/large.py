@@ -41,7 +41,7 @@ def large_cell():
     det, backup_s = watch(t, rid, events)
     detail = {"backupSeconds": round(backup_s, 1), "sourceRows": src, "events": events}
     try:
-        assert det["status"] == "Succeeded", f"backup run {det['status']}: {det.get('reasonCode')} {det.get('reason')}"
+        assert det["status"] == "Succeeded", f"backup run {det['status']}: {det.get('reasonCode')}"
         art = [a for at in det["attempts"] for a in at["artifacts"]][0]; detail["sizeBytes"] = art["sizeBytes"]
         ref = lib.ST["fedora"]; target = {"host": "127.0.0.1", "port": 5432, "databaseCredentialReference": flows.login_ref(t, fa, "postgres", ref["pg_super_password"]), "encrypt": False, "trustServerCertificate": True}
         db = f"r_big_{rid[:6]}"; t0 = time.time()

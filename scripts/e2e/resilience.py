@@ -129,7 +129,7 @@ def clock_skew(t):
     try:
         time.sleep(25); a = t.agents()["fedora-e2e"]
         d = final(t, ops.start(t, job), 300); st = d["status"]
-        info = {"connectivity": a["connectivity"], "run": st, "reason": d["attempts"][-1]["reason"]}
+        info = {"connectivity": a["connectivity"], "run": st, "reasonCode": d["attempts"][-1]["reasonCode"]}
     finally:
         lib.fedora("sudo date -s '-15 minutes' >/dev/null; sudo timedatectl set-ntp true; sudo systemctl restart backup-agent"); time.sleep(20)
     return info

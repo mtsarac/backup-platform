@@ -10,6 +10,7 @@ import * as RestoreApi from './api'
 import * as AgentApi from '@/features/agents/api'
 import * as ArtifactApi from '@/features/artifacts/api'
 import { statusLabel } from '@/lib/status'
+import { axeViolations } from '@/test/axe'
 import { setViewport } from '@/test/viewport'
 import type { BackupArtifact } from '@/features/artifacts/types'
 import type { RestoreCleanup, RestoreTargetsResponse, RestoreView } from './types'
@@ -31,8 +32,8 @@ const artifact = {
 const targets: RestoreTargetsResponse = {
   artifactId: 'artifact-1', sourceDatabase: 'SalesDB', backupType: 'Full', sizeBytes: 1, engine: 'mssql',
   agents: [
-    { agentId: 'agent-1', hostName: 'Verifier', status: 'Active', connectivity: 'online', canRestore: true, canPrecheck: true, canDiscover: true, canVerify: true, sourceEligible: true, sourceAccess: 'CentralStorage', rejectionCode: null, rejectionMessage: null },
-    { agentId: 'agent-2', hostName: 'RestoreOnly', status: 'Active', connectivity: 'online', canRestore: true, canPrecheck: true, canDiscover: true, canVerify: false, sourceEligible: true, sourceAccess: 'CentralStorage', rejectionCode: null, rejectionMessage: null },
+    { agentId: 'agent-1', hostName: 'Verifier', status: 'Active', connectivity: 'online', canRestore: true, canPrecheck: true, canDiscover: true, canVerify: true, sourceEligible: true, sourceAccess: 'CentralStorage', rejectionCode: null },
+    { agentId: 'agent-2', hostName: 'RestoreOnly', status: 'Active', connectivity: 'online', canRestore: true, canPrecheck: true, canDiscover: true, canVerify: false, sourceEligible: true, sourceAccess: 'CentralStorage', rejectionCode: null },
   ],
   targets: [{ jobId: 'job-1', jobName: 'Nightly', agentId: 'agent-1', database: 'SalesDB', target: { host: 'sql1', port: 1433, integratedSecurity: false, databaseCredentialReference: 'sql_smoke', encrypt: true, trustServerCertificate: false } }],
 }
@@ -41,11 +42,11 @@ const base: RestoreView = {
   id: 'ver-1', artifactId: 'artifact-1', replicaId: 'r1', agentId: 'agent-1', databaseName: 'bp_verify_ab12', status: 'Succeeded',
   mode: 'NewDatabase', overwritePolicy: 'Forbidden', sourceAccess: 'CentralStorage', purpose: 'Verification',
   target: targets.targets[0]!.target, options: { terminateActiveConnections: false, verifyChecksum: false, verifyBackup: false }, createdAt: '2026-10-08T12:10:00Z', startedAt: '2026-10-08T12:10:05Z', completedAt: '2026-10-08T12:10:35Z',
-  cancellationRequestedAt: null, failureCode: null, reason: null, targetState: 'NotModified', targetStateSummary: null,
+  cancellationRequestedAt: null, failureCode: null, targetState: 'NotModified',
   progress: { stage: 'Completed', percent: 100, at: null }, replicaPinned: false, result: null, attempts: [],
   verificationOutcome: 'Restored',
 }
-const cleanupOf = (patch: Partial<RestoreCleanup>): RestoreCleanup => ({ kind: 'VerificationDatabase', state: 'Completed', databaseName: 'bp_verify_ab12', attempts: 1, nextAttemptAt: null, lastFailureCode: null, reason: null, needsAttention: false, canRequest: false, retainedUntil: null, ...patch })
+const cleanupOf = (patch: Partial<RestoreCleanup>): RestoreCleanup => ({ kind: 'VerificationDatabase', state: 'Completed', databaseName: 'bp_verify_ab12', attempts: 1, nextAttemptAt: null, lastFailureCode: null, needsAttention: false, canRequest: false, retainedUntil: null, ...patch })
 const withResult = (restore: RestoreView, passed = true): RestoreView => ({ ...restore, result: { preCheck: [], warnings: [], verification: {
   checks: [{ checkId: 'database-online', status: 'Passed', reasonCode: 'ok', message: 'Online.' }, { checkId: 'integrity', status: passed ? 'Passed' : 'Failed', reasonCode: 'x', message: 'Integrity message.' }],
   userTableCount: 4, readableTableCount: 4, cleanup: 'Dropped', cleanupReasonCode: null,
@@ -199,13 +200,12 @@ describe('restore verification detail', () => {
     setViewport(true)
   })
 
-  it('labels the server message of a rollback copy as such', async () => {
-    vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...base, purpose: 'Execution', cleanup: cleanupOf({ kind: 'RollbackCopy', state: 'Retained', reason: 'locked' }) })
+  it('shows the cleanup failure sentence with its code in copyable technical details', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...base, purpose: 'Execution', cleanup: cleanupOf({ kind: 'RollbackCopy', state: 'Retained', lastFailureCode: 'database-in-use' }) })
     renderDetail()
     fireEvent.click(await screen.findByRole('button', { name: 'Teknik ayrıntılar' }))
     const panel = screen.getByRole('region', { name: 'Teknik ayrıntılar' })
-    expect(panel).toHaveTextContent(/(Rollback|Geri alma) kopyası sunucu mesajı: locked/)
-    expect(panel).not.toHaveTextContent('Geçici veritabanı sunucu mesajı')
+    expect(panel).toHaveTextContent('Hata kodu: Veritabanında hâlâ etkin oturumlar var. (database-in-use)')
   })
 
   it('names a differing database status beside the target state', async () => {
@@ -228,13 +228,21 @@ describe('restore verification detail', () => {
     expect(screen.queryByText('Sonuç')).not.toBeInTheDocument()
   })
 
-  it('keeps the server reason in copyable technical details', async () => {
-    vi.mocked(RestoreApi.getRestore).mockResolvedValue(withResult({ ...base, status: 'Failed', verificationOutcome: 'Failed', failureCode: 'VerificationFailed', reason: 'The backup restored, but checks failed.', cleanup: cleanupOf({}) }, false))
+  it('has no axe violations on the restore detail page', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...base, status: 'Failed', verificationOutcome: 'Failed', failureCode: 'VerificationFailed', cleanup: cleanupOf({ state: 'Pending', canRequest: true, lastFailureCode: 'database-in-use' }) })
+    const { container } = renderDetail()
+    await screen.findByRole('heading', { level: 1, name: /Doğrulama denemesi/ })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' }).at(-1)!)
+    expect(await axeViolations(container)).toEqual([])
+  })
+
+  it('keeps the verification failure code in copyable technical details', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue(withResult({ ...base, status: 'Failed', verificationOutcome: 'Failed', failureCode: 'VerificationFailed', cleanup: cleanupOf({}) }, false))
     renderDetail()
     await screen.findByRole('heading', { level: 1, name: /Doğrulama denemesi/ })
-    expect(screen.queryByText('The backup restored, but checks failed.')).not.toBeInTheDocument()
+    expect(screen.queryByText('VerificationFailed')).not.toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' })[0]!)
-    expect(await screen.findByText('The backup restored, but checks failed.')).toBeInTheDocument()
+    expect(await screen.findByText('VerificationFailed')).toBeInTheDocument()
     expect(screen.getByText('Başarısız', { selector: 'li span.font-medium' })).toBeInTheDocument()
     expect(screen.queryByText(/Hedef veritabanını kontrol edin/)).not.toBeInTheDocument()
   })

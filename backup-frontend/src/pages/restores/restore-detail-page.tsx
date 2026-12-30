@@ -32,7 +32,7 @@ import { canCancelRestore, databaseStateLabel, isActiveRestore, precheckLabel, v
 import type { RestorePrefill, RestoreStatus, RestoreView } from '@/features/restores/types'
 import { useTenant } from '@/features/tenancy/use-tenant'
 import { formatDateTime, formatDuration, formatPercent } from '@/lib/format'
-import { actionLabel, describeFailure } from '@/lib/api/failure-messages'
+import { actionLabel, describeFailure, failureMessage } from '@/lib/api/failure-messages'
 import { useLargeScreen } from '@/hooks/use-large-screen'
 import { useVisibleTab } from '@/hooks/use-visible-tab'
 import { statusLabel } from '@/lib/status'
@@ -115,7 +115,6 @@ function technicalItems(restore: RestoreView): TechnicalItem[] {
     ...(restore.effectiveTargetTime ? [{ label: restore.status === 'Succeeded' ? tx('Geri yüklenen an (UTC)') : tx('Geri yükleme anı (UTC)'), value: restore.effectiveTargetTime }] : []),
     ...(restore.parts ?? []).filter(part => part.outcome === 'Failed' && part.firstLsn != null && part.lastLsn != null)
       .map(part => ({ label: tx('{0}. parça LSN aralığı', { '0': part.ordinal }), value: `${part.firstLsn} - ${part.lastLsn}` })),
-    ...(restore.reason ? [{ label: tx('Sunucu mesajı'), value: restore.reason }] : []),
     ...(restore.targetState ? [{ label: tx('Hedef durumu kodu'), value: restore.targetState }] : []),
     { label: tx('Kaynak erişimi'), value: restore.sourceAccess === 'AgentLocal' ? tx('Yedekleme bilgisayarındaki kopya') : tx('Merkezi depolama') },
     { label: tx('Kopya koruması'), value: restore.replicaPinned ? tx('Geri yükleme için silmeye karşı korunuyor') : tx('Geri yükleme koruması sona erdi') },
@@ -123,7 +122,7 @@ function technicalItems(restore: RestoreView): TechnicalItem[] {
     ...(restore.cancellationRequestedAt ? [{ label: tx('İptal isteği'), value: formatDateTime(restore.cancellationRequestedAt) }] : []),
     { label: tx('Deneme sayısı'), value: String(restore.attempts.length) },
     ...(restore.purpose === 'Verification' ? (restore.result?.verification?.checks ?? []).filter(check => check.message).map(check => ({ label: verificationCheckLabel(check.checkId), value: check.message })) : []),
-    ...(restore.cleanup?.reason && restore.cleanup.state !== 'Completed' ? [{ label: restore.cleanup.kind === 'RollbackCopy' ? tx('Rollback kopyası sunucu mesajı') : tx('Geçici Database sunucu mesajı'), value: restore.cleanup.reason }] : []),
+    ...(restore.cleanup?.lastFailureCode && restore.cleanup.state !== 'Completed' ? [{ label: tx('Hata kodu'), value: `${failureMessage(restore.cleanup.lastFailureCode, 'restore')} (${restore.cleanup.lastFailureCode})` }] : []),
     ...(restore.result ? technicalChecks(dedupeChecks(restore.result.preCheck ?? [])) : []),
     ...(restore.result?.warnings?.map((warning, index) => ({ label: index === 0 ? warning.code : `${warning.code} (${index + 1})`, value: restoreWarningText(warning) ?? (warning.message || safeRestoreCode(warning.code)) })) ?? []),
   ]

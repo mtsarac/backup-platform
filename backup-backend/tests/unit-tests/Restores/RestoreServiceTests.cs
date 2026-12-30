@@ -22,7 +22,6 @@ public sealed class RestoreServiceTests
     private static readonly Guid AttemptId = Guid.Parse("dddddddd-0000-0000-0000-000000000004");
     private static readonly Guid LeaseToken = Guid.Parse("eeeeeeee-0000-0000-0000-000000000005");
     private static readonly Guid User = Guid.Parse("ffffffff-0000-0000-0000-000000000006");
-    private static readonly string GenericReason = "The restore could not complete because of an internal error.";
 
     private sealed class Harness
     {
@@ -90,7 +89,6 @@ public sealed class RestoreServiceTests
         Assert.Null(result.Restore.Result);
         Assert.Null(result.Code);
         Assert.Null(result.Detail);
-        Assert.Null(result.Message);
     }
 
     [Fact]
@@ -107,13 +105,12 @@ public sealed class RestoreServiceTests
         Assert.Equal(RestoreStatus.Succeeded, result.Restore.Status);
         Assert.Null(result.Restore.Result);
         Assert.Null(result.Code);
-        Assert.Null(result.Message);
     }
 
     [Theory]
     [InlineData(RestoreCreateOutcome.ArtifactNotFound, RestoreStartOutcome.ArtifactNotFound)]
     [InlineData(RestoreCreateOutcome.AgentNotFound, RestoreStartOutcome.AgentNotFound)]
-    public async Task ANotFoundOutcomeCarriesNoCodeAndNoMessage(RestoreCreateOutcome created, RestoreStartOutcome expected)
+    public async Task ANotFoundOutcomeCarriesNoCode(RestoreCreateOutcome created, RestoreStartOutcome expected)
     {
         var h = new Harness();
         h.Store.OnCreate = _ => new RestoreCreateResult(created);
@@ -124,14 +121,13 @@ public sealed class RestoreServiceTests
         Assert.Null(result.Restore);
         Assert.Null(result.Code);
         Assert.Null(result.Detail);
-        Assert.Null(result.Message);
     }
 
     [Theory]
-    [InlineData(RestoreCreateOutcome.AgentNotActive, RestoreStartOutcome.AgentNotActive, "agent_cannot_restore", "agent_not_active", "not active")]
-    [InlineData(RestoreCreateOutcome.AgentCannotRestore, RestoreStartOutcome.AgentCannotRestore, "agent_cannot_restore", "capability_not_supported", "restore")]
-    [InlineData(RestoreCreateOutcome.IdempotencyConflict, RestoreStartOutcome.IdempotencyConflict, "idempotency_conflict", null, "Idempotency-Key")]
-    public async Task ARefusedStartCarriesItsCodeItsDetailAndItsMessage(RestoreCreateOutcome created, RestoreStartOutcome expected, string code, string? detail, string messageFragment)
+    [InlineData(RestoreCreateOutcome.AgentNotActive, RestoreStartOutcome.AgentNotActive, "agent_cannot_restore", "agent_not_active")]
+    [InlineData(RestoreCreateOutcome.AgentCannotRestore, RestoreStartOutcome.AgentCannotRestore, "agent_cannot_restore", "capability_not_supported")]
+    [InlineData(RestoreCreateOutcome.IdempotencyConflict, RestoreStartOutcome.IdempotencyConflict, "idempotency_conflict", null)]
+    public async Task ARefusedStartCarriesItsCodeAndDetail(RestoreCreateOutcome created, RestoreStartOutcome expected, string code, string? detail)
     {
         var h = new Harness();
         h.Store.OnCreate = _ => new RestoreCreateResult(created);
@@ -141,7 +137,6 @@ public sealed class RestoreServiceTests
         Assert.Equal(expected, result.Outcome);
         Assert.Equal(code, result.Code);
         Assert.Equal(detail, result.Detail);
-        Assert.Contains(messageFragment, result.Message);
         Assert.Null(result.Restore);
     }
 
@@ -158,7 +153,7 @@ public sealed class RestoreServiceTests
 
     [Theory]
     [MemberData(nameof(RejectionCodes))]
-    public async Task ARejectedSourceIsReportedWithItsSnakeCaseCodeAndItsFixedMessage(RestoreSourceRejection rejection, string code)
+    public async Task ARejectedSourceIsReportedWithItsSnakeCaseCode(RestoreSourceRejection rejection, string code)
     {
         var h = new Harness();
         h.Store.OnCreate = _ => new RestoreCreateResult(RestoreCreateOutcome.SourceRejected, Rejection: rejection);
@@ -167,34 +162,9 @@ public sealed class RestoreServiceTests
 
         Assert.Equal(RestoreStartOutcome.SourceRejected, result.Outcome);
         Assert.Equal(code, result.Code);
-        Assert.Equal(RestoreService.RejectionMessage(rejection), result.Message);
         Assert.Null(result.Detail);
         Assert.Null(result.Restore);
     }
-
-    [Fact]
-    public void EveryRejectionHasItsOwnNonEmptyMessage()
-    {
-        var rejections = Enum.GetValues<RestoreSourceRejection>();
-        var messages = rejections.Select(RestoreService.RejectionMessage).ToArray();
-
-        Assert.All(messages, message => Assert.False(string.IsNullOrWhiteSpace(message)));
-        Assert.Equal(messages.Length, messages.Distinct().Count());
-    }
-
-    [Fact]
-    public void AnAgentTransferRejectionExplainsThatTransferringBetweenAgentsIsNotSupported()
-    {
-        var message = RestoreService.RejectionMessage(RestoreSourceRejection.AgentTransferRequired);
-        Assert.Contains("Transferring a backup between agents is not supported", message);
-        Assert.Contains("central storage", message);
-    }
-
-
-    [Fact]
-    public void AnUnknownRejectionFallsBackToTheNoAccessibleReplicaMessage() =>
-        Assert.Equal(RestoreService.RejectionMessage(RestoreSourceRejection.NoAccessibleReplica), RestoreService.RejectionMessage((RestoreSourceRejection)99));
-
 
     [Fact]
     public async Task TheStoreReceivesAFullyValidatedCommand()
@@ -627,87 +597,10 @@ public sealed class RestoreServiceTests
         .Where(field => field.IsLiteral && field.FieldType == typeof(string))
         .Select(field => (string)field.GetRawConstantValue()!);
 
-    private static List<string> AllFailureCodeConstants() =>
-        Declared(typeof(RestoreFailureCodes)).Union(Declared(typeof(RestoreAgentFailureCodes))).ToList();
-
     [Fact]
     public void EveryDeclaredAgentCodeExceptCancelledIsReportable() => Assert.Equal(
         Declared(typeof(RestoreAgentFailureCodes)).Where(code => code != RestoreAgentFailureCodes.Cancelled).Order(StringComparer.Ordinal),
         RestoreAgentFailureCodes.Reportable.Order(StringComparer.Ordinal));
-
-    public static TheoryData<string> FailureCodesExceptInternalError
-    {
-        get
-        {
-            var data = new TheoryData<string>();
-            foreach (var code in AllFailureCodeConstants().Where(code => code != RestoreAgentFailureCodes.InternalError)) data.Add(code);
-            return data;
-        }
-    }
-
-
-    [Theory]
-    [MemberData(nameof(FailureCodesExceptInternalError))]
-    public void EveryFailureCodeHasItsOwnSpecificSentence(string code)
-    {
-        var reason = RestoreService.Reason(code);
-
-        Assert.False(string.IsNullOrWhiteSpace(reason));
-        Assert.NotEqual(GenericReason, reason);
-        Assert.EndsWith(".", reason);
-        Assert.DoesNotContain("internal error", reason, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public void NoTwoFailureCodesShareASentence()
-    {
-        var specific = AllFailureCodeConstants().Where(code => code != RestoreAgentFailureCodes.InternalError).Select(code => RestoreService.Reason(code)).ToArray();
-        Assert.Equal(specific.Length, specific.Distinct().Count());
-    }
-
-    [Fact]
-    public void InternalErrorAndAnyUnknownCodeShareTheGenericInternalErrorSentence()
-    {
-        Assert.Equal(GenericReason, RestoreService.Reason(RestoreAgentFailureCodes.InternalError));
-        Assert.Equal(GenericReason, RestoreService.Reason("SomethingTheBackendNeverHeardOf"));
-        Assert.Equal(GenericReason, RestoreService.Reason(""));
-        Assert.Equal(GenericReason, RestoreService.Reason("sqlrestorefailed"));
-    }
-
-    [Fact]
-    public void NoCodeMeansNoReason() => Assert.Null(RestoreService.Reason(null));
-
-    [Fact]
-    public void HostKeyMismatchNamesTheHostKey()
-    {
-        Assert.Contains("host key", RestoreService.Reason("StorageHostKeyMismatch")!, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public void TheBackendOnlyOutcomesExplainThemselves()
-    {
-        Assert.Equal("The restore was cancelled.", RestoreService.Reason(RestoreFailureCodes.Cancelled));
-        Assert.Contains("lease expired", RestoreService.Reason(RestoreFailureCodes.AgentLost));
-        Assert.Contains("without touching the target", RestoreService.Reason(RestoreFailureCodes.NotClaimed));
-    }
-
-    [Fact]
-    public void NoTargetStateMeansNoSummary() => Assert.Null(RestoreService.TargetStateSummary(null));
-
-    [Fact]
-    public void EveryTargetStateHasItsOwnSummary()
-    {
-        var summaries = Enum.GetValues<RestoreTargetState>().Select(state => RestoreService.TargetStateSummary(state)).ToArray();
-        Assert.All(summaries, summary => Assert.False(string.IsNullOrWhiteSpace(summary)));
-        Assert.Equal(4, summaries.Distinct().Count());
-        Assert.Equal("The target server was not modified.", RestoreService.TargetStateSummary(RestoreTargetState.NotModified));
-        Assert.Equal("The restored database is online.", RestoreService.TargetStateSummary(RestoreTargetState.Online));
-        Assert.Contains("could not be established", RestoreService.TargetStateSummary(RestoreTargetState.Unknown));
-    }
-
-    [Fact]
-    public void AnUndefinedTargetStateIsTreatedAsUnknownNeverAsHealthy() =>
-        Assert.Equal(RestoreService.TargetStateSummary(RestoreTargetState.Unknown), RestoreService.TargetStateSummary((RestoreTargetState)99));
 
 
     private static (RestoreOperation Operation, BackupReplica Replica, RestoreClaim Claim) Claimed(bool agentLocal = false, RestoreOptions? options = null)
@@ -893,9 +786,7 @@ public sealed class RestoreServiceTests
         Assert.Null(view.CompletedAt);
         Assert.Null(view.CancellationRequestedAt);
         Assert.Null(view.FailureCode);
-        Assert.Null(view.Reason);
         Assert.Null(view.TargetState);
-        Assert.Null(view.TargetStateSummary);
         Assert.Equal(new RestoreProgressView(null, null, null), view.Progress);
         Assert.True(view.ReplicaPinned);
         Assert.Null(view.Result);
@@ -909,7 +800,6 @@ public sealed class RestoreServiceTests
         Assert.Null(attempt.StartedAt);
         Assert.Null(attempt.CompletedAt);
         Assert.Null(attempt.FailureCode);
-        Assert.Null(attempt.Reason);
         Assert.Null(attempt.TargetState);
         Assert.Null(attempt.ProgressStage);
     }
@@ -928,7 +818,6 @@ public sealed class RestoreServiceTests
         Assert.Equal(new RestoreProgressView(RestoreStages.Restoring, 42.5, Now.AddSeconds(30)), view.Progress);
         Assert.True(view.ReplicaPinned);
         Assert.Null(view.TargetState);
-        Assert.Null(view.TargetStateSummary);
         var attempt = Assert.Single(view.Attempts);
         Assert.Equal(RestoreStatus.Running, attempt.Status);
         Assert.Equal(Now, attempt.LeasedAt);
@@ -946,9 +835,7 @@ public sealed class RestoreServiceTests
 
         Assert.Equal(RestoreStatus.Succeeded, view.Status);
         Assert.Equal(RestoreTargetState.Online, view.TargetState);
-        Assert.Equal("The restored database is online.", view.TargetStateSummary);
         Assert.Null(view.FailureCode);
-        Assert.Null(view.Reason);
         Assert.Equal(Now.AddMinutes(1), view.CompletedAt);
         Assert.False(view.ReplicaPinned);
         Assert.Equal(new RestoreProgressView(RestoreStages.Completed, 100, Now.AddMinutes(1)), view.Progress);
@@ -980,20 +867,17 @@ public sealed class RestoreServiceTests
     }
 
     [Fact]
-    public void AFailedRestoreShowsItsCodeASentenceAndWhatWasLeftOnTheTarget()
+    public void AFailedRestoreShowsItsCodeAndWhatWasLeftOnTheTarget()
     {
         var operation = Terminal(new RestoreCompletion(RestoreStatus.Failed, RestoreAgentFailureCodes.SqlRestoreFailed, RestoreTargetState.PartiallyRestored, null));
         var view = RestoreService.ToView(operation, includeResult: true);
 
         Assert.Equal(RestoreStatus.Failed, view.Status);
         Assert.Equal("SqlRestoreFailed", view.FailureCode);
-        Assert.Equal(RestoreService.Reason(RestoreAgentFailureCodes.SqlRestoreFailed), view.Reason);
         Assert.Equal(RestoreTargetState.PartiallyRestored, view.TargetState);
-        Assert.Equal(RestoreService.TargetStateSummary(RestoreTargetState.PartiallyRestored), view.TargetStateSummary);
         Assert.False(view.ReplicaPinned);
         var attempt = Assert.Single(view.Attempts);
         Assert.Equal("SqlRestoreFailed", attempt.FailureCode);
-        Assert.Equal(view.Reason, attempt.Reason);
         Assert.Equal(RestoreTargetState.PartiallyRestored, attempt.TargetState);
         Assert.Equal(RestoreStages.Failed, view.Progress.Stage);
     }
@@ -1007,9 +891,7 @@ public sealed class RestoreServiceTests
 
         Assert.Equal(RestoreStatus.Cancelled, view.Status);
         Assert.Equal("Cancelled", view.FailureCode);
-        Assert.Equal("The restore was cancelled.", view.Reason);
         Assert.Equal(RestoreTargetState.NotModified, view.TargetState);
-        Assert.Equal("The target server was not modified.", view.TargetStateSummary);
         Assert.Equal(Now.AddSeconds(30), view.CancellationRequestedAt);
         Assert.Equal(Now.AddSeconds(30), view.CompletedAt);
         Assert.False(view.ReplicaPinned);
@@ -1033,7 +915,7 @@ public sealed class RestoreServiceTests
     }
 
     [Fact]
-    public void AnAgentLostRestoreShowsAnUnknownTargetAndTheLeaseSentence()
+    public void AnAgentLostRestoreShowsAnUnknownTargetAndTheLeaseCode()
     {
         var operation = Running(out _);
         operation.Expire(Now + Lease);
@@ -1041,19 +923,16 @@ public sealed class RestoreServiceTests
 
         Assert.Equal(RestoreStatus.AgentLost, view.Status);
         Assert.Equal("AgentLost", view.FailureCode);
-        Assert.Equal(RestoreService.Reason(RestoreFailureCodes.AgentLost), view.Reason);
         Assert.Equal(RestoreTargetState.Unknown, view.TargetState);
-        Assert.Equal(RestoreService.TargetStateSummary(RestoreTargetState.Unknown), view.TargetStateSummary);
         Assert.False(view.ReplicaPinned);
         var attempt = Assert.Single(view.Attempts);
         Assert.Equal(RestoreStatus.AgentLost, attempt.Status);
         Assert.Equal("AgentLost", attempt.FailureCode);
-        Assert.Equal(view.Reason, attempt.Reason);
         Assert.Equal(RestoreTargetState.Unknown, attempt.TargetState);
     }
 
     [Fact]
-    public void AnUnclaimedRestoreShowsTheNotClaimedSentence()
+    public void AnUnclaimedRestoreShowsTheNotClaimedCode()
     {
         var operation = Queued();
         operation.ExpireUnclaimed(Now + TimeSpan.FromHours(1), TimeSpan.FromHours(1));
@@ -1061,7 +940,6 @@ public sealed class RestoreServiceTests
 
         Assert.Equal(RestoreStatus.Cancelled, view.Status);
         Assert.Equal("NotClaimed", view.FailureCode);
-        Assert.Equal(RestoreService.Reason(RestoreFailureCodes.NotClaimed), view.Reason);
         Assert.Equal(RestoreTargetState.NotModified, view.TargetState);
         Assert.Null(view.CancellationRequestedAt);
     }
@@ -1162,7 +1040,6 @@ public sealed class RestoreServiceTests
         var admitted = RestoreSourceEvaluator.Evaluate(full, fullReplica, AgentId.New(), Now);
 
         Assert.Equal(RestoreSourceRejection.BackupTypeUnsupported, rejected.Rejection);
-        Assert.Contains("chain restore", RestoreService.RejectionMessage(rejected.Rejection!.Value), StringComparison.OrdinalIgnoreCase);
         Assert.True(admitted.Eligible);
     }
 }
