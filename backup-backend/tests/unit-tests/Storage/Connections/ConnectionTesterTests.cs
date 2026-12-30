@@ -148,20 +148,6 @@ public sealed class ConnectionTesterTests : IDisposable
     }
 
     [Fact]
-    public async Task ACapacityQueryCapabilityAloneNeverMakesTheProbeSucceed()
-    {
-        var provider = new ScriptedProvider([StorageCapabilityIds.Delete, StorageCapabilityIds.CapacityQuery])
-        {
-            OnPut = _ => throw new StorageException(StorageFailureKind.Io, "write failed")
-        };
-
-        var result = await Run(provider);
-
-        Assert.Equal(StorageTestStatus.Failed, result.Status);
-        Assert.Equal(StorageTestCodes.IoError, result.Code);
-    }
-
-    [Fact]
     public async Task TheTesterAsksTheResolverForTheConnectionsTenantAndTheCentralStorage()
     {
         var resolver = new FixedResolver(RealProvider());

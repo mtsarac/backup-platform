@@ -4,7 +4,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using BackupPlatform.Agent.Core.Updates;
 using BackupPlatform.Contracts.Agents;
-using BackupPlatform.Encryption;
+using BackupPlatform.Tests.Support;
 using Xunit;
 
 namespace BackupPlatform.UnitTests.Agents;
@@ -19,7 +19,7 @@ public sealed class AgentUpdateServiceTests : IDisposable
     public AgentUpdateServiceTests() => Directory.CreateDirectory(_root);
     public void Dispose() { _key.Dispose(); Directory.Delete(_root, true); }
 
-    private AgentUpdateManifest Sign(byte[] bytes, string platform = "win-x64") => AgentUpdateManifestSigner.Sign(new AgentUpdateManifestPayload
+    private AgentUpdateManifest Sign(byte[] bytes, string platform = "win-x64") => TestAgentUpdateManifestSigner.Sign(new AgentUpdateManifestPayload
     {
         Version = "2.0.0", Platform = platform,
         PackageSha256 = Convert.ToHexStringLower(SHA256.HashData(bytes)), PackageSize = bytes.Length,
@@ -90,7 +90,7 @@ public sealed class AgentUpdateServiceTests : IDisposable
         var bytes = Zip(("BackupPlatform.Agent.Host.exe", 0));
         var manifest = Sign(bytes);
         using var attacker = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var forged = AgentUpdateManifestSigner.Sign(manifest.Payload, attacker, "release");
+        var forged = TestAgentUpdateManifestSigner.Sign(manifest.Payload, attacker, "release");
         foreach (var (rejected, reason) in new[] { (forged, AgentUpdateFailure.InvalidSignature), (manifest with { KeyId = "unknown" }, AgentUpdateFailure.UntrustedKey) })
         {
             var error = await Assert.ThrowsAsync<InvalidDataException>(() => _updates.DownloadAsync(Stream.Null, Path.Combine(_root, "package"), rejected, "win-x64", Keys, default));
@@ -224,7 +224,7 @@ public sealed class AgentUpdateServiceTests : IDisposable
     public void Noncanonical_versions_are_rejected(string version)
     {
         var manifest = Sign([1]);
-        manifest = AgentUpdateManifestSigner.Sign(manifest.Payload with { Version = version }, _key, "release");
+        manifest = TestAgentUpdateManifestSigner.Sign(manifest.Payload with { Version = version }, _key, "release");
         Assert.Throws<InvalidDataException>(() => AgentUpdateService.ValidateManifest(manifest, "win-x64", Keys));
     }
 

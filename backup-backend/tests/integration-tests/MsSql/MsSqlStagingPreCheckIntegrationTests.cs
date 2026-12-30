@@ -2,7 +2,6 @@ using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.BackupProviders.MSSQL;
 using BackupPlatform.BackupProviders.MSSQL.Backup;
 using BackupPlatform.BackupProviders.MSSQL.PreChecks;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BackupPlatform.IntegrationTests.MsSql;
 
@@ -139,23 +138,5 @@ public sealed class MsSqlStagingPreCheckIntegrationTests(MsSqlFixture fixture)
             fixture.Settings, fixture.Admin, new FullBackupPreCheckRequest(fixture.Source), CancellationToken.None);
 
         Assert.DoesNotContain(report.Items, item => item.CheckId.StartsWith("staging.", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task AnExtensionStillRunsAfterTheStagingChecks()
-    {
-        var provider = new SqlServerBackupProvider(NullLogger<SqlServerBackupProvider>.Instance, [new MarkerExtension()]);
-
-        var report = await provider.PreCheckFullBackupAsync(
-            fixture.Settings, fixture.Admin, new FullBackupPreCheckRequest(fixture.Source, staging: fixture.Staging), CancellationToken.None);
-
-        Assert.Equal("extension.marker", report.Items[^1].CheckId);
-        Assert.Equal(BackupPreCheckIds.StagingDiskSpace, report.Items[^2].CheckId);
-    }
-
-    private sealed class MarkerExtension : ISqlServerPreCheckExtension
-    {
-        public Task<IReadOnlyList<BackupPreCheckItem>> CheckAsync(SqlServerPreCheckContext context, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<BackupPreCheckItem>>([new BackupPreCheckItem("extension.marker", BackupPreCheckStatus.Passed, "ok", "Marker.")]);
     }
 }

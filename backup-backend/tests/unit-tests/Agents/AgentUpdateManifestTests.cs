@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Encryption;
+using BackupPlatform.Tests.Support;
 using Xunit;
 
 namespace BackupPlatform.UnitTests.Agents;
@@ -34,7 +35,7 @@ public sealed class AgentUpdateManifestTests
             PublishedAt = DateTimeOffset.UtcNow
         };
 
-        var signedManifest = AgentUpdateManifestSigner.Sign(manifestData, ecdsa, "key-2026-v1");
+        var signedManifest = TestAgentUpdateManifestSigner.Sign(manifestData, ecdsa, "key-2026-v1");
 
         Assert.NotNull(signedManifest);
         Assert.Equal("key-2026-v1", signedManifest.KeyId);
@@ -60,7 +61,7 @@ public sealed class AgentUpdateManifestTests
             PublishedAt = DateTimeOffset.UtcNow
         };
 
-        var signedManifest = AgentUpdateManifestSigner.Sign(manifestData, ecdsa, "key-2026-v1");
+        var signedManifest = TestAgentUpdateManifestSigner.Sign(manifestData, ecdsa, "key-2026-v1");
 
         var tamperedPayload = signedManifest.Payload with { PackageSha256 = "0000000000000000000000000000000000000000000000000000000000000000" };
         var tamperedManifest = signedManifest with { Payload = tamperedPayload };

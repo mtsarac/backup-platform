@@ -34,8 +34,6 @@ internal static class SqlServerCapabilityRules
     private static readonly SqlServerVersion Sql2005 = new(9, 0, 0);
     private static readonly SqlServerVersion Sql2008 = new(10, 0, 0);
     private static readonly SqlServerVersion Sql2008R2 = new(10, 50, 0);
-    private static readonly SqlServerVersion Sql2014 = new(12, 0, 0);
-    private static readonly SqlServerVersion Sql2019 = new(15, 0, 0);
 
     public static IReadOnlyList<CapabilityRule> All { get; } =
     [
@@ -44,8 +42,6 @@ internal static class SqlServerCapabilityRules
         new(SqlServerCapabilityIds.LogBackup, Sql2005, CoreBackupRows()),
         new(SqlServerCapabilityIds.BackupChecksum, Sql2005, CoreBackupRows()),
         new(SqlServerCapabilityIds.CopyOnly, Sql2005, CoreBackupRows()),
-        new(SqlServerCapabilityIds.RestoreVerifyOnly, Sql2005, CoreBackupRows()),
-
         new(SqlServerCapabilityIds.BackupCompression, Sql2008,
         [
             Managed(),
@@ -54,22 +50,6 @@ internal static class SqlServerCapabilityRules
             Unverified(SqlServerEngineEdition.Standard),
             Unsupported(SqlServerEngineEdition.Express, SqlServerCapabilityReasons.EditionNotSupported,
                 "This edition cannot create compressed backups.")
-        ]),
-
-        new(SqlServerCapabilityIds.BackupEncryption, Sql2014,
-        [
-            Managed(),
-            Supported(SqlServerEngineEdition.Enterprise),
-            Unverified(SqlServerEngineEdition.Standard),
-            Unverified(SqlServerEngineEdition.Express)
-        ]),
-
-        new(SqlServerCapabilityIds.TransparentDataEncryption, Sql2008,
-        [
-            Supported(SqlServerEngineEdition.Enterprise),
-            Supported(SqlServerEngineEdition.Standard, SqlServerEditionFamily.Standard, Sql2019),
-            Unverified(SqlServerEngineEdition.Standard),
-            Unverified(SqlServerEngineEdition.Express)
         ])
     ];
 

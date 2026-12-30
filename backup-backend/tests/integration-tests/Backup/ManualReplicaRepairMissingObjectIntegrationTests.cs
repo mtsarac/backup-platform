@@ -24,7 +24,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
         Assert.Equal(ReplicaRepairFailureCodes.AlreadyVerified, refused.Code);
 
         var toDrive = await repairs.StartRepairAsync(tenant, setup.Artifact.Id, new(StorageConnectionId: setup.Drive.Id), null, default);
-        Assert.NotEqual("Succeeded", (await repairs.ExecuteRepairAsync(tenant, setup.Artifact.Id, toDrive.Operation!.Id))!.Status);
+        Assert.NotEqual("Succeeded", (await ExecuteAsync(repairs, setup.RepairStore, tenant, setup.Artifact.Id, toDrive.Operation!.Id))!.Status);
 
         await using (var context = fixture.CreatePlatformContext())
         {
@@ -34,7 +34,7 @@ public sealed partial class ManualReplicaRepairIntegrationTests
 
         var rebuilt = await repairs.StartRepairAsync(tenant, setup.Artifact.Id, new(StorageConnectionId: setup.Central.Id), null, default);
         Assert.True(rebuilt.Success, rebuilt.Message);
-        Assert.Equal("Succeeded", (await repairs.ExecuteRepairAsync(tenant, setup.Artifact.Id, rebuilt.Operation!.Id))!.Status);
+        Assert.Equal("Succeeded", (await ExecuteAsync(repairs, setup.RepairStore, tenant, setup.Artifact.Id, rebuilt.Operation!.Id))!.Status);
 
         await using var verify = fixture.CreatePlatformContext();
         var artifact = await verify.BackupArtifacts.Include(a => a.Replicas).SingleAsync(a => a.Id == setup.Artifact.Id);

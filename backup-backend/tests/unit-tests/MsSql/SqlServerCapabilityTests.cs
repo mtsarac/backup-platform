@@ -12,8 +12,7 @@ public sealed class SqlServerCapabilityTests
         SqlServerCapabilityIds.DifferentialBackup,
         SqlServerCapabilityIds.LogBackup,
         SqlServerCapabilityIds.BackupChecksum,
-        SqlServerCapabilityIds.CopyOnly,
-        SqlServerCapabilityIds.RestoreVerifyOnly
+        SqlServerCapabilityIds.CopyOnly
     ];
 
     [Fact]
@@ -21,11 +20,8 @@ public sealed class SqlServerCapabilityTests
     {
         var set = SqlServerCapabilityEvaluator.EvaluateInstance(MsSqlTestData.Instance());
 
-        Assert.Equal(9, set.Count);
-        foreach (var id in CoreIds.Concat([
-            SqlServerCapabilityIds.BackupCompression,
-            SqlServerCapabilityIds.BackupEncryption,
-            SqlServerCapabilityIds.TransparentDataEncryption]))
+        Assert.Equal(6, set.Count);
+        foreach (var id in CoreIds.Concat([SqlServerCapabilityIds.BackupCompression]))
         {
             Assert.True(set.TryGet(id, out _), id.Value);
         }
@@ -46,11 +42,6 @@ public sealed class SqlServerCapabilityTests
     {
         var modern = SqlServerCapabilityEvaluator.EvaluateInstance(MsSqlTestData.Instance("16.0.1000.6", "Standard Edition (64-bit)", 2));
         Assert.Equal(DatabaseCapabilitySupport.Supported, modern.SupportOf(SqlServerCapabilityIds.BackupCompression));
-        Assert.Equal(DatabaseCapabilitySupport.Supported, modern.SupportOf(SqlServerCapabilityIds.TransparentDataEncryption));
-        Assert.Equal(DatabaseCapabilitySupport.Unknown, modern.SupportOf(SqlServerCapabilityIds.BackupEncryption));
-
-        var sql2017 = SqlServerCapabilityEvaluator.EvaluateInstance(MsSqlTestData.Instance("14.0.3000.1", "Standard Edition (64-bit)", 2));
-        AssertCapability(sql2017, SqlServerCapabilityIds.TransparentDataEncryption, DatabaseCapabilitySupport.Unsupported, SqlServerCapabilityReasons.VersionTooOld);
 
         var sql2008 = SqlServerCapabilityEvaluator.EvaluateInstance(MsSqlTestData.Instance("10.0.6000.1", "Standard Edition (64-bit)", 2));
         AssertCapability(sql2008, SqlServerCapabilityIds.BackupCompression, DatabaseCapabilitySupport.Unsupported, SqlServerCapabilityReasons.VersionTooOld);
@@ -67,7 +58,6 @@ public sealed class SqlServerCapabilityTests
         {
             var set = SqlServerCapabilityEvaluator.EvaluateInstance(MsSqlTestData.Instance("16.0.1000.6", edition, 2));
             AssertCapability(set, SqlServerCapabilityIds.BackupCompression, DatabaseCapabilitySupport.Unknown, SqlServerCapabilityReasons.EditionUnverified);
-            AssertCapability(set, SqlServerCapabilityIds.TransparentDataEncryption, DatabaseCapabilitySupport.Unknown, SqlServerCapabilityReasons.EditionUnverified);
             Assert.Equal(DatabaseCapabilitySupport.Supported, set.SupportOf(SqlServerCapabilityIds.FullBackup));
         }
     }
@@ -78,8 +68,6 @@ public sealed class SqlServerCapabilityTests
         var set = SqlServerCapabilityEvaluator.EvaluateInstance(MsSqlTestData.Instance("16.0.1000.6", "Express Edition (64-bit)", 4));
 
         AssertCapability(set, SqlServerCapabilityIds.BackupCompression, DatabaseCapabilitySupport.Unsupported, SqlServerCapabilityReasons.EditionNotSupported);
-        Assert.Equal(DatabaseCapabilitySupport.Unknown, set.SupportOf(SqlServerCapabilityIds.BackupEncryption));
-        Assert.Equal(DatabaseCapabilitySupport.Unknown, set.SupportOf(SqlServerCapabilityIds.TransparentDataEncryption));
         foreach (var id in CoreIds)
         {
             Assert.Equal(DatabaseCapabilitySupport.Supported, set.SupportOf(id));
@@ -87,11 +75,8 @@ public sealed class SqlServerCapabilityTests
     }
 
     [Fact]
-    public void FeaturesBelowTheirFirstReleaseAreUnsupported()
+    public void VersionsBeforeTheFirstSupportedReleaseAreUnsupported()
     {
-        var sql2008 = SqlServerCapabilityEvaluator.EvaluateInstance(MsSqlTestData.Instance("10.0.6000.1"));
-        AssertCapability(sql2008, SqlServerCapabilityIds.BackupEncryption, DatabaseCapabilitySupport.Unsupported, SqlServerCapabilityReasons.VersionTooOld);
-
         var sql2000 = SqlServerCapabilityEvaluator.EvaluateInstance(MsSqlTestData.Instance("8.0.2039"));
         Assert.All(sql2000, capability => Assert.Equal(DatabaseCapabilitySupport.Unsupported, capability.Support));
     }
@@ -102,7 +87,7 @@ public sealed class SqlServerCapabilityTests
         var set = SqlServerCapabilityEvaluator.EvaluateInstance(MsSqlTestData.Instance("99.0.1.1", "Standard Edition (64-bit)", 2));
 
         Assert.Equal(DatabaseCapabilitySupport.Supported, set.SupportOf(SqlServerCapabilityIds.FullBackup));
-        Assert.Equal(DatabaseCapabilitySupport.Supported, set.SupportOf(SqlServerCapabilityIds.TransparentDataEncryption));
+        Assert.Equal(DatabaseCapabilitySupport.Supported, set.SupportOf(SqlServerCapabilityIds.BackupCompression));
     }
 
     [Fact]
@@ -122,7 +107,7 @@ public sealed class SqlServerCapabilityTests
     {
         var set = SqlServerCapabilityEvaluator.EvaluateInstance(MsSqlTestData.Instance("12.0.2000.8", "SQL Azure", 5));
 
-        foreach (var id in CoreIds.Concat([SqlServerCapabilityIds.BackupCompression, SqlServerCapabilityIds.BackupEncryption]))
+        foreach (var id in CoreIds.Concat([SqlServerCapabilityIds.BackupCompression]))
         {
             AssertCapability(set, id, DatabaseCapabilitySupport.Unsupported, SqlServerCapabilityReasons.ManagedService);
         }
@@ -145,18 +130,15 @@ public sealed class SqlServerCapabilityTests
     }
 
     [Fact]
-    public void TempdbCannotBeBackedUpButStillReportsNonBackupCapabilities()
+    public void TempdbCannotBeBackedUp()
     {
         var instance = SqlServerCapabilityEvaluator.EvaluateInstance(MsSqlTestData.Instance());
         var tempdb = SqlServerCapabilityEvaluator.EvaluateDatabase(instance, MsSqlTestData.Database("tempdb", id: 2, recoveryModel: SqlServerRecoveryModel.Simple));
 
-        foreach (var capability in tempdb.Where(c => c.Id.Value.StartsWith("mssql.backup.", StringComparison.Ordinal)))
+        foreach (var capability in tempdb)
         {
             AssertCapability(tempdb, capability.Id, DatabaseCapabilitySupport.Unsupported, SqlServerCapabilityReasons.SystemDatabaseTempdb);
         }
-
-        Assert.Equal(DatabaseCapabilitySupport.Supported, tempdb.SupportOf(SqlServerCapabilityIds.RestoreVerifyOnly));
-        Assert.Equal(DatabaseCapabilitySupport.Supported, tempdb.SupportOf(SqlServerCapabilityIds.TransparentDataEncryption));
     }
 
     [Fact]

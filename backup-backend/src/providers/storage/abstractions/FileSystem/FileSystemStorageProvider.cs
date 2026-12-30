@@ -11,10 +11,8 @@ public abstract class FileSystemStorageProvider : IStorageProvider
 
     public static StorageCapabilities FileSystemCapabilities { get; } = new([
         StorageCapabilityIds.Delete,
-        StorageCapabilityIds.AtomicPublish,
         StorageCapabilityIds.Enumerate,
         StorageCapabilityIds.VerifyAbsence,
-        StorageCapabilityIds.Resume,
         StorageCapabilityIds.Read
     ]);
 

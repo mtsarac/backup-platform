@@ -276,8 +276,8 @@ public sealed class SqlServerPreCheckTests
     [Fact]
     public void UnverifiableRequestedOptionWarns()
     {
-        var request = new FullBackupPreCheckRequest("Sales", [SqlServerCapabilityIds.BackupEncryption]);
-        var facts = Healthy() with { Instance = MsSqlTestData.Instance("16.0.1000.6", "Standard Edition (64-bit)", 2) };
+        var request = new FullBackupPreCheckRequest("Sales", [SqlServerCapabilityIds.BackupCompression]);
+        var facts = Healthy() with { Instance = MsSqlTestData.Instance("16.0.1000.6", "Web Edition (64-bit)", 2) };
 
         var item = Run(facts, request).Items.Single(i => i.CheckId.StartsWith("requested.", StringComparison.Ordinal));
         Assert.Equal(BackupPreCheckStatus.Warning, item.Status);

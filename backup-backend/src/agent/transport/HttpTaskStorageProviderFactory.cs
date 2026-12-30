@@ -148,7 +148,7 @@ public sealed class HttpTaskStorageProviderFactory(
 
         public StorageProviderId Id { get; } = StorageProviderId.Central;
         public StorageTopology Topology => StorageTopology.BackendRelayed;
-        public StorageCapabilities Capabilities { get; } = new([StorageCapabilityIds.AtomicPublish, StorageCapabilityIds.ServerSideChecksum, StorageCapabilityIds.Resume]);
+        public StorageCapabilities Capabilities { get; } = StorageCapabilities.None;
 
         public async Task<StorageObjectMetadata> PutAsync(StorageObjectKey key, Stream content, StoragePutOptions options,
             IProgress<long>? progress, CancellationToken cancellationToken)
@@ -281,7 +281,7 @@ public sealed class HttpTaskStorageProviderFactory(
         public StorageProviderId Id { get; } = new(providerType);
         public StorageTopology Topology => StorageTopology.BackendRelayed;
         public StorageCapabilities Capabilities { get; } = new([StorageCapabilityIds.Read, StorageCapabilityIds.Delete,
-            StorageCapabilityIds.AtomicPublish, StorageCapabilityIds.VerifyAbsence]);
+            StorageCapabilityIds.VerifyAbsence]);
 
         public async Task<StorageObjectMetadata> PutAsync(StorageObjectKey key, Stream content, StoragePutOptions options,
             IProgress<long>? progress, CancellationToken cancellationToken)
@@ -429,7 +429,7 @@ public sealed class HttpTaskStorageProviderFactory(
         public StorageProviderId Id => _targetProvider?.Id ?? new(providerType);
         public StorageTopology Topology => StorageTopology.AgentDirect;
         public StorageCapabilities Capabilities => _targetProvider?.Capabilities ?? new([
-            StorageCapabilityIds.Read, StorageCapabilityIds.Delete, StorageCapabilityIds.AtomicPublish, StorageCapabilityIds.VerifyAbsence]);
+            StorageCapabilityIds.Read, StorageCapabilityIds.Delete, StorageCapabilityIds.VerifyAbsence]);
 
         public async Task<StorageObjectMetadata> PutAsync(StorageObjectKey key, Stream content, StoragePutOptions options,
             IProgress<long>? progress, CancellationToken cancellationToken)

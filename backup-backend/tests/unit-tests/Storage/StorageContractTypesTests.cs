@@ -95,12 +95,12 @@ public sealed class StorageContractTypesTests
     [Fact]
     public void CapabilitiesSupportExactlyWhatIsListed()
     {
-        var capabilities = new StorageCapabilities([StorageCapabilityIds.Delete, StorageCapabilityIds.AtomicPublish, StorageCapabilityIds.Delete]);
+        var capabilities = new StorageCapabilities([StorageCapabilityIds.Delete, StorageCapabilityIds.Read, StorageCapabilityIds.Delete]);
 
         Assert.Equal(2, capabilities.Count);
         Assert.True(capabilities.Supports(StorageCapabilityIds.Delete));
-        Assert.True(capabilities.Supports(new StorageCapabilityId("storage.atomic-publish")));
-        Assert.False(capabilities.Supports(StorageCapabilityIds.ServerSideChecksum));
+        Assert.True(capabilities.Supports(new StorageCapabilityId("storage.read")));
+        Assert.False(capabilities.Supports(StorageCapabilityIds.VerifyAbsence));
         Assert.Throws<ArgumentNullException>(() => capabilities.Supports(null!));
         Assert.Throws<ArgumentNullException>(() => new StorageCapabilities(null!));
     }

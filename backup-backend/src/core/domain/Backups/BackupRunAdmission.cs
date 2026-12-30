@@ -18,8 +18,7 @@ public enum BackupRunAdmissionOutcome
 {
     Admitted = 1,
     Refused,
-    NoChainSkipped,
-    AnchorLost
+    NoChainSkipped
 }
 
 public sealed record BackupRunAdmissionDecision
@@ -37,7 +36,6 @@ public sealed record BackupRunAdmissionDecision
     public static BackupRunAdmissionDecision Admitted { get; } = new(BackupRunAdmissionOutcome.Admitted, null);
     public static BackupRunAdmissionDecision Refused(string code) => new(BackupRunAdmissionOutcome.Refused, code);
     public static BackupRunAdmissionDecision NoChainSkipped() => new(BackupRunAdmissionOutcome.NoChainSkipped, BackupOccurrenceReasons.NoActiveChain);
-    public static BackupRunAdmissionDecision AnchorLost() => new(BackupRunAdmissionOutcome.AnchorLost, BackupAdmissionDenialCodes.ChainAnchorMissing);
 }
 
 public static class BackupRunAdmission
@@ -45,14 +43,6 @@ public static class BackupRunAdmission
     public static BackupRunAdmissionDecision DecideForManualRun(BackupRunAdmissionFacts facts) => Decide(facts, scheduled: false);
 
     public static BackupRunAdmissionDecision DecideForScheduledOccurrence(BackupRunAdmissionFacts facts) => Decide(facts, scheduled: true);
-
-    public static BackupRunAdmissionDecision DecideForCompletion(BackupRunAdmissionFacts facts)
-    {
-        ArgumentNullException.ThrowIfNull(facts);
-        return facts.BackupType != BackupTypes.Full && !facts.HasActiveChain
-            ? BackupRunAdmissionDecision.AnchorLost()
-            : BackupRunAdmissionDecision.Admitted;
-    }
 
     public static bool IsChainPlan(IEnumerable<BackupPlanEntry> entries) => BackupPlan.IsChainPlan(entries);
 
