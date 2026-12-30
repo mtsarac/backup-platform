@@ -3,7 +3,7 @@ import { query } from '@/features/platform/api'
 import type { components } from '@/lib/api/generated'
 import type {
   ConnectionTestResponse, ConnectionView, PlatformConnectionFilters, PlatformCreateConnectionInput, PlatformUpdateConnectionInput,
-  SecretValues, SftpFolderEntry, SftpFolderListing, StorageCapacitySnapshot, TenantCreateConnectionInput, TenantUpdateConnectionInput,
+  SecretValues, StorageFolderEntry, StorageFolderListing, StorageCapacitySnapshot, TenantCreateConnectionInput, TenantUpdateConnectionInput,
 } from './types'
 
 type StorageProviders = components['schemas']['StorageProvidersResponse']
@@ -39,12 +39,12 @@ export function clearTenantConnectionSecret(tenantId: string, id: string) {
 export function testTenantConnection(tenantId: string, id: string) {
   return apiRequest<ConnectionTestResponse>(connection(tenantId, id, '/test'), { method: 'POST' })
 }
-export function getSftpFolders(tenantId: string, id: string, folder: string, signal?: AbortSignal) {
-  return apiRequest<SftpFolderListing>(`${connection(tenantId, id, '/sftp-folders')}?folder=${encodeURIComponent(folder)}`, { signal })
+export function getStorageFolders(tenantId: string, id: string, folder: string, signal?: AbortSignal) {
+  return apiRequest<StorageFolderListing>(`${connection(tenantId, id, '/folders')}?folder=${encodeURIComponent(folder)}`, { signal })
 }
 
-export function createSftpFolder(tenantId: string, id: string, parent: string, name: string) {
-  return apiRequest<SftpFolderEntry>(connection(tenantId, id, '/sftp-folders'), { method: 'POST', json: { parent, name } })
+export function createStorageFolder(tenantId: string, id: string, parent: string, name: string) {
+  return apiRequest<StorageFolderEntry>(connection(tenantId, id, '/folders'), { method: 'POST', json: { parent, name } })
 }
 
 export function setTenantConnectionEnabled(tenantId: string, id: string, enabled: boolean) {

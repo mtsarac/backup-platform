@@ -7,8 +7,10 @@ using Renci.SshNet;
 
 namespace BackupPlatform.Agent.Host.Storage;
 
-public sealed partial class SftpCapacityProbeExecutor(SftpNetworkOptions network, ILogger<SftpCapacityProbeExecutor>? logger = null) : ISftpCapacityProbeExecutor
+public sealed partial class SftpCapacityProbeExecutor(SftpNetworkOptions network, ILogger<SftpCapacityProbeExecutor>? logger = null) : IStorageCapacityProbeExecutor
 {
+    public string ProviderType => "sftp";
+
     public async Task<CapacityProbeTaskResult> ProbeAsync(CapacityProbeTaskRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);

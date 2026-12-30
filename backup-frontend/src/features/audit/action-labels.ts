@@ -54,7 +54,7 @@ const actionLabels: Record<string, string> = {
   get 'storage_connection.disabled'() { return tx("Depolama bağlantısı devre dışı bırakıldı") },
   get 'storage_connection.deleted'() { return tx("Depolama bağlantısı silindi") },
   get 'storage_connection.tested'() { return tx("Depolama bağlantısı test edildi") },
-  get 'storage_connection.sftp_folder_created'() { return tx("SFTP klasörü oluşturuldu") },
+  get 'storage_connection.folder_created'() { return tx("Klasör oluşturuldu") },
   get 'storage_connection.secret_rotated'() { return tx("Depolama bağlantısı kimlik bilgisi yenilendi") },
   get 'storage_connection.secret_cleared'() { return tx("Depolama bağlantısı kimlik bilgisi temizlendi") },
   get 'auth.login_succeeded'() { return tx("Kullanıcı girişi başarılı") },

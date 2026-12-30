@@ -8,6 +8,7 @@ using BackupPlatform.Domain.Storage;
 using BackupPlatform.SecretProviders.Abstractions;
 using BackupPlatform.StorageProviders.Abstractions;
 using BackupPlatform.StorageProviders.Central;
+using BackupPlatform.StorageProviders.Smb;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using BackupPlatform.BackupProviders.MSSQL.Backup;
@@ -25,6 +26,7 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
     [InlineData("local", "Off", "Europe/Istanbul", "UTC")]
     [InlineData("central", "Required", "UTC", "Europe/Istanbul")]
     [InlineData("sftp", "Required", "Europe/Istanbul", "UTC")]
+    [InlineData("smb", "Required", "Europe/Istanbul", "UTC")]
     public async Task AChainTakenByTheRealAgentRestoresExactlyTheRowsCommittedByTheChosenTime(string storage, string encryption, string sourceZone, string targetZone)
     {
         var server = TestContainers.AgentHostMsSqlServerInZone(sourceZone);
@@ -43,7 +45,8 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
                 limits: new AgentRateLimitOptions { PollPerAgent = 600 },
                 configuration: new Dictionary<string, string?>
                 {
-                    ["Backups:Sftp:AllowedPrivateNetworks:0"] = "127.0.0.0/8", ["Backups:Sftp:AllowedPrivateNetworks:1"] = "::1/128"
+                    ["Backups:Sftp:AllowedPrivateNetworks:0"] = "127.0.0.0/8", ["Backups:Sftp:AllowedPrivateNetworks:1"] = "::1/128",
+                    ["Backups:Smb:AllowedPrivateNetworks:0"] = $"{TestContainers.SmbServer.Host}/32"
                 },
                 configureServices: services =>
                 {
@@ -62,6 +65,7 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
             {
                 "central" => BackupTestDestinations.Central(),
                 "sftp" => BackupTestDestinations.Direct("sftp", await AddSftpConnectionAsync(world, tenant.Tenant.Id), primary: true),
+                "smb" => BackupTestDestinations.Direct("smb", await AddSmbConnectionAsync(world, tenant.Tenant.Id), primary: true),
                 _ => BackupTestDestinations.Local()
             };
             await chain.CreateJobAsync(destination, encryption);
@@ -244,6 +248,26 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
         return id;
     }
 
+    private static async Task<Guid> AddSmbConnectionAsync(AgentWorld world, TenantId tenant)
+    {
+        var server = TestContainers.SmbServer;
+        var id = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        var connection = new StorageConnection(id, tenant, "Chain SMB", StorageProviderTypes.Smb, StorageOwnership.TenantManaged, new Dictionary<string, string>
+        {
+            ["host"] = server.Host, ["share"] = server.Share, ["username"] = server.User
+        }, true, now);
+        connection.AttachSecret($"sc-{id:N}-secret", ["password"], now);
+        await using (var db = world.Database.CreatePlatformContext())
+        {
+            db.StorageConnections.Add(connection);
+            await db.SaveChangesAsync();
+        }
+        await world.Factory.Services.GetRequiredService<ISecretStore>()
+            .SetAsync(new SecretReference($"sc-{id:N}-secret"), new SecretValue(JsonSerializer.Serialize(new { password = server.Password })), default);
+        return id;
+    }
+
     private sealed class Chain(TenantSetup tenant, EnrolledAgent agent, AgentHostSmokeProcess host, RestoreSmokeSql sql, MsSqlServer server,
         RestoreSmokeSql targetSql, MsSqlServer targetServer, string source, List<string> targets)
     {
@@ -358,6 +382,13 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
                 var replica = await db.BackupReplicas.SingleAsync(entity => entity.Id == logReplicaId);
                 if (replica.StorageProvider == StorageProviderTypes.Local)
                     File.Delete(Path.Combine(host.StorageDirectory, replica.Key.Replace('/', Path.DirectorySeparatorChar)));
+                else if (replica.StorageProvider == StorageProviderTypes.Smb)
+                {
+                    var server = TestContainers.SmbServer;
+                    var provider = new SmbStorageProvider(new SmbStorageOptions(server.Host, server.Share, null, replica.TenantId.Value, replica.StorageConnectionId),
+                        _ => ValueTask.FromResult(new SmbCredential(server.User, server.Password)), new SmbNetworkOptions([$"{server.Host}/32"]));
+                    Assert.True(await provider.DeleteAsync(new StorageObjectKey(replica.Key), default));
+                }
                 else
                     Assert.True(await world.Factory.Services.GetRequiredService<IBackupStorageResolver>()
                         .Resolve(replica.TenantId, replica.StorageProvider, replica.StorageTarget)!.DeleteAsync(new StorageObjectKey(replica.Key), default));

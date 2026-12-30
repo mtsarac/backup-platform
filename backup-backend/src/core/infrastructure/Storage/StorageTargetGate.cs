@@ -75,8 +75,6 @@ internal static class StorageTargetGate
     public static async Task<StorageTargetDecision> ForNewRunAsync(
         PlatformDbContext context, TenantId tenantId, AgentId agentId, BackupConfiguration configuration, DateTimeOffset now, CancellationToken cancellationToken, FeatureFlags? flags = null)
     {
-        if (!(flags?.IsEnabled(Features.Smb) ?? true) && configuration.Destinations.Any(destination => destination.StorageProvider == StorageProviderTypes.Smb))
-            return new(null, BackupAdmissionDenialCodes.StorageConnectionUnavailable);
         var resolvedDestinations = new List<BackupDestination>();
         if (DatabaseEngines.IsValid(configuration.Engine) && !await SupportsCapabilityAsync(context, tenantId, agentId, configuration.Engine + ".backup.full", cancellationToken))
             return new(null, BackupAdmissionDenialCodes.AgentEngineUnsupported);

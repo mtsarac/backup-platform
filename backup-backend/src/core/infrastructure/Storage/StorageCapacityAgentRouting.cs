@@ -13,7 +13,7 @@ internal static class StorageCapacityAgentRouting
         AgentConnectivityOptions connectivity, CancellationToken cancellationToken)
     {
         if (!connection.EffectiveEnabled) return false;
-        if (connection.ProviderType is not (StorageProviderTypes.Local or StorageProviderTypes.Sftp)) return true;
+        if (connection.ProviderType is not (StorageProviderTypes.Local or StorageProviderTypes.Sftp or StorageProviderTypes.Smb)) return true;
         var agents = await ResolveAsync(db, connection, now, connectivity, cancellationToken);
         if (agents.Count == 0) return false;
         var pending = await db.StorageCapacityTasks.AsNoTracking()

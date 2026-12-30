@@ -261,7 +261,12 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<IStorageConnectionTester>(provider =>
         {
             var factory = provider.GetRequiredService<BackupPlatform.Api.Backups.SftpConnectionProviderFactory>();
-            return new SftpConnectionTester((connection, secrets) => factory.Create(connection, secrets));
+            return new ProviderRoundTripConnectionTester(StorageProviderTypes.Sftp, (connection, secrets) => factory.Create(connection, secrets));
+        });
+        services.AddSingleton(provider =>
+        {
+            var config = provider.GetRequiredService<IConfiguration>().GetSection("Backups:Smb");
+            return new BackupPlatform.StorageProviders.Smb.SmbNetworkOptions(config.GetSection("AllowedPrivateNetworks").Get<string[]>() ?? []);
         });
         services.AddSingleton<BackupPlatform.Api.Backups.NetworkStorageConnectionProviderFactory>();
         services.AddSingleton(provider =>
@@ -273,7 +278,9 @@ public static class SecurityServiceCollectionExtensions
         services.AddHttpClient("network-storage", client => client.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(provider => provider.GetRequiredService<BackupPlatform.StorageProviders.S3.S3NetworkPolicy>().CreateHandler())
             .RemoveAllLoggers();
-        services.AddScoped<IStorageConnectionTester>(_ => new AgentSideConnectionTester(StorageProviderTypes.Smb));
+        services.AddScoped<IStorageConnectionTester>(provider =>
+            new ProviderRoundTripConnectionTester(StorageProviderTypes.Smb,
+                (connection, secrets) => provider.GetRequiredService<BackupPlatform.Api.Backups.NetworkStorageConnectionProviderFactory>().Create(connection, secrets)));
         services.AddScoped<IStorageConnectionTester>(provider =>
             new S3ConnectionTester((connection, secrets) =>
                 provider.GetRequiredService<BackupPlatform.Api.Backups.NetworkStorageConnectionProviderFactory>().Create(connection, secrets)));

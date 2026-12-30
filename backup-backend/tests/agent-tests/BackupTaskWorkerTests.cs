@@ -486,6 +486,8 @@ public sealed class BackupTaskWorkerTests
     [InlineData(BackupFailureKind.PreCheckFailed, BackupFailureCause.AgentNotConfigured, "AgentNotConfigured")]
     [InlineData(BackupFailureKind.StorageWriteFailed, BackupFailureCause.StorageAuthenticationFailed, "StorageAuthenticationFailed")]
     [InlineData(BackupFailureKind.StorageWriteFailed, BackupFailureCause.StorageHostKeyMismatch, "StorageHostKeyMismatch")]
+    [InlineData(BackupFailureKind.StorageWriteFailed, BackupFailureCause.StorageUnsupportedSecurity, "StorageUnsupportedSecurity")]
+    [InlineData(BackupFailureKind.StorageWriteFailed, BackupFailureCause.StorageShareNotFound, "StorageShareNotFound")]
     [InlineData(BackupFailureKind.StorageWriteFailed, BackupFailureCause.StorageUnavailable, "StorageUnavailable")]
     [InlineData(BackupFailureKind.PreCheckFailed, BackupFailureCause.Unclassified, "PreCheckFailed")]
     [InlineData(BackupFailureKind.StorageWriteFailed, BackupFailureCause.Unclassified, "StorageWriteFailed")]

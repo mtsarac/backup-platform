@@ -17,7 +17,7 @@ public sealed class TurkishNameKeysApiIntegrationTests(PostgreSqlFixture fixture
         object Body(string text) => new
         {
             providerType = "smb", name = text,
-            configuration = new { host = "nas.example", share = "x", site = "o" }, secret = new { username = "u", password = "p" }
+            configuration = new { host = "nas.example", share = "x", username = "u", site = "o" }, secret = new { password = "p" }
         };
 
         using var created = await env.Admin.SendAsync(HttpMethod.Post, env.TenantRoot + "/storage-connections", Body(tagged));

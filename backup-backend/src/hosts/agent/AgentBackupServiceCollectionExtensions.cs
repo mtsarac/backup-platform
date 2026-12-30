@@ -87,7 +87,7 @@ public static class AgentBackupServiceCollectionExtensions
         if (options?.LocalStorage?.RootDirectory is { } capacityRoot && AgentBackupOptionsValidation.IsAbsolute(capacityRoot))
             capacityRoots[LocalVolumes.DefaultName] = capacityRoot;
         services.AddSingleton(provider => new BackupPlatform.Agent.Core.Storage.CapacityProbeTaskHandler(
-            provider.GetRequiredService<BackupPlatform.Contracts.Storage.ISftpCapacityProbeExecutor>(),
+            provider.GetServices<BackupPlatform.Contracts.Storage.IStorageCapacityProbeExecutor>(),
             provider.GetRequiredService<ILogger<BackupPlatform.Agent.Core.Storage.CapacityProbeTaskHandler>>(), capacityRoots,
             path => BackupPlatform.BackupProviders.FileSystem.FileSourceBrowser.DiskPathAllowed(fileSources, path, provider.GetService<AgentReadyFolders>()?.Storage, provider.GetService<AgentReadyFolders>()?.DiskFolder)));
         if (options is null)

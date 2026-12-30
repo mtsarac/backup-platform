@@ -38,8 +38,10 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
             Task.FromResult<(long?, long?, long?)>((totalBytes, usedBytes, freeBytes));
     }
 
-    private sealed class FakeSftpCapacityProbeExecutor(long totalBytes, long usedBytes, long freeBytes) : ISftpCapacityProbeExecutor
+    private sealed class FakeSftpCapacityProbeExecutor(long totalBytes, long usedBytes, long freeBytes) : IStorageCapacityProbeExecutor
     {
+        public string ProviderType => "sftp";
+
         public Task<CapacityProbeTaskResult> ProbeAsync(CapacityProbeTaskRequest request, CancellationToken cancellationToken) =>
             Task.FromResult(CapacityProbeTaskResult.Success(request.TaskId, request.ConnectionId, totalBytes, usedBytes, freeBytes));
     }
@@ -109,14 +111,12 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         }
     }
 
-    [Theory]
-    [InlineData("s3")]
-    [InlineData("smb")]
-    public async Task S3AndSmbProbe_ReportNotMeasurableAndStoreNothing(string provider)
+    [Fact]
+    public async Task S3Probe_ReportsNotMeasurableAndStoresNothing()
     {
         await using var world = await AgentWorld.CreateAsync(fixture);
         var setup = await world.CreateTenantAsync();
-        var connectionId = await AddConnectionAsync(world, setup, provider, new());
+        var connectionId = await AddConnectionAsync(world, setup, "s3", new());
 
         using var probe = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal(HttpStatusCode.OK, probe.StatusCode);
@@ -261,7 +261,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         using var queued = await setup.Admin.SendAsync(HttpMethod.Post, $"/api/tenants/{setup.Tenant.Id.Value}/storage-connections/{connectionId}/probe");
         Assert.Equal(HttpStatusCode.Accepted, queued.StatusCode);
         var measured = await ExecuteWorkerAsync(world, setup, agent, connectionId,
-            new CapacityProbeTaskHandler(new FakeSftpCapacityProbeExecutor(total, used, free)));
+            new CapacityProbeTaskHandler([new FakeSftpCapacityProbeExecutor(total, used, free)]));
         Assert.Equal("Available", measured.GetProperty("status").GetString());
         Assert.Equal(total, measured.GetProperty("totalBytes").GetInt64());
         Assert.Equal(used, measured.GetProperty("usedBytes").GetInt64());

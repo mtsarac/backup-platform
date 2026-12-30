@@ -25,12 +25,10 @@ public sealed class StorageCapacityProbeServiceTests
     public void Unknown_capacity_is_never_reported_as_available(long? total, long? used, long? free, string expected) =>
         Assert.Equal(expected, StorageCapacityStatus.Evaluate(total, used, free));
 
-    [Theory]
-    [InlineData(StorageProviderTypes.S3)]
-    [InlineData(StorageProviderTypes.Smb)]
-    public async Task S3_and_SMB_report_not_measurable_without_storing_a_snapshot_or_asking_an_agent(string provider)
+    [Fact]
+    public async Task S3_reports_not_measurable_without_storing_a_snapshot_or_asking_an_agent()
     {
-        var world = new World(provider);
+        var world = new World(StorageProviderTypes.S3);
 
         var probed = await world.Service.ProbeAsync(world.Tenant, world.Connection.Id, default);
         var read = await world.Service.GetCapacityAsync(world.Tenant, world.Connection.Id, default);
@@ -48,7 +46,8 @@ public sealed class StorageCapacityProbeServiceTests
     [Theory]
     [InlineData(StorageProviderTypes.Local)]
     [InlineData(StorageProviderTypes.Sftp)]
-    public async Task Local_and_SFTP_are_measured_by_an_agent(string provider)
+    [InlineData(StorageProviderTypes.Smb)]
+    public async Task Local_SFTP_and_SMB_are_measured_by_an_agent(string provider)
     {
         var world = new World(provider);
 

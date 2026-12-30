@@ -27,6 +27,8 @@ public static class StorageTestCodes
     public const string Timeout = "timeout";
     public const string NetworkDenied = "network_denied";
     public const string NetworkUnavailable = "network_unavailable";
+    public const string UnsupportedSecurity = "unsupported_security";
+    public const string ShareNotFound = "storage_share_not_found";
     public const string Unexpected = "unexpected";
 }
 
@@ -100,6 +102,8 @@ internal static class ConnectionProbe
         StorageFailureKind.Timeout => StorageTestCodes.Timeout,
         StorageFailureKind.NetworkDenied => StorageTestCodes.NetworkDenied,
         StorageFailureKind.NetworkUnavailable => StorageTestCodes.NetworkUnavailable,
+        StorageFailureKind.UnsupportedSecurity => StorageTestCodes.UnsupportedSecurity,
+        StorageFailureKind.ShareNotFound => StorageTestCodes.ShareNotFound,
         _ => StorageTestCodes.Unexpected
     };
 }
@@ -127,9 +131,9 @@ public sealed class CentralConnectionTester(IBackupStorageResolver resolver) : I
     }
 }
 
-public sealed class SftpConnectionTester(Func<StorageConnection, ISecretProvider, IStorageProvider> factory) : IStorageConnectionTester
+public sealed class ProviderRoundTripConnectionTester(string providerType, Func<StorageConnection, ISecretProvider, IStorageProvider> factory) : IStorageConnectionTester
 {
-    public string ProviderType => StorageProviderTypes.Sftp;
+    public string ProviderType { get; } = providerType;
 
     public async Task<StorageTestResult> TestAsync(StorageConnection connection, ISecretProvider secrets, CancellationToken cancellationToken)
     {

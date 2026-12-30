@@ -38,8 +38,8 @@ const providers: ProviderDescriptor[] = [
   }),
   makeProvider({
     ...creatable, providerType: 'smb', displayName: 'SMB / NAS', testMode: 'AgentSide',
-    configFields: [text('host', 'NAS host'), text('share', 'Share name'), site, mediaClass],
-    secretFields: [{ name: 'username', label: 'Username', required: true }, { name: 'password', label: 'Password', required: true }, { name: 'domain', label: 'Domain', required: false }],
+    configFields: [text('host', 'NAS host'), text('share', 'Share name'), text('folder', 'Folder', false), text('username', 'Username'), site, mediaClass],
+    secretFields: [{ name: 'password', label: 'Password', required: true }, { name: 'domain', label: 'Domain', required: false }],
   }),
   makeProvider({ providerType: 'central', displayName: 'Managed Storage (Central)', availability: 'Available', tenantCreatable: false, topology: 'BackendRelayed', executionLocation: 'Backend', supportedOwnerships: ['PlatformManaged'], testMode: 'BackendRoundTrip' }),
 ]
@@ -78,7 +78,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(api.getTenantConnections).mockResolvedValue({ items: [] })
   vi.mocked(api.getTenantProviders).mockResolvedValue({ items: providers })
-  vi.mocked(api.getSftpFolders).mockResolvedValue({
+  vi.mocked(api.getStorageFolders).mockResolvedValue({
     loginFolder: '/home/ali', currentFolder: '/', resolvedBaseDirectory: '/home/ali/backup-platform', truncated: false,
     entries: [
       { name: 'home', path: '/home', canOpen: true },
@@ -464,7 +464,7 @@ describe('Storage connection wizard: folder after the test', () => {
     vi.mocked(api.createTenantConnection).mockResolvedValue(connection)
     vi.mocked(api.testTenantConnection).mockResolvedValue(tested(connection, 'Succeeded'))
     vi.mocked(api.updateTenantConnection).mockResolvedValue(saved({ configuration: { remoteBaseDirectory: '/home' } }))
-    vi.mocked(api.createSftpFolder).mockResolvedValue({ name: 'Yedekler 2026', path: '/Yedekler 2026', canOpen: true })
+    vi.mocked(api.createStorageFolder).mockResolvedValue({ name: 'Yedekler 2026', path: '/Yedekler 2026', canOpen: true })
     mount()
     await fillSftp(user)
     await create()
@@ -477,7 +477,7 @@ describe('Storage connection wizard: folder after the test', () => {
     await user.click(screen.getByRole('button', { name: 'Yeni klasör' }))
     await user.type(screen.getByLabelText('Yeni klasör adı'), 'Yedekler 2026')
     await user.click(screen.getByRole('button', { name: 'Yeni klasör' }))
-    expect(api.createSftpFolder).toHaveBeenCalledWith('tenant-a', 'new', '/', 'Yedekler 2026')
+    expect(api.createStorageFolder).toHaveBeenCalledWith('tenant-a', 'new', '/', 'Yedekler 2026')
 
     await user.click(screen.getAllByRole('button', { name: 'Seç' })[1]!)
     expect(api.updateTenantConnection).toHaveBeenCalledWith('tenant-a', 'new', { configuration: expect.objectContaining({ remoteBaseDirectory: '/home/ali/backup-platform' }) })

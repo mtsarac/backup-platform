@@ -31,21 +31,21 @@ public sealed class AccessGrantAuditIntegrationTests(PostgreSqlFixture fixture) 
                     ["share"] = "backups",
                     ["host"] = "sftp.example.internal",
                     ["port"] = "22",
-                    ["username"] = "backup-user",
+                    ["username"] = provider == "smb" ? "smb-user" : "backup-user",
                     ["authenticationType"] = "password",
                     ["remoteBaseDirectory"] = "/backups",
                     ["hostKeyFingerprint"] = "SHA256:dGVzdC1maW5nZXJwcmludC1mb3ItZGlyZWN0"
                 }, false, DateTimeOffset.UtcNow);
             db.AgentCapabilities.Add(new AgentCapabilityRecord(new AgentId(scenario.Agent.AgentId), new TenantId(scenario.Agent.TenantId),
                 $"storage.{provider}", CapabilitySupport.Supported, null, "test", DateTimeOffset.UtcNow));
-            connection.AttachSecret($"sc-{connectionId:N}-{provider}", provider == "smb" ? ["username", "password"] : ["password"], DateTimeOffset.UtcNow);
+            connection.AttachSecret($"sc-{connectionId:N}-{provider}", ["password"], DateTimeOffset.UtcNow);
             db.StorageConnections.Add(connection);
             await db.SaveChangesAsync();
         }
 
         var secrets = scenario.World.Factory.Services.GetRequiredService<ISecretStore>();
         await secrets.SetAsync(new SecretReference($"sc-{connectionId:N}-{provider}"),
-            new SecretValue(provider == "smb" ? "{\"username\":\"smb-user\",\"password\":\"sftp-direct-pass\"}" : "{\"password\":\"sftp-direct-pass\"}"), default);
+            new SecretValue("{\"password\":\"sftp-direct-pass\"}"), default);
 
         using var created = await scenario.CreateJobRawAsync(new
         {
@@ -125,22 +125,6 @@ public sealed class AccessGrantAuditIntegrationTests(PostgreSqlFixture fixture) 
         var refusalReasons = (await AuditsAsync(arrangement, AuditActions.AgentAccessGrantRefused))
             .Select(entry => Details(entry).GetProperty("reason").GetString()).ToList();
         Assert.Equal(new string?[] { "LeaseConflict", "DestinationMismatch", "Expiry" }, refusalReasons);
-    }
-
-    [Fact]
-    public async Task SmbFeatureDisabledRefusalIsAuditedBeforeAnyCredentialIsResolved()
-    {
-        var arrangement = await ArrangeAsync("smb");
-        await using var scenario = arrangement.Scenario;
-        scenario.World.Factory.Services.GetRequiredService<IConfiguration>()["Features:smb"] = "false";
-
-        using var response = await AccessAsync(arrangement, arrangement.Claim.LeaseToken, null);
-
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        Assert.Equal("feature_disabled", AgentWorld.ReadJson(response).GetProperty("error").GetString());
-        var refusal = Assert.Single(await AuditsAsync(arrangement, AuditActions.AgentAccessGrantRefused));
-        Assert.Equal("FeatureDisabled", Details(refusal).GetProperty("reason").GetString());
-        Assert.Empty(await AuditsAsync(arrangement, AuditActions.AgentAccessGrantIssued));
     }
 
     [Fact]

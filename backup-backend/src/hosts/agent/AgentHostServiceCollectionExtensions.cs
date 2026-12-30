@@ -45,9 +45,6 @@ public static class AgentHostServiceCollectionExtensions
         });
         services.AddSingleton<ICapabilityRevisionSource, CatalogCapabilityRevisionSource>();
 
-#if AGENT_PLATFORM_WINDOWS
-        services.AddSingleton<BackupPlatform.StorageProviders.Abstractions.IWindowsNetworkSession, BackupPlatform.Agent.Platform.Windows.WindowsNetworkSession>();
-#endif
         services.AddAgentTransport();
         services.AddAgentBackupExecution(configuration);
         services.TryAddSingleton<IBackupTaskCredentialResolver, BackupTaskCredentialResolver>();
@@ -79,7 +76,15 @@ public static class AgentHostServiceCollectionExtensions
                 : new BackupPlatform.StorageProviders.Sftp.SftpNetworkOptions([.. BackupPlatform.StorageProviders.Sftp.SftpNetworkOptions.AgentDefaultPrivateNetworks],
                     bound.ConnectionTimeout, bound.OperationTimeout, bound.TransferTimeout);
         });
-        services.AddSingleton<BackupPlatform.Contracts.Storage.ISftpCapacityProbeExecutor, Storage.SftpCapacityProbeExecutor>();
+        services.AddSingleton(provider =>
+        {
+            var section = configuration.GetSection("Agent:Backup:Smb");
+            var bound = section.Get<BackupPlatform.StorageProviders.Smb.SmbNetworkOptions>() ?? new BackupPlatform.StorageProviders.Smb.SmbNetworkOptions();
+            return section.GetSection("AllowedPrivateNetworks").Exists() ? bound
+                : new BackupPlatform.StorageProviders.Smb.SmbNetworkOptions([.. BackupPlatform.StorageProviders.Smb.SmbNetworkOptions.AgentDefaultPrivateNetworks]);
+        });
+        services.AddSingleton<BackupPlatform.Contracts.Storage.IStorageCapacityProbeExecutor, Storage.SftpCapacityProbeExecutor>();
+        services.AddSingleton<BackupPlatform.Contracts.Storage.IStorageCapacityProbeExecutor, Storage.SmbCapacityProbeExecutor>();
         services.AddSingleton<CapacityProbeTaskWorker>();
         services.AddHostedService<AgentCapacityTaskHostedService>();
         services.AddSingleton<IFileBrowseHandler, AgentFileBrowseHandler>();

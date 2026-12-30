@@ -166,9 +166,9 @@ internal sealed class InMemoryStorageConnectionStore(EventLog? log = null) : ISt
         return Task.FromResult(new StorageConnectionResult(StorageConnectionOutcome.Changed, Record(connection)));
     }
 
-    public Task RecordSftpFolderCreatedAsync(Guid id, TenantId tenantId, StorageActor actor, DateTimeOffset now, CancellationToken cancellationToken)
+    public Task RecordFolderCreatedAsync(Guid id, TenantId tenantId, StorageActor actor, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        Audit.Add(new CapturedAudit(id, tenantId, StorageConnectionAuditActions.SftpFolderCreated, new Dictionary<string, object?>(), actor.Kind));
+        Audit.Add(new CapturedAudit(id, tenantId, StorageConnectionAuditActions.FolderCreated, new Dictionary<string, object?>(), actor.Kind));
         return Task.CompletedTask;
     }
 

@@ -6,7 +6,6 @@ using BackupPlatform.StorageProviders.Sftp;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Application.Identity;
 using BackupPlatform.Application.Tenancy;
-using BackupPlatform.Contracts.Flags;
 using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Backups;
 using BackupPlatform.Domain.Storage;
@@ -57,11 +56,11 @@ public sealed record StorageTestSummaryResponse(
 
 public sealed record StorageTestRunResponse(
     [property: JsonConverter(typeof(JsonStringEnumConverter<StorageTestStatus>))] StorageTestStatus Status, string? Code, string Message, DateTimeOffset TestedAt, double DurationMs);
-public sealed record SftpFolderEntryResponse(string Name, string Path, bool CanOpen);
+public sealed record StorageFolderEntryResponse(string Name, string Path, bool CanOpen);
 
-public sealed record SftpFolderListingResponse(string LoginFolder, string CurrentFolder, string ResolvedBaseDirectory, IReadOnlyList<SftpFolderEntryResponse> Entries, bool Truncated);
+public sealed record StorageFolderListingResponse(string LoginFolder, string CurrentFolder, string ResolvedBaseDirectory, IReadOnlyList<StorageFolderEntryResponse> Entries, bool Truncated);
 
-public sealed record CreateSftpFolderRequest(string? Parent, string? Name);
+public sealed record CreateStorageFolderRequest(string? Parent, string? Name);
 
 public sealed record StorageConnectionPermissionsResponse(bool CanEdit, bool CanToggle, bool CanDelete, bool CanManageSecret, bool CanTest);
 
@@ -91,28 +90,16 @@ public static class StorageConnectionEndpoints
     public static IEndpointRouteBuilder MapStorageConnectionEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var tenant = endpoints.MapTenantGroup();
-        tenant.AddEndpointFilter(async (context, next) =>
-        {
-            var services = context.HttpContext.RequestServices;
-            var flags = services.GetRequiredService<FeatureFlags>();
-            if (!flags.IsEnabled(Features.Smb) && Guid.TryParse(context.HttpContext.Request.RouteValues["id"]?.ToString(), out var id))
-            {
-                var tenantId = services.GetRequiredService<ITenantContext>().TenantId;
-                var record = await services.GetRequiredService<IStorageConnectionStore>().FindAsync(id, tenantId, context.HttpContext.RequestAborted);
-                if (record is not null && SmbOff(flags, record.Connection.ProviderType)) return FeatureDisabled;
-            }
-            return await next(context);
-        });
         tenant.MapGet("/storage-providers", ListProviders).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageProvidersResponse>();
         tenant.MapGet("/storage-connections", ListForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionsResponse>();
         tenant.MapGet("/storage-connections/{id:guid}", GetForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionResponse>();
         tenant.MapPost("/storage-connections", CreateForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionResponse>(StatusCodes.Status201Created);
         tenant.MapPut("/storage-connections/{id:guid}", UpdateForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionResponse>();
         tenant.MapPut("/storage-connections/{id:guid}/secret", SetSecretForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionResponse>();
-        tenant.MapGet("/storage-connections/{id:guid}/sftp-folders", ListSftpFoldersAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess)
-            .RequireRateLimiting(AgentRateLimitOptions.Policies.SftpFolderListing).Produces<SftpFolderListingResponse>();
-        tenant.MapPost("/storage-connections/{id:guid}/sftp-folders", CreateSftpFolderAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess)
-            .RequireRateLimiting(AgentRateLimitOptions.Policies.SftpFolderListing).Produces<SftpFolderEntryResponse>();
+        tenant.MapGet("/storage-connections/{id:guid}/folders", ListFoldersAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess)
+            .RequireRateLimiting(AgentRateLimitOptions.Policies.FolderListing).Produces<StorageFolderListingResponse>();
+        tenant.MapPost("/storage-connections/{id:guid}/folders", CreateFolderAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess)
+            .RequireRateLimiting(AgentRateLimitOptions.Policies.FolderListing).Produces<StorageFolderEntryResponse>();
         tenant.MapDelete("/storage-connections/{id:guid}/secret", ClearSecretForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionResponse>();
         tenant.MapPost("/storage-connections/{id:guid}/test", TestForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageConnectionTestResponse>();
         tenant.MapGet("/storage-connections/{id:guid}/capacity", GetCapacityForTenantAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess).Produces<StorageCapacityResponse>();
@@ -127,17 +114,6 @@ public static class StorageConnectionEndpoints
         tenant.MapPost("/storage-connections/{id:guid}/google-drive/reconcile", GoogleDriveReconcileAsync).RequireAuthorization(AuthorizationPolicies.TenantAccess);
 
         var platform = endpoints.MapGroup("/api/platform").RequireAuthorization(AuthorizationPolicies.PlatformAdmin);
-        platform.AddEndpointFilter(async (context, next) =>
-        {
-            var services = context.HttpContext.RequestServices;
-            var flags = services.GetRequiredService<FeatureFlags>();
-            if (!flags.IsEnabled(Features.Smb) && Guid.TryParse(context.HttpContext.Request.RouteValues["id"]?.ToString(), out var id))
-            {
-                var record = await services.GetRequiredService<IStorageConnectionPlatformStore>().FindAsync(id, null, context.HttpContext.RequestAborted);
-                if (record is not null && SmbOff(flags, record.Connection.ProviderType)) return FeatureDisabled;
-            }
-            return await next(context);
-        });
         platform.MapGet("/storage-providers", ListProviders).Produces<StorageProvidersResponse>();
         platform.MapGet("/storage-connections", SearchAsync).WithListQuery().Produces<StorageConnectionPageResponse>();
         platform.MapGet("/tenants/{tenantId:guid}/storage-connections", ListForPlatformAsync).Produces<StorageConnectionsResponse>();
@@ -157,13 +133,8 @@ public static class StorageConnectionEndpoints
     }
 
 
-    private static bool SmbOff(FeatureFlags flags, string? providerType) =>
-        string.Equals(providerType, StorageProviderTypes.Smb, StringComparison.OrdinalIgnoreCase) && !flags.IsEnabled(Features.Smb);
-
-    private static IResult FeatureDisabled => Results.NotFound(new { error = "feature_disabled" });
-
-    private static IResult ListProviders(StorageConnectionService service, FeatureFlags flags) =>
-        Results.Ok(new StorageProvidersResponse(service.Providers.Where(provider => !SmbOff(flags, provider.ProviderType)).Select(ToResponse).ToList()));
+    private static IResult ListProviders(StorageConnectionService service) =>
+        Results.Ok(new StorageProvidersResponse([.. service.Providers.Select(ToResponse)]));
 
     private static async Task<StorageScope> TenantScopeAsync(
         ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth, CancellationToken cancellationToken, bool canManage = true)
@@ -213,11 +184,11 @@ public static class StorageConnectionEndpoints
     };
 
 
-    private static async Task<IResult> ListForTenantAsync(HttpContext context, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth, IAuthorizationService authorization, StorageConnectionService service, FeatureFlags flags, CancellationToken cancellationToken)
+    private static async Task<IResult> ListForTenantAsync(HttpContext context, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth, IAuthorizationService authorization, StorageConnectionService service, CancellationToken cancellationToken)
     {
         var scope = await ReadScopeAsync(context, tenant, user, centralAuth, authorization);
         var items = await service.ListAsync(scope, tenant.TenantId!, cancellationToken);
-        return items is null ? Failure(StorageConnectionOutcome.TenantNotFound, null) : Results.Ok(new StorageConnectionsResponse(items.Where(item => !SmbOff(flags, item.ProviderType)).Select(ToResponse).ToList()));
+        return items is null ? Failure(StorageConnectionOutcome.TenantNotFound, null) : Results.Ok(new StorageConnectionsResponse([.. items.Select(ToResponse)]));
     }
 
     private static async Task<IResult> GetForTenantAsync(Guid id, HttpContext context, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth, IAuthorizationService authorization, StorageConnectionService service, CancellationToken cancellationToken)
@@ -226,8 +197,8 @@ public static class StorageConnectionEndpoints
         return view is null ? Failure(StorageConnectionOutcome.NotFound, null) : Results.Ok(ToResponse(view));
     }
 
-    private static Task<IResult> CreateForTenantAsync(CreateStorageConnectionRequest? request, FeatureFlags flags, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth, StorageConnectionService service, CancellationToken cancellationToken) =>
-        SmbOff(flags, request?.ProviderType) ? Task.FromResult(FeatureDisabled) : GuardAsync(async () =>
+    private static Task<IResult> CreateForTenantAsync(CreateStorageConnectionRequest? request, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth, StorageConnectionService service, CancellationToken cancellationToken) =>
+        GuardAsync(async () =>
             Respond(await service.CreateAsync(await TenantScopeAsync(tenant, user, centralAuth, cancellationToken), tenant.TenantId!, ToCommand(request), user.UserId!, cancellationToken), created: true));
 
     private static Task<IResult> UpdateForTenantAsync(Guid id, UpdateStorageConnectionRequest? request, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth, StorageConnectionService service, CancellationToken cancellationToken) =>
@@ -247,7 +218,7 @@ public static class StorageConnectionEndpoints
 
 
     private static async Task<IResult> SearchAsync(
-        string? ownership, string? providerType, Guid? tenantId, bool? enabled, [AsParameters] ListParams list, StorageConnectionService service, FeatureFlags flags, CancellationToken cancellationToken)
+        string? ownership, string? providerType, Guid? tenantId, bool? enabled, [AsParameters] ListParams list, StorageConnectionService service, CancellationToken cancellationToken)
     {
         StorageOwnership? parsedOwnership = null;
         if (ownership is not null)
@@ -258,19 +229,19 @@ public static class StorageConnectionEndpoints
             }
             parsedOwnership = value;
         }
-        var filter = new StorageConnectionFilter(parsedOwnership, providerType, tenantId is { } id ? new TenantId(id) : null, enabled, !flags.IsEnabled(Features.Smb));
+        var filter = new StorageConnectionFilter(parsedOwnership, providerType, tenantId is { } id ? new TenantId(id) : null, enabled);
         var result = await service.SearchAsync(filter, list.ToQuery(), cancellationToken);
         return Results.Ok(new StorageConnectionPageResponse(result.Items.Select(ToResponse).ToList(), result.TotalCount, result.Page, result.PageSize));
     }
 
-    private static async Task<IResult> ListForPlatformAsync(Guid tenantId, StorageConnectionService service, FeatureFlags flags, CancellationToken cancellationToken)
+    private static async Task<IResult> ListForPlatformAsync(Guid tenantId, StorageConnectionService service, CancellationToken cancellationToken)
     {
         var items = await service.ListAsync(StorageScope.Platform, new TenantId(tenantId), cancellationToken);
-        return items is null ? Failure(StorageConnectionOutcome.TenantNotFound, null) : Results.Ok(new StorageConnectionsResponse(items.Where(item => !SmbOff(flags, item.ProviderType)).Select(ToResponse).ToList()));
+        return items is null ? Failure(StorageConnectionOutcome.TenantNotFound, null) : Results.Ok(new StorageConnectionsResponse([.. items.Select(ToResponse)]));
     }
 
-    private static Task<IResult> CreateForPlatformAsync(Guid tenantId, CreateStorageConnectionRequest? request, FeatureFlags flags, ICurrentUser user, StorageConnectionService service, CancellationToken cancellationToken) =>
-        SmbOff(flags, request?.ProviderType) ? Task.FromResult(FeatureDisabled) : GuardAsync(async () =>
+    private static Task<IResult> CreateForPlatformAsync(Guid tenantId, CreateStorageConnectionRequest? request, ICurrentUser user, StorageConnectionService service, CancellationToken cancellationToken) =>
+        GuardAsync(async () =>
             Respond(await service.CreateAsync(StorageScope.Platform, new TenantId(tenantId), ToCommand(request), user.UserId!, cancellationToken), created: true));
 
     private static async Task<IResult> GetForPlatformAsync(Guid id, StorageConnectionService service, CancellationToken cancellationToken)
@@ -433,62 +404,70 @@ public static class StorageConnectionEndpoints
             : capacity.Status == "Pending" ? Results.Json(capacity, statusCode: StatusCodes.Status202Accepted) : Results.Ok(capacity);
     }
 
-    private static async Task<SftpStorageProvider?> SftpProviderAsync(
+    private static async Task<IFolderBrowser?> FolderBrowserAsync(
         Guid id, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth,
-        IStorageConnectionStore store, SftpConnectionProviderFactory factory, ISecretProvider secrets, CancellationToken cancellationToken)
+        IStorageConnectionStore store, SftpConnectionProviderFactory sftpFactory, NetworkStorageConnectionProviderFactory networkFactory,
+        ISecretProvider secrets, CancellationToken cancellationToken)
     {
         var scope = await TenantScopeAsync(tenant, user, centralAuth, cancellationToken);
         var record = await store.FindAsync(id, scope.TenantId, cancellationToken);
-        if (record is null || record.Connection.ProviderType != StorageProviderTypes.Sftp) return null;
+        if (record is null) return null;
         if (!scope.CanManage) throw new UnauthorizedAccessException();
-        return (SftpStorageProvider)factory.Create(record.Connection, secrets);
+        var provider = record.Connection.ProviderType switch
+        {
+            StorageProviderTypes.Sftp => sftpFactory.Create(record.Connection, secrets),
+            StorageProviderTypes.Smb => networkFactory.Create(record.Connection, secrets),
+            _ => null
+        };
+        return provider as IFolderBrowser;
     }
 
-    private static IResult MapSftpFailure(StorageException error) => error.Kind switch
+    private static IResult MapFolderFailure(StorageException error) => error.Kind switch
     {
         StorageFailureKind.AccessDenied => Results.Json(new { error = "access_denied" }, statusCode: StatusCodes.Status403Forbidden),
         StorageFailureKind.NotFound => Results.Json(new { error = "not_found" }, statusCode: StatusCodes.Status404NotFound),
         StorageFailureKind.AlreadyExists => Results.Json(new { error = "already_exists" }, statusCode: StatusCodes.Status409Conflict),
-        _ => Results.Json(new { error = "sftp_unavailable" }, statusCode: StatusCodes.Status502BadGateway)
+        _ => Results.Json(new { error = "storage_unavailable" }, statusCode: StatusCodes.Status502BadGateway)
     };
 
-    private static async Task<IResult> ListSftpFoldersAsync(
+    private static async Task<IResult> ListFoldersAsync(
         Guid id, string? folder, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth,
-        IStorageConnectionStore store, SftpConnectionProviderFactory factory, ISecretProvider secrets, CancellationToken cancellationToken)
+        IStorageConnectionStore store, SftpConnectionProviderFactory sftpFactory, NetworkStorageConnectionProviderFactory networkFactory,
+        ISecretProvider secrets, CancellationToken cancellationToken)
     {
-        SftpStorageProvider provider;
-        try { provider = await SftpProviderAsync(id, tenant, user, centralAuth, store, factory, secrets, cancellationToken) ?? null!; }
+        IFolderBrowser? browser;
+        try { browser = await FolderBrowserAsync(id, tenant, user, centralAuth, store, sftpFactory, networkFactory, secrets, cancellationToken); }
         catch (UnauthorizedAccessException) { return Results.Forbid(); }
-        if (provider is null) return Results.NotFound();
+        if (browser is null) return Results.NotFound();
         try
         {
-            var listing = await provider.ListFoldersAsync(folder ?? "/", cancellationToken);
-            return Results.Ok(new SftpFolderListingResponse(listing.LoginFolder, listing.CurrentFolder, listing.ResolvedBaseDirectory,
-                listing.Entries.Select(entry => new SftpFolderEntryResponse(entry.Name, entry.Path, entry.CanOpen)).ToArray(), listing.Truncated));
+            var listing = await browser.ListFoldersAsync(folder ?? "/", cancellationToken);
+            return Results.Ok(new StorageFolderListingResponse(listing.LoginFolder, listing.CurrentFolder, listing.ResolvedBaseDirectory,
+                [.. listing.Entries.Select(entry => new StorageFolderEntryResponse(entry.Name, entry.Path, entry.CanOpen))], listing.Truncated));
         }
         catch (ArgumentException) { return Results.BadRequest(new { error = "invalid_request" }); }
-        catch (StorageException error) { return MapSftpFailure(error); }
+        catch (StorageException error) { return MapFolderFailure(error); }
     }
 
-    private static async Task<IResult> CreateSftpFolderAsync(
-        Guid id, CreateSftpFolderRequest? request, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth,
-        IStorageConnectionStore store, SftpConnectionProviderFactory factory, ISecretProvider secrets,
-        TimeProvider time, CancellationToken cancellationToken)
+    private static async Task<IResult> CreateFolderAsync(
+        Guid id, CreateStorageFolderRequest? request, ITenantContext tenant, ICurrentUser user, ICentralAuthorizationService centralAuth,
+        IStorageConnectionStore store, SftpConnectionProviderFactory sftpFactory, NetworkStorageConnectionProviderFactory networkFactory,
+        ISecretProvider secrets, TimeProvider time, CancellationToken cancellationToken)
     {
         if (!user.IsAuthenticated || user.UserId is not { } userId) return Results.Unauthorized();
-        SftpStorageProvider provider;
-        try { provider = await SftpProviderAsync(id, tenant, user, centralAuth, store, factory, secrets, cancellationToken) ?? null!; }
+        IFolderBrowser? browser;
+        try { browser = await FolderBrowserAsync(id, tenant, user, centralAuth, store, sftpFactory, networkFactory, secrets, cancellationToken); }
         catch (UnauthorizedAccessException) { return Results.Forbid(); }
-        if (provider is null) return Results.NotFound();
+        if (browser is null) return Results.NotFound();
         if (request?.Name is null) return Results.BadRequest(new { error = "invalid_request" });
         var actorKind = await centralAuth.IsPlatformAdminAsync(userId, cancellationToken) ? AuditActorKind.PlatformAdmin : AuditActorKind.UserAdmin;
         try
         {
-            var created = await provider.CreateFolderAsync(request.Parent ?? "/", request.Name, cancellationToken);
-            await store.RecordSftpFolderCreatedAsync(id, tenant.TenantId!, new StorageActor(userId, actorKind), time.GetUtcNow(), cancellationToken);
-            return Results.Ok(new SftpFolderEntryResponse(created.Name, created.Path, created.CanOpen));
+            var created = await browser.CreateFolderAsync(request.Parent ?? "/", request.Name, cancellationToken);
+            await store.RecordFolderCreatedAsync(id, tenant.TenantId!, new StorageActor(userId, actorKind), time.GetUtcNow(), cancellationToken);
+            return Results.Ok(new StorageFolderEntryResponse(created.Name, created.Path, created.CanOpen));
         }
         catch (ArgumentException) { return Results.BadRequest(new { error = "invalid_request" }); }
-        catch (StorageException error) { return MapSftpFailure(error); }
+        catch (StorageException error) { return MapFolderFailure(error); }
     }
 }

@@ -105,6 +105,8 @@ internal static class RestoreFailureMapping
         BackupFailureCause.AgentNotConfigured => RestoreAgentFailureCodes.AgentNotConfigured,
         BackupFailureCause.StorageUnavailable => RestoreAgentFailureCodes.StorageUnavailable,
         BackupFailureCause.StorageHostKeyMismatch => RestoreAgentFailureCodes.StorageHostKeyMismatch,
+        BackupFailureCause.StorageUnsupportedSecurity => RestoreAgentFailureCodes.StorageUnsupportedSecurity,
+        BackupFailureCause.StorageShareNotFound => RestoreAgentFailureCodes.StorageShareNotFound,
         BackupFailureCause.ServerTlsUnavailable => RestoreAgentFailureCodes.ServerTlsUnavailable,
         BackupFailureCause.NetworkDenied => RestoreAgentFailureCodes.NetworkDenied,
         _ => null
@@ -118,7 +120,10 @@ internal static class RestoreFailureMapping
         StorageFailureKind.NotSupported => RestoreAgentFailureCodes.UnsupportedCapability,
         StorageFailureKind.InvalidConfiguration => RestoreAgentFailureCodes.InvalidConfiguration,
         StorageFailureKind.ScopeNotConfigured => RestoreAgentFailureCodes.InvalidConfiguration,
+        StorageFailureKind.AuthenticationFailed => RestoreAgentFailureCodes.StorageAuthenticationFailed,
         StorageFailureKind.HostKeyMismatch => RestoreAgentFailureCodes.StorageHostKeyMismatch,
+        StorageFailureKind.UnsupportedSecurity => RestoreAgentFailureCodes.StorageUnsupportedSecurity,
+        StorageFailureKind.ShareNotFound => RestoreAgentFailureCodes.StorageShareNotFound,
         StorageFailureKind.NetworkDenied => RestoreAgentFailureCodes.NetworkDenied,
         _ => RestoreAgentFailureCodes.StorageUnavailable
     };

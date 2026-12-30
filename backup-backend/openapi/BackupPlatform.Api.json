@@ -4896,7 +4896,7 @@
         }
       }
     },
-    "/api/tenants/{tenantId}/storage-connections/{id}/sftp-folders": {
+    "/api/tenants/{tenantId}/storage-connections/{id}/folders": {
       "get": {
         "tags": [
           "StorageConnectionEndpoints"
@@ -4925,7 +4925,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SftpFolderListingResponse"
+                  "$ref": "#/components/schemas/StorageFolderListingResponse"
                 }
               }
             }
@@ -4956,7 +4956,7 @@
                     "type": "null"
                   },
                   {
-                    "$ref": "#/components/schemas/CreateSftpFolderRequest"
+                    "$ref": "#/components/schemas/CreateStorageFolderRequest"
                   }
                 ]
               }
@@ -4969,7 +4969,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SftpFolderEntryResponse"
+                  "$ref": "#/components/schemas/StorageFolderEntryResponse"
                 }
               }
             }
@@ -16020,27 +16020,6 @@
           }
         }
       },
-      "CreateSftpFolderRequest": {
-        "required": [
-          "parent",
-          "name"
-        ],
-        "type": "object",
-        "properties": {
-          "parent": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "name": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "CreateStorageConnectionRequest": {
         "type": "object",
         "properties": {
@@ -16079,6 +16058,27 @@
             "additionalProperties": {
               "type": "string"
             }
+          }
+        }
+      },
+      "CreateStorageFolderRequest": {
+        "required": [
+          "parent",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "parent": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -22530,55 +22530,6 @@
           }
         }
       },
-      "SftpFolderEntryResponse": {
-        "required": [
-          "name",
-          "path",
-          "canOpen"
-        ],
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "path": {
-            "type": "string"
-          },
-          "canOpen": {
-            "type": "boolean"
-          }
-        }
-      },
-      "SftpFolderListingResponse": {
-        "required": [
-          "loginFolder",
-          "currentFolder",
-          "resolvedBaseDirectory",
-          "entries",
-          "truncated"
-        ],
-        "type": "object",
-        "properties": {
-          "loginFolder": {
-            "type": "string"
-          },
-          "currentFolder": {
-            "type": "string"
-          },
-          "resolvedBaseDirectory": {
-            "type": "string"
-          },
-          "entries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SftpFolderEntryResponse"
-            }
-          },
-          "truncated": {
-            "type": "boolean"
-          }
-        }
-      },
       "SmsTransportRequest": {
         "type": "object",
         "properties": {
@@ -23657,6 +23608,55 @@
           "Number",
           "Boolean"
         ]
+      },
+      "StorageFolderEntryResponse": {
+        "required": [
+          "name",
+          "path",
+          "canOpen"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "canOpen": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StorageFolderListingResponse": {
+        "required": [
+          "loginFolder",
+          "currentFolder",
+          "resolvedBaseDirectory",
+          "entries",
+          "truncated"
+        ],
+        "type": "object",
+        "properties": {
+          "loginFolder": {
+            "type": "string"
+          },
+          "currentFolder": {
+            "type": "string"
+          },
+          "resolvedBaseDirectory": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageFolderEntryResponse"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
       },
       "StorageLimitOverrideKind": {
         "enum": [

@@ -26,25 +26,6 @@ public sealed class StorageConnectionAdmissionIntegrationTests(PostgreSqlFixture
 
 
     [Fact]
-    public async Task Disabled_smb_blocks_existing_job_before_admission()
-    {
-        var agent = await _world.Quota.AgentAsync();
-        var job = await _world.Quota.JobAsync(agent);
-        var target = await _world.AddAsync(agent.TenantId, "NAS", StorageProviderTypes.Smb);
-        await _world.Quota.RunStore().UpdateJobAsync(agent.TenantId, job.Id,
-            new BackupJobUpdate(job.Name, job.AgentId, BackupStoreHarness.Configuration("smb", BackupStorageExecutionLocation.Backend, target.Id), null, null), default);
-        var admission = new CountingAdmission(_world.Quota.Admission());
-        var store = new RunStoreFacade(_world.Quota.Options(), admission, _world.Quota.QuotaOptions.ReservationTimeToLive, flags: new FeatureFlags(key => key == Features.Smb.Key ? false : true));
-
-        var result = await store.StartRunAsync(agent.TenantId, job.Id, "smb-disabled", ConnectionWorld.Now, default);
-
-        Assert.Equal(BackupStartOutcome.AdmissionDenied, result.Outcome);
-        Assert.Equal(BackupAdmissionDenialCodes.StorageConnectionUnavailable, result.DenialCode);
-        Assert.Equal(0, admission.Calls);
-        Assert.Equal(0, await _world.Quota.Harness.CountRunsAsync(job.Id));
-    }
-
-    [Fact]
     public async Task ADisabledConnectionDeniesAManualRunAtStartWithoutCreatingARunOrAReservation()
     {
         var agent = await _world.Quota.AgentAsync(limitBytes: null);

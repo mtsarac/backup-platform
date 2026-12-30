@@ -406,19 +406,22 @@ public sealed class StorageConnectionService(
                     && connection.Configuration.GetValueOrDefault("reauthorizationRequired") == "true"
                     ? ("reauthorizationRequired", "false")
                     : ((string, string)?)null;
+            var folderField = connection.ProviderType == StorageProviderTypes.Smb ? "folder" : "remoteBaseDirectory";
             var resolvedBase = test.Status == StorageTestStatus.Succeeded && test.ResolvedFolder is { } folder
-                && string.IsNullOrWhiteSpace(connection.Configuration.GetValueOrDefault("remoteBaseDirectory"))
+                && connection.ProviderType is StorageProviderTypes.Sftp or StorageProviderTypes.Smb
+                && string.IsNullOrWhiteSpace(connection.Configuration.GetValueOrDefault(folderField))
                 ? folder : null;
             if (reconfigure is not null || resolvedBase is not null)
             {
                 var updated = new Dictionary<string, string>(connection.Configuration, StringComparer.Ordinal);
                 if (reconfigure is { } flag) updated[flag.Item1] = flag.Item2;
-                if (resolvedBase is not null) updated["remoteBaseDirectory"] = resolvedBase;
+                if (resolvedBase is not null) updated[folderField] = resolvedBase;
                 connection.Reconfigure(updated, now);
             }
             connection.RecordTest(test.Status, test.Code, now);
             var details = Details(connection);
             details.Remove("remoteBaseDirectory");
+            details.Remove("folder");
             details["status"] = test.Status.ToString();
             details["code"] = test.Code;
             return new StorageMutationResult(true, [new StorageAuditEntry(StorageConnectionAuditActions.Tested, details)]);
@@ -679,6 +682,8 @@ public static class StorageTestMessages
         StorageTestCodes.Timeout => "The connection to the storage provider timed out.",
         StorageTestCodes.NetworkDenied => "The platform cannot reach this address under its network security policy. Ask the platform operator to allow the private network.",
         StorageTestCodes.NetworkUnavailable => "The storage provider could not be reached over the network.",
+        StorageTestCodes.UnsupportedSecurity => "The share needs a sign-in or encryption method this platform does not support.",
+        StorageTestCodes.ShareNotFound => "The share was not found on the server. Check the share name.",
         _ => "The connection test failed unexpectedly."
     };
 }

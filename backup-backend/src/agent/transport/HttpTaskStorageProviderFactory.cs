@@ -20,7 +20,7 @@ public sealed class HttpTaskStorageProviderFactory(
     HttpClient http,
     AgentBackendEndpoint endpoint,
     IAgentCredentialStore identities,
-    string? stagingDirectory = null, IWindowsNetworkSession? windowsSession = null, SftpNetworkOptions? sftpNetwork = null,
+    string? stagingDirectory = null, SftpNetworkOptions? sftpNetwork = null, SmbNetworkOptions? smbNetwork = null,
     TimeProvider? time = null, HttpClient? storageHttp = null) : ITaskStorageProviderFactory
 {
     private readonly string? _stagingDirectory = stagingDirectory ?? Path.Combine(Path.GetTempPath(), "backup-platform-staging");
@@ -31,7 +31,7 @@ public sealed class HttpTaskStorageProviderFactory(
         if (destination.Direct && AgentStorageProviders.External(destination.StorageProvider) && destination.StorageConnectionId is { } connectionId)
         {
             return new DirectTaskStorageProvider(http, _storageHttp, endpoint, identities, task.AttemptId, task.LeaseToken,
-                connectionId, task.TenantId, destination.StorageProvider, _stagingDirectory, null, windowsSession, sftpNetwork: sftpNetwork, time: time);
+                connectionId, task.TenantId, destination.StorageProvider, _stagingDirectory, null, sftpNetwork: sftpNetwork, smbNetwork: smbNetwork, time: time);
         }
         if (destination.StorageProvider == AgentStorageProviders.Central)
             return new CentralUploadProvider(http, endpoint, identities, task.AttemptId, task.LeaseToken, task.ResumeTransfer);
@@ -45,14 +45,14 @@ public sealed class HttpTaskStorageProviderFactory(
         if (part.Source.Access == "AgentDirect" && AgentStorageProviders.External(part.Source.StorageProvider) && Guid.TryParse(part.Source.StorageTarget, out var connectionId))
         {
             return new DirectTaskStorageProvider(http, _storageHttp, endpoint, identities, task.AttemptId, task.LeaseToken,
-                connectionId, task.TenantId, part.Source.StorageProvider, _stagingDirectory, new(task.OperationId, part.ArtifactId), windowsSession, sftpNetwork: sftpNetwork, time: time);
+                connectionId, task.TenantId, part.Source.StorageProvider, _stagingDirectory, new(task.OperationId, part.ArtifactId), sftpNetwork: sftpNetwork, smbNetwork: smbNetwork, time: time);
         }
         throw new StorageException(StorageFailureKind.InvalidConfiguration, "The restore source is not a supported direct or central storage target.");
     }
 
     public IStorageProvider CreateScoped(DirectStorageScope scope) =>
         new DirectTaskStorageProvider(http, _storageHttp, endpoint, identities, Guid.Empty, scope.LeaseToken, scope.ConnectionId, scope.TenantId,
-            scope.ProviderType, _stagingDirectory, null, windowsSession, scope.AccessPath, sftpNetwork, time);
+            scope.ProviderType, _stagingDirectory, null, scope.AccessPath, sftpNetwork, smbNetwork, time);
 
     private sealed record RestoreRead(Guid OperationId, Guid ArtifactId)
     {
@@ -300,7 +300,7 @@ public sealed class HttpTaskStorageProviderFactory(
     private sealed class DirectTaskStorageProvider(
         HttpClient http, HttpClient storageHttp, AgentBackendEndpoint endpoint, IAgentCredentialStore identities,
         Guid attemptId, Guid lease, Guid connectionId, Guid tenantId, string providerType,
-        string? stagingDirectory, RestoreRead? restoreRead, IWindowsNetworkSession? windowsSession, string? scopedAccessPath = null, SftpNetworkOptions? sftpNetwork = null, TimeProvider? time = null) : IStorageProvider, IScopedDriveRecordSource
+        string? stagingDirectory, RestoreRead? restoreRead, string? scopedAccessPath = null, SftpNetworkOptions? sftpNetwork = null, SmbNetworkOptions? smbNetwork = null, TimeProvider? time = null) : IStorageProvider, IScopedDriveRecordSource
     {
         private readonly SemaphoreSlim _initLock = new(1, 1);
         private IStorageProvider? _targetProvider;
@@ -416,12 +416,12 @@ public sealed class HttpTaskStorageProviderFactory(
                     var config = access.Configuration ?? throw new StorageException(StorageFailureKind.InvalidConfiguration, "Missing network storage configuration.");
                     var scope = RunScope(access.Path, tenantId, connectionId);
                     var credential = new ExpiringAccessCredential(FetchAccessAsync, time ?? TimeProvider.System, access);
-                    _targetProvider = new SmbStorageProvider(new(config["host"], config["share"], tenantId, connectionId, scope),
+                    _targetProvider = new SmbStorageProvider(new(config["host"], config["share"], config.GetValueOrDefault("folder"), tenantId, connectionId, scope),
                         async token =>
                         {
                             var grant = await credential.GetAsync(token).ConfigureAwait(false);
                             return new SmbCredential(grant.Username ?? "", grant.Password ?? "", grant.Domain);
-                        }, windowsSession);
+                        }, smbNetwork);
                     return _targetProvider;
                 }
                 if (access.ProviderType == AgentStorageProviders.Sftp)
