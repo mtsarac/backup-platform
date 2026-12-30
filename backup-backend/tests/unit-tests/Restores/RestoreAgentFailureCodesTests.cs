@@ -22,15 +22,6 @@ public sealed class RestoreAgentFailureCodesTests
     }
 
     [Theory]
-    [MemberData(nameof(Codes))]
-    public void EveryCodeTheAgentReportsNamesItsCause(string code)
-    {
-        if (code == RestoreAgentFailureCodes.InternalError) return;
-
-        Assert.NotEqual(RestoreService.Reason("not-a-code"), RestoreService.Reason(code));
-    }
-
-    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("bogus")]

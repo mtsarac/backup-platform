@@ -13696,7 +13696,6 @@
           "startedAt",
           "completedAt",
           "reasonCode",
-          "reason",
           "retryable",
           "progressStage",
           "progressPercent",
@@ -13735,12 +13734,6 @@
             "format": "date-time"
           },
           "reasonCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "reason": {
             "type": [
               "null",
               "string"
@@ -14102,7 +14095,6 @@
           "isPrimary",
           "state",
           "failureCode",
-          "failureReason",
           "objectMayRemain",
           "replicaId",
           "replicaStatus"
@@ -14126,12 +14118,6 @@
             "type": "string"
           },
           "failureCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "failureReason": {
             "type": [
               "null",
               "string"
@@ -15512,7 +15498,6 @@
           "state",
           "nextAttemptAt",
           "lastFailureCode",
-          "lastFailureReason",
           "lastFailureRetryable",
           "overlapPolicy",
           "policy"
@@ -15538,12 +15523,6 @@
             "format": "date-time"
           },
           "lastFailureCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "lastFailureReason": {
             "type": [
               "null",
               "string"
@@ -15682,7 +15661,6 @@
           "completedAt",
           "cancellationRequestedAt",
           "reasonCode",
-          "reason",
           "retry",
           "attempts"
         ],
@@ -15742,12 +15720,6 @@
             "format": "date-time"
           },
           "reasonCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "reason": {
             "type": [
               "null",
               "string"
@@ -21662,7 +21634,6 @@
           "startedAt",
           "completedAt",
           "failureCode",
-          "reason",
           "targetState",
           "progressStage",
           "progressPercent",
@@ -21707,12 +21678,6 @@
             "format": "date-time"
           },
           "failureCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "reason": {
             "type": [
               "null",
               "string"
@@ -21805,7 +21770,6 @@
           "attempts",
           "nextAttemptAt",
           "lastFailureCode",
-          "reason",
           "needsAttention",
           "canRequest",
           "retainedUntil"
@@ -21836,12 +21800,6 @@
             "format": "date-time"
           },
           "lastFailureCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "reason": {
             "type": [
               "null",
               "string"
@@ -22846,8 +22804,7 @@
           "canDiscover",
           "sourceEligible",
           "sourceAccess",
-          "rejectionCode",
-          "rejectionMessage"
+          "rejectionCode"
         ],
         "type": "object",
         "properties": {
@@ -22886,12 +22843,6 @@
             ]
           },
           "rejectionCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "rejectionMessage": {
             "type": [
               "null",
               "string"
@@ -23345,9 +23296,7 @@
           "completedAt",
           "cancellationRequestedAt",
           "failureCode",
-          "reason",
           "targetState",
-          "targetStateSummary",
           "progress",
           "replicaPinned",
           "result",
@@ -23423,12 +23372,6 @@
               "string"
             ]
           },
-          "reason": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "targetState": {
             "oneOf": [
               {
@@ -23437,12 +23380,6 @@
               {
                 "$ref": "#/components/schemas/RestoreTargetState"
               }
-            ]
-          },
-          "targetStateSummary": {
-            "type": [
-              "null",
-              "string"
             ]
           },
           "progress": {

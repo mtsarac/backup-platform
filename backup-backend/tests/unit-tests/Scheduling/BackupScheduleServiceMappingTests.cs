@@ -137,7 +137,6 @@ public sealed class BackupScheduleServiceMappingTests
         var view = BackupOrchestrator.ToView(run, null);
 
         Assert.Equal((BackupFailureCodes.ScheduleGraceExpired, BackupRunViewStatus.Cancelled), (view.ReasonCode, view.Status));
-        Assert.Contains("grace period", view.Reason);
     }
 
     [Theory]

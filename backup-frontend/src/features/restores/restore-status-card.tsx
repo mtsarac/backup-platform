@@ -25,7 +25,7 @@ export function RestoreStatusCard({ restore, progress, targetState, children }: 
   return <Section title={test ? tx("Restore testi sonucu") : tx("Geri yükleme özeti")} description={test && restore.verificationOutcome !== 'Failed' ? tx("Test geçici bir Database'e geri yükler; kullanıcının Database'i değiştirilmez.") : undefined}>
     <div className="space-y-3">
       {test && !settled && <p className="text-sm text-muted-foreground">{tx("Test henüz sonuçlanmadı.")}</p>}
-      {test && restore.verificationOutcome === 'Failed' && (restore.reason || restore.failureCode) && <VerificationFailure restore={restore} />}
+      {test && restore.verificationOutcome === 'Failed' && restore.failureCode && <VerificationFailure restore={restore} />}
       <SettingRows>
         {(settled || checks.length > 0) && <SettingRow name={tx("Sonuç")} value={<div className="space-y-1">
           <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -69,7 +69,6 @@ function VerificationFailure({ restore }: { restore: RestoreView }) {
   const start = useStartRestoreVerification()
   const idempotencyKey = useIdempotencyKey()
   const failure = describeFailure(restore.failureCode, 'restore')
-  const technical = [...failure.technical, ...(restore.reason ? [{ label: tx('Sunucu mesajı'), value: restore.reason }] : [])]
   async function retryTrusting() {
     const request = { agentId: restore.agentId, target: { ...restore.target, trustServerCertificate: true }, options: { verifyChecksum: true, verifyBackup: true } }
     try {
@@ -81,7 +80,7 @@ function VerificationFailure({ restore }: { restore: RestoreView }) {
     }
   }
   return <div className="space-y-3">
-    <ErrorNotice {...failure} technical={technical} trust={large ? { note: tx("Bu güven yalnızca bu geri yükleme testi için geçerlidir; sertifika kaydedilmez."), pending: start.isPending, onConfirm: () => void retryTrusting() } : undefined} />
+    <ErrorNotice {...failure} trust={large ? { note: tx("Bu güven yalnızca bu geri yükleme testi için geçerlidir; sertifika kaydedilmez."), pending: start.isPending, onConfirm: () => void retryTrusting() } : undefined} />
     {start.error && <ErrorNotice error={start.error} scope="restore" />}
   </div>
 }

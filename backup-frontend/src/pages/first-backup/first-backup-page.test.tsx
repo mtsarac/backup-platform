@@ -9,6 +9,7 @@ import { axeViolations } from '@/test/axe'
 import { saveBackupJob, startJobRun } from '@/features/backup-jobs/api'
 import { getBackup } from '@/features/backups/api'
 import { makeRun } from '@/features/backups/test-data'
+import { failureMessage } from '@/lib/api/failure-messages'
 import { getRestore, getRestores, getRestoreTargets, startRestoreVerification } from '@/features/restores/api'
 import { getDiscoveryAgents, getDiscoveryInstance, getDiscoveryInstances, rescanDiscoveryAgent } from '@/features/discovery/api'
 import { makeDatabase, makeDetail, makeInstance, makeStatus, supportedAgent } from '@/features/discovery/test-fixtures'
@@ -175,10 +176,21 @@ describe('first backup flow', () => {
     expect(await screen.findByRole('progressbar', { name: 'İlk yedek – Muhasebe: ilerleme' })).toBeVisible()
   })
 
+  it('shows the same failure sentence as the run page when the first backup fails', async () => {
+    vi.mocked(getBackup).mockImplementation(async (_tenant, id) => makeRun({ id, status: 'Failed', reasonCode: 'PreCheckFailed' }))
+    const user = userEvent.setup()
+    mount()
+    await pickDatabases(user)
+    fireEvent.change(screen.getByLabelText('İş adı'), { target: { value: 'İlk yedek' } })
+    next(); next(); finishParts()
+    await user.click(await screen.findByRole('button', { name: 'Yedeklemeyi oluştur ve ilk yedeği başlat' }))
+    expect(await screen.findByText(failureMessage('PreCheckFailed'))).toBeVisible()
+  })
+
   it('shows the finished result with size and time, then a trial restore that can be started as a new database', async () => {
     vi.mocked(getBackup).mockImplementation(async (_tenant, id) => succeeded(id))
     vi.mocked(getRestoreTargets).mockResolvedValue({ artifactId: 'artifact-1', sourceDatabase: 'Muhasebe', backupType: 'Full', sizeBytes: 1,
-      agents: [{ agentId: 'agent-a', hostName: 'PC', status: 'Active', connectivity: 'online', canRestore: true, canPrecheck: true, canDiscover: true, canVerify: true, sourceEligible: true, sourceAccess: 'CentralStorage', rejectionCode: null, rejectionMessage: null }],
+      agents: [{ agentId: 'agent-a', hostName: 'PC', status: 'Active', connectivity: 'online', canRestore: true, canPrecheck: true, canDiscover: true, canVerify: true, sourceEligible: true, sourceAccess: 'CentralStorage', rejectionCode: null }],
       targets: [{ jobId: 'job-Muhasebe', jobName: 'x', agentId: 'agent-a', database: 'Muhasebe', target: { host: 'h', port: 1433 } as never }] } as never)
     vi.mocked(startRestoreVerification).mockResolvedValue({ id: 'ver-1' } as never)
     vi.mocked(getRestore).mockResolvedValue({ id: 'ver-1', status: 'Running' } as never)

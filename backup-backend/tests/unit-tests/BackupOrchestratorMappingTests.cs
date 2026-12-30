@@ -129,7 +129,6 @@ public sealed class BackupOrchestratorMappingTests
         Assert.Equal("None", retry.State);
         Assert.Null(retry.NextAttemptAt);
         Assert.Null(retry.LastFailureCode);
-        Assert.Null(retry.LastFailureReason);
         Assert.Null(retry.LastFailureRetryable);
         Assert.Equal(BackupOverlapPolicy.Queue, retry.OverlapPolicy);
         Assert.Equal(new BackupRetryPolicyView(4, 10, 600, "Exponential", 0), retry.Policy);
@@ -150,7 +149,6 @@ public sealed class BackupOrchestratorMappingTests
         Assert.Equal(Now.AddMinutes(1).AddSeconds(10), view.Retry.NextAttemptAt);
         Assert.Equal(1, view.Retry.AttemptsUsed);
         Assert.Equal(BackupFailureCodes.DatabaseUnavailable, view.Retry.LastFailureCode);
-        Assert.NotEmpty(view.Retry.LastFailureReason!);
         Assert.True(view.Retry.LastFailureRetryable);
         var attempt = Assert.Single(view.Attempts);
         Assert.Equal(BackupRunViewStatus.Failed, attempt.Status);
@@ -184,15 +182,7 @@ public sealed class BackupOrchestratorMappingTests
         }).ToArray();
 
         Assert.Equal(3, views.Select(view => view.ReasonCode).Distinct().Count());
-        Assert.Equal(3, views.Select(view => view.Reason).Distinct().Count());
-        Assert.All(views.Skip(1), view =>
-        {
-            Assert.Equal("NotRetryable", view.Retry.State);
-            Assert.DoesNotContain("password", view.Reason!, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("private key", view.Reason!, StringComparison.OrdinalIgnoreCase);
-        });
-        Assert.Contains("host key", views[2].Reason!, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("credentials", views[1].Reason!, StringComparison.OrdinalIgnoreCase);
+        Assert.All(views.Skip(1), view => Assert.Equal("NotRetryable", view.Retry.State));
     }
 
     [Fact]
@@ -205,7 +195,6 @@ public sealed class BackupOrchestratorMappingTests
 
         Assert.Equal(BackupFailureCodes.ServerCertificateUntrusted, view.ReasonCode);
         Assert.Equal("NotRetryable", view.Retry.State);
-        Assert.Contains("certificate", view.Reason!, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -218,7 +207,6 @@ public sealed class BackupOrchestratorMappingTests
 
         Assert.Equal(BackupFailureCodes.ServerTlsUnavailable, view.ReasonCode);
         Assert.Equal("NotRetryable", view.Retry.State);
-        Assert.Contains("encrypted", view.Reason!, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

@@ -717,7 +717,6 @@ public sealed class QuotaApiIntegrationTests(PostgreSqlFixture fixture) : IClass
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         var json = AgentWorld.ReadJson(response);
         Assert.Equal(("admission_denied", code), (json.GetProperty("error").GetString(), json.GetProperty("code").GetString()));
-        Assert.False(string.IsNullOrWhiteSpace(json.GetProperty("message").GetString()));
     }
 
     private static DateTimeOffset Stamp() => DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
