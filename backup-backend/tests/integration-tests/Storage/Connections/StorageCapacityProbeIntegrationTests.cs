@@ -372,7 +372,8 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         var clock = new MutableClock();
         await using (var original = await AgentWorld.CreateAsync(fixture, clock: clock))
         {
-            await original.Factory.Services.GetRequiredService<StorageCapacityPeriodicProbeWorker>().StopAsync(default);
+            using var originalStop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await original.Factory.Services.GetRequiredService<StorageCapacityPeriodicProbeWorker>().StopAsync(originalStop.Token);
             setup = await original.CreateTenantAsync();
             agent = await ReadyAgentAsync(original, setup);
             foreign = await ReadyAgentAsync(original, await original.CreateTenantAsync());
@@ -397,7 +398,8 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
 
         clock.Advance(TimeSpan.FromSeconds(121));
         await using var restarted = await AgentWorld.CreateAsync(fixture, clock: clock);
-        await restarted.Factory.Services.GetRequiredService<StorageCapacityPeriodicProbeWorker>().StopAsync(default);
+        using var restartedStop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await restarted.Factory.Services.GetRequiredService<StorageCapacityPeriodicProbeWorker>().StopAsync(restartedStop.Token);
         using (await restarted.HeartbeatAsync(agent, AgentWorld.Heartbeat(capabilityRevision: AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(CapacityProbeProtocol.Capability)).Revision))) { }
         var second = await ClaimAsync(restarted, agent);
         Assert.Equal(first.TaskId, second.TaskId);
