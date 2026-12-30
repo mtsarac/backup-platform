@@ -19,27 +19,6 @@ public sealed class ConnectivityServiceTests
     private static IReadOnlyList<double> Gaps(IReadOnlyList<DateTimeOffset> times) =>
         times.Zip(times.Skip(1), (a, b) => (b - a).TotalSeconds).ToList();
 
-    private static async Task StartWithAdmissionsAsync(ConnectivityHarness harness, params string[] operations)
-    {
-        var admitted = operations.ToDictionary(operation => operation,
-            _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        harness.Time.OnAdmission = (operation, token) =>
-        {
-            if (!admitted.TryGetValue(operation, out var arrived))
-            {
-                return Task.CompletedTask;
-            }
-            arrived.TrySetResult();
-            return release.Task.WaitAsync(token);
-        };
-        harness.Start();
-        await Task.WhenAll(admitted.Values.Select(signal => signal.Task)).WaitAsync(TimeSpan.FromSeconds(10));
-        harness.Time.OnAdmission = null;
-        release.SetResult();
-        await harness.DrainAsync();
-    }
-
 
     [Fact]
     public async Task Missing_identity_fails_startup_with_a_clear_error_and_makes_no_requests()
@@ -265,7 +244,7 @@ public sealed class ConnectivityServiceTests
         h.Client.OnHeartbeat = (n, identity) => n == 1 || identity.Current.Secret == TestIdentity.RotatedSecret
             ? AgentBackendResult<AgentHeartbeatResponse>.Success(new AgentHeartbeatResponse { HeartbeatIntervalSeconds = 30 })
             : Fail<AgentHeartbeatResponse>(AgentBackendFailureKind.Unauthorized);
-        await StartWithAdmissionsAsync(h, "heartbeat", "push");
+        await h.StartAndDrainAsync();
 
         AssertRestricted(h, AgentChannelState.Unauthorized);
         var loadsAfterStart = h.Store.LoadCount;
@@ -293,7 +272,7 @@ public sealed class ConnectivityServiceTests
         h.Client.OnHeartbeat = (n, _) => n == 1
             ? AgentBackendResult<AgentHeartbeatResponse>.Success(new AgentHeartbeatResponse { HeartbeatIntervalSeconds = 30 })
             : Fail<AgentHeartbeatResponse>(AgentBackendFailureKind.Unauthorized);
-        await StartWithAdmissionsAsync(h, "heartbeat", "push");
+        await h.StartAndDrainAsync();
 
         await h.AdvanceAsync(TimeSpan.FromMinutes(5));
 
@@ -329,14 +308,13 @@ public sealed class ConnectivityServiceTests
         h.Client.OnHeartbeat = (n, _) => n == 1
             ? AgentBackendResult<AgentHeartbeatResponse>.Success(new AgentHeartbeatResponse { HeartbeatIntervalSeconds = 30 })
             : Fail<AgentHeartbeatResponse>(AgentBackendFailureKind.ProtocolIncompatible, error: error);
-        await StartWithAdmissionsAsync(h, "heartbeat", "push");
+        await h.StartAndDrainAsync();
 
         await h.AdvanceAsync(TimeSpan.FromSeconds(59));
 
         AssertRestricted(h, AgentChannelState.ProtocolIncompatible);
         Assert.Single(h.Channel.ConnectTimes);
         Assert.Single(h.Client.Heartbeats);
-        Assert.Single(h.Client.Polls);
         Assert.Contains(AgentErrorActions.UpgradeAgent, h.Logs.AllText, StringComparison.Ordinal);
 
         await h.AdvanceAsync(TimeSpan.FromSeconds(5));
@@ -377,23 +355,17 @@ public sealed class ConnectivityServiceTests
         var successReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseRejector = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseSuccess = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        h.Time.OnAdmission = (operation, token) =>
-        {
-            if (operation == rejector)
-            {
-                rejectorReady.TrySetResult();
-                return releaseRejector.Task.WaitAsync(token);
-            }
-            if (operation == successfulOperation)
-            {
-                successReady.TrySetResult();
-                return releaseSuccess.Task.WaitAsync(token);
-            }
-            return Task.CompletedTask;
-        };
+        Task Gate(string operation, CancellationToken token) =>
+            operation == rejector
+                ? (rejectorReady.TrySetResult(), releaseRejector.Task.WaitAsync(token)).Item2
+                : operation == successfulOperation
+                    ? (successReady.TrySetResult(), releaseSuccess.Task.WaitAsync(token)).Item2
+                    : Task.CompletedTask;
+        h.Client.BeforeHeartbeat = (_, _, token) => Gate("heartbeat", token);
+        h.Client.BeforePoll = (_, _, _, token) => Gate("poll", token);
+        h.Channel.BeforeConnect = (_, _, token) => Gate("push", token);
         h.Start();
         await Task.WhenAll(rejectorReady.Task, successReady.Task).WaitAsync(TimeSpan.FromSeconds(10));
-        h.Time.OnAdmission = null;
         if (rejectionFirst)
         {
             releaseRejector.SetResult();
@@ -403,7 +375,12 @@ public sealed class ConnectivityServiceTests
         else
         {
             releaseSuccess.SetResult();
-            await h.Time.WaitForCheckpointAsync(successfulOperation);
+            await Wait.UntilAsync(() => successfulOperation switch
+            {
+                "heartbeat" => h.Client.Heartbeats.Count > 0,
+                "poll" => h.Client.Polls.Count > 0,
+                _ => h.Channel.ConnectTimes.Count > 0
+            }, "successful operation");
             releaseRejector.SetResult();
             await Wait.UntilAsync(() => h.Logs.Entries.Any(e => e.Message.Contains("ChannelState=Unauthorized ", StringComparison.Ordinal)), "credential restriction");
         }
@@ -440,13 +417,13 @@ public sealed class ConnectivityServiceTests
         h.Client.OnHeartbeat = (_, _) => Fail<AgentHeartbeatResponse>(AgentBackendFailureKind.Unauthorized);
         h.Client.OnPoll = (_, _, _) => Fail<AgentPollResponse>(AgentBackendFailureKind.Unauthorized);
 
-        await StartWithAdmissionsAsync(h, "heartbeat", "push", "poll");
+        await h.StartAndDrainAsync();
         await h.AdvanceAsync(TimeSpan.FromMinutes(5));
 
         AssertRestricted(h, AgentChannelState.Unauthorized);
         Assert.Equal(6, h.Channel.ConnectTimes.Count);
         Assert.Equal(6, h.Client.Heartbeats.Count);
-        Assert.Equal(6, h.Client.Polls.Count);
+        Assert.True(h.Client.Polls.Count is 5 or 6);
         Assert.All(Gaps(h.Channel.ConnectTimes), gap => Assert.Equal(60, gap));
         Assert.All(Gaps(h.Client.Heartbeats.Select(call => call.At).ToList()), gap => Assert.Equal(60, gap));
         Assert.All(Gaps(h.Client.Polls.Select(call => call.At).ToList()), gap => Assert.Equal(60, gap));

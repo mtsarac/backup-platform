@@ -12,7 +12,7 @@ public sealed partial class AgentConnectivityService
         var attempt = 0;
         while (true)
         {
-            var connectAttempt = await WaitForRestrictionAsync("push", cancellationToken).ConfigureAwait(false);
+            var connectAttempt = await WaitForRestrictionAsync(cancellationToken).ConfigureAwait(false);
             var identity = Identity;
             var session = new PushSession(this, connectAttempt);
             _currentSession = session;
@@ -24,7 +24,7 @@ public sealed partial class AgentConnectivityService
             {
                 var connectedAt = Now;
                 MarkPushUp(identity.AgentId, restored: false, connectAttempt);
-                await _time.ObserveAsync("push", session.Ended, cancellationToken).ConfigureAwait(false);
+                await session.Ended.WaitAsync(cancellationToken).ConfigureAwait(false);
                 await _channel.StopAsync(cancellationToken).ConfigureAwait(false);
                 failure = session.EndFailure;
                 if (_time.GetElapsedTime(connectedAt) >= _options.ReconnectMaxDelay)
@@ -67,7 +67,7 @@ public sealed partial class AgentConnectivityService
             }
             if (delay > TimeSpan.Zero)
             {
-                await _time.ObserveAsync("push", Task.Delay(delay, _time, cancellationToken)).ConfigureAwait(false);
+                await Task.Delay(delay, _time, cancellationToken).ConfigureAwait(false);
             }
         }
     }

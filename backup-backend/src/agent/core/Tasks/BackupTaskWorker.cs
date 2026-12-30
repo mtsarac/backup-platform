@@ -31,7 +31,7 @@ public sealed partial class BackupTaskWorker : IAgentTaskSink
         _software = software;
         _time = timeProvider;
         _logger = logger;
-        _queue = new(timeProvider, updates, operation: "backup worker");
+        _queue = new(timeProvider, updates);
         _localCopies = localCopies;
     }
 

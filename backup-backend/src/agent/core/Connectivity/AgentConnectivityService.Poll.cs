@@ -58,7 +58,6 @@ public sealed partial class AgentConnectivityService
                 {
                     await RefreshIdentityIfRejectedAsync(restriction, cancellationToken).ConfigureAwait(false);
                 }
-                await _time.ObserveAdmissionAsync("poll", cancellationToken).ConfigureAwait(false);
                 var outcome = await PollOnceAsync(cursor, pollFailures, serverPollAfter, attempt, cancellationToken).ConfigureAwait(false);
                 retryWindow = null;
                 lastPollAt = Now;

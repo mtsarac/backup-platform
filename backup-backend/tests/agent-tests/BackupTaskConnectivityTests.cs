@@ -14,7 +14,7 @@ public sealed class BackupTaskConnectivityTests
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         harness.Pipeline.Execute = async (request, _, token) =>
         {
-            await harness.Time.ObserveAsync("backup worker", release.Task, token);
+            await release.Task.WaitAsync(token);
             return harness.Success(request);
         };
         var envelope = harness.Envelope();
@@ -37,7 +37,7 @@ public sealed class BackupTaskConnectivityTests
         var running = connectivity.RunAsync(stopping.Token);
         try
         {
-            await harness.Time.DrainAsync();
+            await Wait.UntilAsync(() => !harness.Pipeline.Calls.IsEmpty, "backup pipeline");
             Assert.Single(harness.Pipeline.Calls);
             await harness.Time.AdvanceAsync(TimeSpan.FromSeconds(20));
             Assert.True(backend.Polls.Count >= 3 && backend.Heartbeats.Count >= 3);

@@ -27,7 +27,7 @@ public sealed class RestoreCleanupWorker : IAgentTaskSink
         _requests = requests;
         _time = timeProvider;
         _logger = logger;
-        _queue = new(timeProvider, updates, operation: "restore cleanup");
+        _queue = new(timeProvider, updates);
     }
 
     public bool TryPublish(AgentTaskEnvelope envelope)
@@ -111,7 +111,7 @@ public sealed class RestoreCleanupWorker : IAgentTaskSink
     private Task CompleteAsync(Guid operationId, RestoreCleanupCompletionRequest completion, CancellationToken cancellationToken) =>
         ResultDelivery.SendAsync(
             report => BackupTaskLease.CallAsync(_identities, null, identity => _client.CompleteCleanupAsync(identity, operationId, report, cancellationToken), cancellationToken),
-            delay => _time.ObserveAsync("restore cleanup", Task.Delay(delay, _time, cancellationToken)),
+            delay => Task.Delay(delay, _time, cancellationToken),
             _logger, cancellationToken,
             completion,
             blamesAgent => [new RestoreCleanupCompletionRequest
