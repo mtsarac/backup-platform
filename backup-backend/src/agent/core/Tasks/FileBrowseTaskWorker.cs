@@ -1,4 +1,4 @@
-using System.Threading.Channels;
+using BackupPlatform.Agent.Core.Updates;
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Contracts.Agents;
@@ -8,15 +8,9 @@ using Microsoft.Extensions.Logging;
 namespace BackupPlatform.Agent.Core.Tasks;
 
 public sealed class FileBrowseTaskWorker(IFileBrowseTaskClient client, IAgentCredentialStore identities,
-    IFileBrowseHandler handler, TimeProvider time, ILogger<FileBrowseTaskWorker> logger) : IAgentTaskSink
+    IFileBrowseHandler handler, TimeProvider time, ILogger<FileBrowseTaskWorker> logger, AgentUpdateGate? updates = null) : IAgentTaskSink
 {
-    private readonly Channel<FileBrowseTaskRequest> _queue = Channel.CreateBounded<FileBrowseTaskRequest>(new BoundedChannelOptions(4)
-    {
-        FullMode = BoundedChannelFullMode.Wait, SingleReader = true, AllowSynchronousContinuations = false
-    });
-    private readonly object _gate = new();
-    private readonly Dictionary<Guid, DateTimeOffset> _seen = [];
-    private int _started;
+    private readonly LeasedTaskQueue<FileBrowseTaskRequest> _queue = new(time, updates, capacity: 4);
 
     public bool TryPublish(AgentTaskEnvelope envelope)
     {
@@ -25,40 +19,19 @@ public sealed class FileBrowseTaskWorker(IFileBrowseTaskClient client, IAgentCre
             || task.AgentId == Guid.Empty || task.TenantId == Guid.Empty) return false;
         if (task.Kind == FileBrowseKinds.Entries && !FileBrowsePaths.IsValid(task.Reference, task.RelativePath)) return false;
         if (task.Kind == FileBrowseKinds.Roots && !string.IsNullOrEmpty(task.Reference)) return false;
-        lock (_gate)
-        {
-            var now = time.GetUtcNow();
-            foreach (var pair in _seen)
-                if (pair.Value <= now) _seen.Remove(pair.Key);
-            if (_seen.ContainsKey(task.TaskId) || !_queue.Writer.TryWrite(task)) return false;
-            _seen.Add(task.TaskId, now + TimeSpan.FromMinutes(5));
-            return true;
-        }
+        return _queue.TryEnqueue(task, task.TaskId, time.GetUtcNow() + TimeSpan.FromMinutes(5));
     }
 
-    public async Task RunAsync(CancellationToken stoppingToken)
-    {
-        if (Interlocked.Exchange(ref _started, 1) != 0) throw new InvalidOperationException("The file browse worker can only run once.");
-        try
-        {
-            await foreach (var task in _queue.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
-            {
-                try { await ExecuteAsync(task, stoppingToken).ConfigureAwait(false); }
-                catch (OperationCanceledException) { }
-                catch (Exception exception)
-                {
-                    logger.LogWarning("File browse task {TaskId} stopped ({ExceptionType}).", task.TaskId, exception.GetType().Name);
-                }
-            }
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-    }
+    public Task RunAsync(CancellationToken stoppingToken) =>
+        _queue.RunAsync(ExecuteAsync, (task, exception) =>
+            logger.LogWarning("File browse task {TaskId} stopped ({ExceptionType}).", task.TaskId, exception.GetType().Name),
+            stoppingToken, reportCancellation: false);
 
     private async Task ExecuteAsync(FileBrowseTaskRequest task, CancellationToken stoppingToken)
     {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-        deadline.CancelAfter(TimeSpan.FromSeconds(60));
-        var cancellationToken = deadline.Token;
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60), time);
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, deadline.Token);
+        var cancellationToken = lifetime.Token;
         FileBrowseCompletion completion;
         try { completion = await handler.HandleAsync(task, cancellationToken).ConfigureAwait(false); }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }

@@ -3,6 +3,7 @@ using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Agent.Core.Restore;
 using BackupPlatform.Agent.Core.Tasks;
+using BackupPlatform.Agent.Core.Updates;
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Contracts.Backups;
@@ -27,13 +28,13 @@ internal sealed class RestoreTaskHarness : IAsyncDisposable
     public VerificationProviderFake CleanupProvider { get; } = new();
     public RestoreCleanupWorker CleanupWorker { get; }
 
-    public RestoreTaskHarness(bool staging = true)
+    public RestoreTaskHarness(bool staging = true, AgentUpdateGate? updates = null)
     {
         Client = new RestoreClient(Time);
         var requests = new RestoreTaskRequestFactory(Credentials, staging ? [StagingArea.SameHost(Path.GetTempPath())] : []);
         Worker = new RestoreTaskWorker(Client, Store, Pipeline, requests,
-            new AgentSoftwareInfo("1.2.3", "linux", null, null), Time, NullLogger<RestoreTaskWorker>.Instance);
-        CleanupWorker = new RestoreCleanupWorker(Client, Store, [CleanupProvider], requests, Time, NullLogger<RestoreCleanupWorker>.Instance);
+            new AgentSoftwareInfo("1.2.3", "linux", null, null), Time, NullLogger<RestoreTaskWorker>.Instance, updates);
+        CleanupWorker = new RestoreCleanupWorker(Client, Store, [CleanupProvider], requests, Time, NullLogger<RestoreCleanupWorker>.Instance, updates);
         Pipeline.Execute = (request, _, _) => Task.FromResult(Success(request));
     }
 

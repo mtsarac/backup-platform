@@ -1,4 +1,4 @@
-using System.Threading.Channels;
+using BackupPlatform.Agent.Core.Updates;
 using BackupPlatform.Agent.Core.Connectivity;
 using BackupPlatform.Agent.Core.Identity;
 using BackupPlatform.Agent.Core.Storage;
@@ -9,15 +9,9 @@ using Microsoft.Extensions.Logging;
 namespace BackupPlatform.Agent.Core.Tasks;
 
 public sealed class CapacityProbeTaskWorker(ICapacityProbeTaskClient client, IAgentCredentialStore identities,
-    CapacityProbeTaskHandler handler, TimeProvider time, ILogger<CapacityProbeTaskWorker> logger) : IAgentTaskSink
+    CapacityProbeTaskHandler handler, TimeProvider time, ILogger<CapacityProbeTaskWorker> logger, AgentUpdateGate? updates = null) : IAgentTaskSink
 {
-    private readonly Channel<CapacityProbeTaskRequest> _queue = Channel.CreateBounded<CapacityProbeTaskRequest>(new BoundedChannelOptions(1)
-    {
-        FullMode = BoundedChannelFullMode.Wait, SingleReader = true, AllowSynchronousContinuations = false
-    });
-    private readonly object _gate = new();
-    private readonly Dictionary<Guid, DateTimeOffset> _seen = [];
-    private int _started;
+    private readonly LeasedTaskQueue<CapacityProbeTaskRequest> _queue = new(time, updates);
 
     public bool TryPublish(AgentTaskEnvelope envelope)
     {
@@ -25,34 +19,13 @@ public sealed class CapacityProbeTaskWorker(ICapacityProbeTaskClient client, IAg
             || !Guid.TryParse(envelope.Id, out var id) || id != task.TaskId || id == Guid.Empty
             || task.ConnectionId == Guid.Empty || task.AgentId == Guid.Empty || task.LeaseToken == Guid.Empty
             || task.LeaseExpiresAt <= time.GetUtcNow()) return false;
-        lock (_gate)
-        {
-            var now = time.GetUtcNow();
-            foreach (var pair in _seen)
-                if (pair.Value <= now) _seen.Remove(pair.Key);
-            if (_seen.ContainsKey(task.LeaseToken) || !_queue.Writer.TryWrite(task)) return false;
-            _seen.Add(task.LeaseToken, task.LeaseExpiresAt);
-            return true;
-        }
+        return _queue.TryEnqueue(task, task.LeaseToken, task.LeaseExpiresAt);
     }
 
-    public async Task RunAsync(CancellationToken stoppingToken)
-    {
-        if (Interlocked.Exchange(ref _started, 1) != 0) throw new InvalidOperationException("The capacity worker can only run once.");
-        try
-        {
-            await foreach (var task in _queue.Reader.ReadAllAsync(stoppingToken).ConfigureAwait(false))
-            {
-                try { await ExecuteAsync(task, stoppingToken).ConfigureAwait(false); }
-                catch (OperationCanceledException) { }
-                catch (Exception exception)
-                {
-                    logger.LogWarning("Capacity task {TaskId} stopped ({ExceptionType}).", task.TaskId, exception.GetType().Name);
-                }
-            }
-        }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
-    }
+    public Task RunAsync(CancellationToken stoppingToken) =>
+        _queue.RunAsync(ExecuteAsync, (task, exception) =>
+            logger.LogWarning("Capacity task {TaskId} stopped ({ExceptionType}).", task.TaskId, exception.GetType().Name),
+            stoppingToken, reportCancellation: false);
 
     private async Task ExecuteAsync(CapacityProbeTaskRequest task, CancellationToken stoppingToken)
     {

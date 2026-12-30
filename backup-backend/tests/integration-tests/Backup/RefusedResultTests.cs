@@ -10,6 +10,7 @@ using AgentCore::BackupPlatform.Agent.Core.Connectivity;
 using AgentCore::BackupPlatform.Agent.Core.Identity;
 using AgentCore::BackupPlatform.Agent.Core.Restore;
 using AgentCore::BackupPlatform.Agent.Core.Tasks;
+using AgentCore::BackupPlatform.Agent.Core.Updates;
 using AgentTransport::BackupPlatform.Agent.Transport;
 using BackupPlatform.BackupProviders.Abstractions.Database;
 using BackupPlatform.Contracts.Agents;
@@ -196,6 +197,33 @@ public sealed class RefusedResultTests(PostgreSqlFixture fixture) : IClassFixtur
         var replica = ReplicaOf(await ArtifactAsync(scenario, backup.ArtifactId));
         Assert.Equal(("DeleteFailed", "result_refused"), (replica.GetProperty("status").GetString(), replica.GetProperty("deleteFailureCode").GetString()));
         Assert.True(IsNull(replica, "deleteNextAttemptAt"));
+    }
+
+    [Fact]
+    public async Task Deletion_refused_during_update_is_offered_to_the_restarted_agent()
+    {
+        var settings = WorkerConfiguration();
+        settings["Backups:Retention:DeleteLeaseDuration"] = "00:00:05";
+        var clock = new MutableClock(new DateTimeOffset(2026, 10, 6, 9, 0, 0, TimeSpan.Zero));
+        await using var scenario = await BackupApiScenario.CreateAsync(fixture, settings, clock);
+        await AgentReplicaDeletionApiTests.AcceptAgentBackupAsync(scenario);
+        await AgentReplicaDeletionApiTests.MakeDueAsync(scenario);
+        var agent = new AgentUnderTest(scenario, scenario.Agent, Fault.None);
+        using var http = agent.Http;
+        var client = new HttpDeleteReplicaTaskClient(http, agent.Endpoint, scenario.Clock);
+        var gate = new AgentUpdateGate();
+        Assert.True(gate.TryBeginUpdate());
+        var before = new DeleteReplicaTaskWorker(client, agent, agent, scenario.Clock, NullLogger<DeleteReplicaTaskWorker>.Instance, updates: gate);
+        var first = await agent.PollAsync("delete-replica");
+        Assert.False(before.TryPublish(first));
+
+        scenario.Clock.Advance(TimeSpan.FromSeconds(6));
+        await RunRetentionAsync(scenario);
+        var second = await agent.PollAsync("delete-replica");
+        Assert.Equal(first.DeleteReplica!.OperationId, second.DeleteReplica!.OperationId);
+        Assert.NotEqual(first.DeleteReplica.LeaseToken, second.DeleteReplica.LeaseToken);
+        var restarted = new DeleteReplicaTaskWorker(client, agent, agent, scenario.Clock, NullLogger<DeleteReplicaTaskWorker>.Instance);
+        Assert.True(restarted.TryPublish(second));
     }
 
     [Fact]

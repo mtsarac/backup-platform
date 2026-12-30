@@ -7,31 +7,10 @@ namespace BackupPlatform.Agent.Core.Tasks;
 
 public sealed partial class DownloadTaskWorker
 {
-    private async Task RenewLoopAsync(DownloadTaskSnapshot task, BackupTaskLease lease, CancellationTokenSource requestedCancel, CancellationToken cancellationToken)
-    {
-        try
-        {
-            while (true)
-            {
-                await Task.Delay(BackupTaskLease.RenewalInterval, time, cancellationToken).ConfigureAwait(false);
-                var response = await BackupTaskLease.CallAsync(identities, null, identity => client.RenewAsync(identity, task.SessionId,
-                    new BackupTaskLeaseRequest { LeaseToken = task.LeaseToken }, cancellationToken), cancellationToken).ConfigureAwait(false);
-                if (response.IsSuccess)
-                {
-                    if (!lease.Renew(response.Value.LeaseExpiresAt)) return;
-                    if (response.Value.CancellationRequested) await requestedCancel.CancelAsync().ConfigureAwait(false);
-                }
-                else if (!BackupTaskLease.IsRetryable(response.Failure))
-                {
-                    await lease.LoseAsync().ConfigureAwait(false);
-                    return;
-                }
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-    }
+    private Task RenewLoopAsync(DownloadTaskSnapshot task, BackupTaskLease lease, CancellationTokenSource requestedCancel, CancellationToken cancellationToken) =>
+        lease.KeepRenewingAsync(() => BackupTaskLease.CallAsync(identities, null, identity => client.RenewAsync(identity, task.SessionId,
+            new BackupTaskLeaseRequest { LeaseToken = task.LeaseToken }, cancellationToken), cancellationToken),
+            response => response.CancellationRequested ? requestedCancel.CancelAsync() : Task.CompletedTask, cancellationToken);
 
     private async Task CompleteAsync(DownloadTaskSnapshot task, string? failure, CancellationToken cancellationToken)
     {

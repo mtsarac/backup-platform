@@ -25,27 +25,6 @@ public sealed partial class ReplicaRepairTaskWorker
         return run.Lease.Renew(response.Value.LeaseExpiresAt);
     }
 
-    private async Task RenewLoopAsync(RepairRun run, CancellationToken cancellationToken)
-    {
-        try
-        {
-            while (true)
-            {
-                var remaining = run.Lease.ExpiresAt - _time.GetUtcNow();
-                var delay = BackupTaskLease.RenewalDelay(remaining);
-                await Task.Delay(delay, _time, cancellationToken).ConfigureAwait(false);
-                if (!await AuthorizeAsync(run, cancellationToken).ConfigureAwait(false))
-                {
-                    await run.Lease.LoseAsync().ConfigureAwait(false);
-                    return;
-                }
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-        }
-    }
-
     private Task CompleteAsync(ReplicaRepairTaskSnapshot task, ReplicaRepairCompletionRequest completion, string? writtenKey, CancellationToken cancellationToken)
     {
         var orphan = completion.OrphanKey ?? writtenKey;
