@@ -14,8 +14,7 @@ public sealed record BackupRetryPolicyView(int MaxAttempts, double InitialDelayS
 public sealed record BackupRetentionPolicyRequest(bool? Enabled = null, double? KeepForSeconds = null, double? DeleteGracePeriodSeconds = null, string? Version = null);
 public sealed record BackupRetentionPolicyView(bool Enabled, double KeepForSeconds, double DeleteGracePeriodSeconds);
 public sealed record CreateBackupJobRequest(string Name, Guid AgentId, BackupExecutionConfiguration Configuration, BackupRetryPolicyRequest? RetryPolicy = null, string? OverlapPolicy = null, BackupPlanRequest? Plan = null, BackupRetentionPolicyRequest? Retention = null, bool? Enabled = null);
-public sealed record UpdateBackupJobRequest(string Name, Guid AgentId, BackupExecutionConfiguration Configuration, BackupRetryPolicyRequest? RetryPolicy = null, string? OverlapPolicy = null,
-    BackupPlanRequest? Plan = null, BackupRetentionPolicyRequest? Retention = null, bool? Enabled = null, string? Version = null);
+public sealed record UpdateBackupJobRequest(string Name, Guid AgentId, BackupExecutionConfiguration Configuration, BackupRetryPolicyRequest? RetryPolicy = null, string? OverlapPolicy = null, string? Version = null);
 public sealed record BackupJobUpdated(BackupJobView Job, string? ReplacedCredentialReference);
 public sealed record BackupLastRunView(Guid Id, BackupRunViewStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, string? ReasonCode);
 public sealed record BackupChainView(Guid Id, string AdmissionState, Guid AnchorArtifactId, string DatabaseName, Guid DatabaseFamilyId,
@@ -101,39 +100,13 @@ public sealed class BackupOrchestrator(IBackupRunStore store, IBackupRunPlatform
 
     public async Task<BackupJobUpdated?> UpdateJobAsync(TenantId tenantId, Guid jobId, UpdateBackupJobRequest request, CancellationToken cancellationToken, UserId? actor = null)
     {
-        var validation = new CreateBackupJobRequest(request.Name, request.AgentId, request.Configuration, request.RetryPolicy, request.OverlapPolicy, request.Plan, request.Retention);
+        var validation = new CreateBackupJobRequest(request.Name, request.AgentId, request.Configuration, request.RetryPolicy, request.OverlapPolicy);
         BackupInputValidation.Validate(validation);
         var now = time.GetUtcNow();
-        var schedulingOptions = scheduling ?? new BackupSchedulingOptions();
-        var retentionOptions = retention ?? new BackupRetentionOptions();
         string? previousReference = null;
-        var wasCopyOnly = false;
-        void ApplyRest(BackupJob target)
-        {
-            if (request.Plan is not null)
-            {
-                var plan = BackupScheduleService.ToPlanDomain(request.Plan, target, now, schedulingOptions);
-                BackupPlan.EnsureSupportedTypes(target.Configuration.Engine, plan);
-                if ((target.Configuration.CopyOnly || wasCopyOnly) && BackupPlan.IsChainPlan(plan))
-                {
-                    if (!request.Plan.ConfirmNextFullIsAnchor)
-                        throw new InvalidBackupScheduleException("copyOnly", "copy_only_confirmation_required",
-                            "Enabling differential or log backups turns copy-only off and makes the next full the chain anchor; confirm it first.");
-                    if (target.Configuration.CopyOnly) target.Reconfigure(target.Configuration with { CopyOnly = false });
-                }
-                target.ChangePlan(plan);
-            }
-            if (request.Retention is not null)
-            {
-                try { target.ChangeRetention(ToDomain(request.Retention, retentionOptions, target.RetentionPolicy)); }
-                catch (ArgumentException) { throw new InvalidBackupJobException("retention"); }
-            }
-            if (request.Enabled is true) target.Enable(now);
-            else if (request.Enabled is false) target.Disable();
-        }
         var command = new BackupJobUpdate(request.Name, new AgentId(request.AgentId), ToDomain(request.Configuration),
             request.RetryPolicy is null ? null : ToDomain(request.RetryPolicy),
-            request.OverlapPolicy is null ? null : ToDomain(request.OverlapPolicy), ApplyRest, previous =>
+            request.OverlapPolicy is null ? null : ToDomain(request.OverlapPolicy), ObserveBeforeUpdate: previous =>
             {
                 previousReference = previous.Configuration.DatabaseCredentialReference;
                 wasCopyOnly = previous.Configuration.CopyOnly;
