@@ -38,7 +38,7 @@ public static class FtpExceptionMapper
         var message = command.Message ?? string.Empty;
         if (code is "530" or "430" or "503" || message.Contains("login", StringComparison.OrdinalIgnoreCase) || message.Contains("password", StringComparison.OrdinalIgnoreCase))
             return new StorageException(StorageFailureKind.AuthenticationFailed, "The FTP credentials were rejected.", command);
-        if (code is "552" or "452" or "451" || message.Contains("disk full", StringComparison.OrdinalIgnoreCase) || message.Contains("quota", StringComparison.OrdinalIgnoreCase)
+        if (code is "552" or "452" || message.Contains("disk full", StringComparison.OrdinalIgnoreCase) || message.Contains("quota", StringComparison.OrdinalIgnoreCase)
             || message.Contains("failure writing", StringComparison.OrdinalIgnoreCase))
             return new StorageException(StorageFailureKind.InsufficientSpace, "The FTP server has no space left.", command);
         if (message.Contains("exist", StringComparison.OrdinalIgnoreCase))
