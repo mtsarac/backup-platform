@@ -10,6 +10,7 @@ import * as RestoreApi from './api'
 import * as AgentApi from '@/features/agents/api'
 import * as ArtifactApi from '@/features/artifacts/api'
 import { statusLabel } from '@/lib/status'
+import { axeViolations } from '@/test/axe'
 import { setViewport } from '@/test/viewport'
 import type { BackupArtifact } from '@/features/artifacts/types'
 import type { RestoreCleanup, RestoreTargetsResponse, RestoreView } from './types'
@@ -225,6 +226,14 @@ describe('restore verification detail', () => {
     await screen.findByRole('heading', { level: 1, name: /Doğrulama denemesi/ })
     expect(screen.getAllByText(statusLabel('general', 'Running'))).toHaveLength(1)
     expect(screen.queryByText('Sonuç')).not.toBeInTheDocument()
+  })
+
+  it('has no axe violations on the restore detail page', async () => {
+    vi.mocked(RestoreApi.getRestore).mockResolvedValue({ ...base, status: 'Failed', verificationOutcome: 'Failed', failureCode: 'VerificationFailed', cleanup: cleanupOf({ state: 'Pending', canRequest: true, lastFailureCode: 'database-in-use' }) })
+    const { container } = renderDetail()
+    await screen.findByRole('heading', { level: 1, name: /Doğrulama denemesi/ })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Teknik ayrıntılar' }).at(-1)!)
+    expect(await axeViolations(container)).toEqual([])
   })
 
   it('keeps the verification failure code in copyable technical details', async () => {

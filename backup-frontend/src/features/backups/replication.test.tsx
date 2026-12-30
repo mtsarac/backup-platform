@@ -54,7 +54,7 @@ beforeEach(() => {
 })
 
 describe('replication compliance rendering', () => {
-  it('explains quarantined conflicts without promising deletion or exposing backend exception text', () => {
+  it('explains quarantined conflicts without promising deletion', () => {
     const conflict = { ...destination('sftp', 'Failed', 'TargetConflict'), replicaStatus: 'Quarantined', objectMayRemain: true }
     render(<ReplicationSection replication={healthOf('Degraded', 2, 2, [conflict])} />)
     expect(screen.getByText(/Sahipliği doğrulanmadan silinmez/)).toBeInTheDocument()

@@ -185,6 +185,7 @@ describe('first backup flow', () => {
     next(); next(); finishParts()
     await user.click(await screen.findByRole('button', { name: 'Yedeklemeyi oluştur ve ilk yedeği başlat' }))
     expect(await screen.findByText(failureMessage('PreCheckFailed'))).toBeVisible()
+    expect(await axeViolations(document.body)).toEqual([])
   })
 
   it('shows the finished result with size and time, then a trial restore that can be started as a new database', async () => {
