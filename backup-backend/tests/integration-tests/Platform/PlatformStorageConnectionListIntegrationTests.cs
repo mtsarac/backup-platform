@@ -22,7 +22,7 @@ public sealed class PlatformStorageConnectionListIntegrationTests(PostgreSqlFixt
         context.Tenants.AddRange(alpha, bravo);
         void Add(string label, Tenant tenant, string name, string provider, StorageOwnership ownership, int day, bool enabled = true, bool locked = false)
         {
-            var connection = new StorageConnection(Guid.NewGuid(), tenant.Id, $"{name} {tag}", provider, ownership, null, null, false, T0.AddDays(day));
+            var connection = new StorageConnection(Guid.NewGuid(), tenant.Id, $"{name} {tag}", provider, ownership, null, false, T0.AddDays(day));
             if (!enabled) connection.SetEnabled(false, T0);
             if (locked) connection.SetAdministrativelyDisabled(true, T0);
             context.StorageConnections.Add(connection);
@@ -144,7 +144,7 @@ public sealed class PlatformStorageConnectionListIntegrationTests(PostgreSqlFixt
             var tenant = new Tenant(TenantId.New(), $"Paged {tag}");
             context.Tenants.Add(tenant);
             for (var index = 0; index < 5; index++)
-                context.StorageConnections.Add(new StorageConnection(Guid.NewGuid(), tenant.Id, $"Same{index} {tag}", "sftp", StorageOwnership.TenantManaged, null, null, false, T0));
+                context.StorageConnections.Add(new StorageConnection(Guid.NewGuid(), tenant.Id, $"Same{index} {tag}", "sftp", StorageOwnership.TenantManaged, null, false, T0));
             await context.SaveChangesAsync();
         }
 

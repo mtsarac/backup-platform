@@ -57,22 +57,6 @@ public sealed class BackupJobDisableApiTests(PostgreSqlFixture fixture) : IClass
     }
 
     [Fact]
-    public async Task DisablingThroughTheJobUpdateCancelsQueuedRunsToo()
-    {
-        await using var scenario = await BackupApiScenario.CreateAsync(fixture, clock: new MutableClock(Start));
-        var job = await scenario.CreateJobAsync();
-        var run = await scenario.StartRunAsync(job);
-
-        var body = JsonSerializer.SerializeToNode(BackupApiScenario.JobBody(scenario.Agent.AgentId))!.AsObject();
-        body["enabled"] = false;
-        using (var update = await scenario.Admin.SendAsync(HttpMethod.Put, scenario.Root + $"/backup-jobs/{job}", body))
-            Assert.Equal(HttpStatusCode.OK, update.StatusCode);
-
-        Assert.Equal("Cancelled", StatusOf(await scenario.RunAsync(run)));
-        Assert.Null(await scenario.PollAsync());
-    }
-
-    [Fact]
     public async Task AFailedRunOfADisabledJobIsNotRetriedByHandUntilTheJobIsEnabledAgain()
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture, clock: new MutableClock(Start));

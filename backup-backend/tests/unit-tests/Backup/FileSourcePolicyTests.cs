@@ -18,7 +18,7 @@ public sealed class FileSourcePolicyTests
         var provider = new FileSystemBackupProvider([], null);
         try
         {
-            Assert.Equal(7, provider.EstimateSize(root, new FileBackupSelection([], [], [], "Skip"), default, [excluded]));
+            Assert.Equal(7, provider.EstimateStaging(root, new FileBackupSelection([], [], [], "Skip"), default, [excluded]).TotalBytes);
             var (manifest, archive) = await provider.CreateBackupAsync(
                 new FileSystemBackupSource(root, ["**"], [], ExcludedPaths: [excluded]), staging, null, default);
             Assert.Equal(["allowed.txt"], manifest.Files.Select(entry => entry.RelativePath).ToArray());
@@ -41,6 +41,27 @@ public sealed class FileSourcePolicyTests
         Assert.True(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbidden("/var/lib/backup-platform-agent/restored"));
         Assert.False(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbidden("/var/lib/backup-platform-agent/storage"));
         Assert.False(BackupPlatform.StorageProviders.Abstractions.FileSystem.AgentFolderPolicy.IsForbidden("/home/user/backups"));
+    }
+
+    [LinuxFact]
+    public async Task Backup_from_root_slash_includes_a_selected_folder_several_levels_deep()
+    {
+        var folder = Directory.CreateTempSubdirectory("bp-root-deep-").FullName;
+        var nested = Path.Combine(folder, "client", "documents");
+        Directory.CreateDirectory(nested);
+        var staging = Directory.CreateTempSubdirectory("bp-root-deep-stage-").FullName;
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(nested, "a.txt"), "a");
+            var relative = Path.GetRelativePath("/", nested);
+            var provider = new FileSystemBackupProvider([], null);
+            var (manifest, archive) = await provider.CreateBackupAsync(
+                new FileSystemBackupSource("/", ["**"], [], SelectedPaths: [relative]), staging, null, default);
+            Assert.Equal(["a.txt"], manifest.Files.Where(entry => !entry.IsDirectory).Select(entry => Path.GetFileName(entry.RelativePath)).ToArray());
+            Assert.Empty(manifest.Skipped ?? []);
+            File.Delete(archive);
+        }
+        finally { Directory.Delete(folder, true); Directory.Delete(staging, true); }
     }
 
     [LinuxFact]
@@ -143,7 +164,7 @@ public sealed class FileSourcePolicyTests
         var provider = new FileSystemBackupProvider([], null);
         try
         {
-            Assert.Equal(4, provider.EstimateSize(root, new FileBackupSelection([], [], [], "Skip"), default));
+            Assert.Equal(4, provider.EstimateStaging(root, new FileBackupSelection([], [], [], "Skip"), default).TotalBytes);
             var (manifest, archive) = await provider.CreateBackupAsync(new FileSystemBackupSource(root, ["**"], []), staging, null, default);
             Assert.Equal(["normal.txt"], manifest.Files.Select(entry => entry.RelativePath).ToArray());
             File.Delete(archive);

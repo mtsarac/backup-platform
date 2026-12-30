@@ -6,7 +6,7 @@ public sealed class BackupSchedulingOptions
 {
     public bool Enabled { get; init; } = true;
 
-    public TimeSpan ReconcileInterval { get; init; } = TimeSpan.FromSeconds(30);
+    public TimeSpan ReconcileInterval { get; init; } = TimeSpan.FromSeconds(5);
 
     public int SweepBatchSize { get; init; } = 200;
 

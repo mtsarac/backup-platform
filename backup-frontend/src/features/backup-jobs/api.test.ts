@@ -21,17 +21,13 @@ const plan = { entries: [{ backupType: 'Full', schedule: { enabled: true, cronEx
 beforeEach(() => vi.mocked(apiRequest).mockClear())
 
 describe('saveBackupJob', () => {
-  it('düzenlemede tek PUT ile zamanlama, saklama ve enabled gönderir', async () => {
+  it('düzenlemede plan, saklama ve enabled göndermez', async () => {
     await saveBackupJob('tenant-a', input, 'job-a')
     expect(apiRequest).toHaveBeenCalledTimes(1)
     const [path, options] = vi.mocked(apiRequest).mock.calls[0]!
     expect(path).toContain('backup-jobs/job-a')
-    expect(options).toMatchObject({ method: 'PUT', json: { ...input, plan } })
-  })
-  it('plan gönderilmediğinde mevcut planı korur', async () => {
-    await saveBackupJob('tenant-a', { ...input, plan: null }, 'job-a')
-    expect(apiRequest).toHaveBeenCalledTimes(1)
-    expect(sentJson()).not.toHaveProperty('plan')
+    expect(options).toMatchObject({ method: 'PUT' })
+    expect(sentJson()).toEqual({ name: input.name, agentId: input.agentId, configuration: input.configuration, retryPolicy: input.retryPolicy, overlapPolicy: input.overlapPolicy })
   })
   it('pasif iş oluşturma tek POST ve enabled:false gönderir', async () => {
     await saveBackupJob('tenant-a', { ...input, enabled: false })

@@ -489,7 +489,7 @@ public sealed class FileSkippedBackupTests
             var (manifest, archive) = await provider.CreateBackupAsync(new FileSystemBackupSource(source, ["**"], []), staging, null, default);
             Assert.Equal(["12:30.log", "a\\b.txt"], manifest.Files.Where(entry => !entry.IsDirectory).Select(entry => entry.RelativePath).Order().ToArray());
             Assert.Empty(manifest.Skipped ?? []);
-            await provider.RestoreAsync(archive, target, false, null, null, default);
+            await provider.RestoreAsync(archive, target, null, null, default);
             Assert.Equal("time", await File.ReadAllTextAsync(Path.Combine(target, "12:30.log")));
             Assert.Equal("slash", await File.ReadAllTextAsync(Path.Combine(target, "a\\b.txt")));
         }

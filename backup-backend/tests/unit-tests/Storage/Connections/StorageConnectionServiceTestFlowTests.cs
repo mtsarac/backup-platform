@@ -50,7 +50,7 @@ public sealed class StorageConnectionServiceTestFlowTests
     [Fact]
     public async Task TheSummaryMessageIsTheFixedSentenceForTheCodeNotWhateverTheTesterSaid()
     {
-        var h = new ServiceHarness(Returning(TestProviders.Fake, new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.AccessDenied, LeakyText)));
+        var h = new ServiceHarness(Returning(TestProviders.Fake, new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.AccessDenied)));
         var connection = FakeConnection(h);
 
         var result = await RunTest(h, connection.Id);
@@ -161,7 +161,7 @@ public sealed class StorageConnectionServiceTestFlowTests
     {
         var outcomes = new Queue<StorageTestResult>(new[]
         {
-            new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.SecretUndecryptable, "x"),
+            new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.SecretUndecryptable),
             Ok
         });
         var h = new ServiceHarness(Tester(TestProviders.Fake, (_, _) => Task.FromResult(outcomes.Dequeue())));
@@ -208,7 +208,7 @@ public sealed class StorageConnectionServiceTestFlowTests
     [Fact]
     public async Task ANewTestReplacesTheLastResult()
     {
-        var outcomes = new Queue<StorageTestResult>(new[] { new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.IoError, "x"), Ok });
+        var outcomes = new Queue<StorageTestResult>(new[] { new StorageTestResult(StorageTestStatus.Failed, StorageTestCodes.IoError), Ok });
         var h = new ServiceHarness(Tester(TestProviders.Fake, (_, _) => Task.FromResult(outcomes.Dequeue())));
         var connection = FakeConnection(h);
 

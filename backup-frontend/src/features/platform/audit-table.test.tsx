@@ -25,7 +25,6 @@ describe('audit action labels', () => {
     ['storage_connection.enabled', 'Depolama bağlantısı etkinleştirildi'], ['storage_connection.disabled', 'Depolama bağlantısı devre dışı bırakıldı'],
     ['storage_connection.deleted', 'Depolama bağlantısı silindi'], ['storage_connection.tested', 'Depolama bağlantısı test edildi'],
     ['storage_connection.secret_rotated', 'Depolama bağlantısı kimlik bilgisi yenilendi'], ['storage_connection.secret_cleared', 'Depolama bağlantısı kimlik bilgisi temizlendi'],
-    ['storage_connection.quota_scope_changed', 'Depolama bağlantısının kota kapsamı değiştirildi'],
     ['support.session.opened', 'Destek erişimi başlatıldı'],
   ])('renders %s as readable Turkish and keeps the raw code in technical details', async (action, label) => {
     renderPlatform(<AuditTable exception="activity-feed" rows={[entry(action, 1)]} emptyMessage="yok" />)

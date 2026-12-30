@@ -58,7 +58,6 @@ const actionLabels: Record<string, string> = {
   get 'storage_connection.sftp_folder_created'() { return tx("SFTP klasörü oluşturuldu") },
   get 'storage_connection.secret_rotated'() { return tx("Depolama bağlantısı kimlik bilgisi yenilendi") },
   get 'storage_connection.secret_cleared'() { return tx("Depolama bağlantısı kimlik bilgisi temizlendi") },
-  get 'storage_connection.quota_scope_changed'() { return tx("Depolama bağlantısı kota kapsamı değiştirildi") },
   get 'auth.login_succeeded'() { return tx("Kullanıcı girişi başarılı") },
   get 'auth.sign_in_recognized'() { return tx("Giriş tanındı") },
   get 'auth.login_failed'() { return tx("Kullanıcı girişi başarısız") },

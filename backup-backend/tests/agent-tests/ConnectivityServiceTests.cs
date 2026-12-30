@@ -244,8 +244,17 @@ public sealed class ConnectivityServiceTests
         h.Client.OnHeartbeat = (n, identity) => n == 1 || identity.Current.Secret == TestIdentity.RotatedSecret
             ? AgentBackendResult<AgentHeartbeatResponse>.Success(new AgentHeartbeatResponse { HeartbeatIntervalSeconds = 30 })
             : Fail<AgentHeartbeatResponse>(AgentBackendFailureKind.Unauthorized);
-        await h.StartAndDrainAsync();
-
+        var initial = new CountdownEvent(3);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task Gate(CancellationToken token) { if (initial.CurrentCount > 0 && initial.Signal()) release.TrySetResult(); return release.Task.WaitAsync(token); }
+        h.Channel.BeforeConnect = (_, _, token) => Gate(token);
+        h.Client.BeforeHeartbeat = (_, _, token) => Gate(token);
+        h.Client.BeforePoll = (_, _, _, token) => Gate(token);
+        h.Start();
+        await release.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Wait.UntilAsync(() => h.Channel.ConnectTimes.Count > 0 && h.Client.Heartbeats.Count > 0 && h.Client.Polls.Count > 0
+            && h.Logs.Entries.Any(e => e.Message.Contains("Reason=push channel rejected the credential", StringComparison.Ordinal)),
+            "initial probes and push credential rejection");
         AssertRestricted(h, AgentChannelState.Unauthorized);
         var loadsAfterStart = h.Store.LoadCount;
         h.Store.Identity = rotated;
@@ -257,6 +266,9 @@ public sealed class ConnectivityServiceTests
         Assert.Equal(loadsAfterStart, h.Store.LoadCount);
 
         await h.AdvanceAsync(TimeSpan.FromSeconds(5));
+        await Wait.UntilAsync(() => h.Store.LoadCount > loadsAfterStart && h.Client.Heartbeats.Count > 1
+            && h.Channel.ConnectTimes.Count > 1 && h.Logs.Entries.Any(e => e.Message.Contains("Connectivity recovered from Unauthorized", StringComparison.Ordinal)),
+            "identity reload and recovery");
 
         Assert.True(h.Store.LoadCount > loadsAfterStart);
         Assert.Equal(rotated.Current.CredentialId, h.Client.Heartbeats[^1].CredentialId);

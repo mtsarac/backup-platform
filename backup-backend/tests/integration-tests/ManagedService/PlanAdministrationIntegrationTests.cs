@@ -124,8 +124,8 @@ public sealed class PlanAdministrationIntegrationTests(PostgreSqlFixture fixture
         Assert.Equal((HttpStatusCode.NotFound, "quota_policy_not_found"), (unknownPolicy.Status, unknownPolicy.Error));
         var policy = await CallAsync(admin, HttpMethod.Post, "/api/platform/quota-policies", new
         {
-            key = "std-1", name = UniqueName("Policy"), accountingMode = "LogicalArtifactBytes", enforcementMode = "BlockNewBackups",
-            includedStorageScopes = new[] { new { kind = "all" } }, warningThresholdPercent = 80, criticalThresholdPercent = 90
+            key = "std-1", name = UniqueName("Policy"), accountingMode = "LogicalArtifactBytes",
+            warningThresholdPercent = 80, criticalThresholdPercent = 90
         });
         Assert.Equal(HttpStatusCode.Created, policy.Status);
 

@@ -50,7 +50,7 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
     {
         await using var smtp = new TestSmtpServer();
         var quota = _world.Quota;
-        var policy = await quota.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
+        var policy = await quota.CreatePolicyAsync(QuotaAccountingMode.LogicalArtifactBytes);
         var agent = await quota.AgentAsync(100, policy.Key);
         var job = await quota.JobAsync(agent);
         await _world.AddEmailAsync(agent.TenantId);

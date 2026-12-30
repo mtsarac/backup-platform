@@ -98,7 +98,7 @@ public sealed class ZeroBackendPayloadTransferTests(PostgreSqlFixture fixture) :
             await using (var db = fixture.CreatePlatformContext())
             {
                 var connection = new StorageConnection(connectionId, scenario.Setup.Tenant.Id, "Zero Payload SFTP", "sftp",
-                    StorageOwnership.TenantManaged, "tenant",
+                    StorageOwnership.TenantManaged,
                     new Dictionary<string, string>
                     {
                         ["host"] = "127.0.0.1",

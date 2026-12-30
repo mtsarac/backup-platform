@@ -18,6 +18,7 @@ public static class BackupFailureCodes
     public const string UnsupportedCapability = "UnsupportedCapability";
     public const string AuthenticationFailed = "AuthenticationFailed";
     public const string PermissionDenied = "PermissionDenied";
+    public const string FolderIsLink = "FolderIsLink";
     public const string StagingInvalid = "StagingInvalid";
     public const string SnapshotFailed = "SnapshotFailed";
     public const string QuotaExceeded = "QuotaExceeded";
@@ -62,6 +63,7 @@ public static class BackupFailureCodes
         [UnsupportedCapability] = false,
         [AuthenticationFailed] = false,
         [PermissionDenied] = false,
+        [FolderIsLink] = false,
         [QuotaExceeded] = false,
         [StorageInsufficientSpace] = false,
         [StorageAuthenticationFailed] = false,

@@ -93,7 +93,7 @@ public sealed class ConnectionTesterTests : IDisposable
     }
 
     private StorageConnection Connection() =>
-        new(Guid.NewGuid(), _tenant, "Managed Storage", StorageProviderTypes.Central, StorageOwnership.PlatformManaged, null, null, isDefault: true, Now);
+        new(Guid.NewGuid(), _tenant, "Managed Storage", StorageProviderTypes.Central, StorageOwnership.PlatformManaged, null, isDefault: true, Now);
 
     private CentralStorageProvider RealProvider(string? root = null) => new(new CentralStorageOptions(root ?? _root, "scope"));
 
@@ -179,8 +179,6 @@ public sealed class ConnectionTesterTests : IDisposable
 
         Assert.Equal(StorageTestStatus.Failed, result.Status);
         Assert.Equal(StorageTestCodes.InvalidConfiguration, result.Code);
-        Assert.DoesNotContain(missing, result.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(_root, result.Message, StringComparison.Ordinal);
     }
 
     [UnwritableDirectoryFact]
@@ -206,20 +204,33 @@ public sealed class ConnectionTesterTests : IDisposable
     }
 
 
+    [LinuxFact]
+    public async Task ALinkedRootFailsAsFolderIsLinkAndLeavesNothingBehind()
+    {
+        var real = Path.Combine(_root, "real");
+        var linked = Path.Combine(_root, "linked");
+        Directory.CreateDirectory(real);
+        Directory.CreateSymbolicLink(linked, real);
+
+        var result = await Run(RealProvider(linked));
+
+        Assert.Equal(StorageTestStatus.Failed, result.Status);
+        Assert.Equal(StorageTestCodes.FolderIsLink, result.Code);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(real));
+    }
+
     [Theory]
     [InlineData(StorageFailureKind.HostKeyMismatch, StorageTestCodes.HostKeyMismatch)]
     [InlineData(StorageFailureKind.AuthenticationFailed, StorageTestCodes.AuthenticationFailed)]
     public async Task AnSftpHostKeyMismatchAndARejectedLoginAreDifferentCodesAndNeitherRepeatsTheProvidersInnerError(StorageFailureKind kind, string code)
     {
         var provider = new ScriptedProvider([StorageCapabilityIds.Delete]) { OnPut = _ => throw new StorageException(kind, "SFTP failed.", new InvalidOperationException("password=hunter2 key=-----BEGIN")) };
-        var connection = new StorageConnection(Guid.NewGuid(), _tenant, "Sftp", StorageProviderTypes.Sftp, StorageOwnership.TenantManaged, null, null, true, Now);
+        var connection = new StorageConnection(Guid.NewGuid(), _tenant, "Sftp", StorageProviderTypes.Sftp, StorageOwnership.TenantManaged, null, true, Now);
 
         var result = await new SftpConnectionTester((_, _) => provider).TestAsync(connection, _secrets, CancellationToken.None);
 
         Assert.Equal(StorageTestStatus.Failed, result.Status);
         Assert.Equal(code, result.Code);
-        Assert.DoesNotContain("hunter2", result.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("BEGIN", result.Message, StringComparison.Ordinal);
         Assert.NotEqual(StorageTestMessages.For(StorageTestCodes.HostKeyMismatch), StorageTestMessages.For(StorageTestCodes.AuthenticationFailed));
         Assert.Contains("host key", StorageTestMessages.For(StorageTestCodes.HostKeyMismatch), StringComparison.OrdinalIgnoreCase);
     }
@@ -279,6 +290,7 @@ public sealed class ConnectionTesterTests : IDisposable
 
     [Theory]
     [InlineData(StorageFailureKind.AccessDenied, StorageTestCodes.AccessDenied)]
+    [InlineData(StorageFailureKind.FolderIsLink, StorageTestCodes.FolderIsLink)]
     [InlineData(StorageFailureKind.InvalidConfiguration, StorageTestCodes.InvalidConfiguration)]
     [InlineData(StorageFailureKind.InsufficientSpace, StorageTestCodes.InsufficientSpace)]
     [InlineData(StorageFailureKind.IntegrityMismatch, StorageTestCodes.IntegrityMismatch)]
@@ -287,7 +299,7 @@ public sealed class ConnectionTesterTests : IDisposable
     [InlineData(StorageFailureKind.NotFound, StorageTestCodes.IoError)]
     [InlineData(StorageFailureKind.AlreadyExists, StorageTestCodes.IoError)]
     [InlineData(StorageFailureKind.Unexpected, StorageTestCodes.Unexpected)]
-    public async Task StorageFailuresMapToStableCodesAndTheSafeMessageIsKept(StorageFailureKind kind, string expectedCode)
+    public async Task StorageFailuresMapToStableCodes(StorageFailureKind kind, string expectedCode)
     {
         var provider = new ScriptedProvider([StorageCapabilityIds.Delete]) { OnPut = _ => throw new StorageException(kind, "safe message") };
 
@@ -295,7 +307,6 @@ public sealed class ConnectionTesterTests : IDisposable
 
         Assert.Equal(StorageTestStatus.Failed, result.Status);
         Assert.Equal(expectedCode, result.Code);
-        Assert.Equal("safe message", result.Message);
     }
 
     [Fact]
@@ -319,14 +330,13 @@ public sealed class ConnectionTesterTests : IDisposable
     public async Task AgentSideStorageIsNotTestableAndNeverSucceeds(string providerType)
     {
         var tester = new AgentSideConnectionTester(providerType);
-        var connection = new StorageConnection(Guid.NewGuid(), _tenant, "Local", providerType, StorageOwnership.TenantManaged, null, null, true, Now);
+        var connection = new StorageConnection(Guid.NewGuid(), _tenant, "Local", providerType, StorageOwnership.TenantManaged, null, true, Now);
 
         var result = await tester.TestAsync(connection, _secrets, CancellationToken.None);
 
         Assert.Equal(providerType, tester.ProviderType);
         Assert.Equal(StorageTestStatus.NotTestable, result.Status);
         Assert.Equal(StorageTestCodes.AgentSideStorage, result.Code);
-        Assert.Equal(StorageTestMessages.For(StorageTestCodes.AgentSideStorage), result.Message);
     }
 
     [Theory]

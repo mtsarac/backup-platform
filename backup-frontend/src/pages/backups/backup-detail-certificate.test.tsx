@@ -57,8 +57,8 @@ describe('trusting the server certificate from a failed backup', () => {
     expect(screen.getByText('Bu işte sunucu sertifikası kalıcı olarak güvenilir sayılacak.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Güven ve yeniden dene' }))
     await waitFor(() => expect(startJobRun).toHaveBeenCalledWith('tenant-a', 'job-id', expect.any(String)))
-    const { name, agentId, configuration, retryPolicy, overlapPolicy, plan, retention } = savedJob
-    expect(saveBackupJob).toHaveBeenCalledWith('tenant-a', { name, agentId, configuration: { ...configuration, trustServerCertificate: true }, retryPolicy, overlapPolicy, plan, retention }, 'job-id', undefined, '10')
+    const { name, agentId, configuration, retryPolicy, overlapPolicy } = savedJob
+    expect(saveBackupJob).toHaveBeenCalledWith('tenant-a', { name, agentId, configuration: { ...configuration, trustServerCertificate: true }, retryPolicy, overlapPolicy }, 'job-id', undefined, '10')
     expect(vi.mocked(saveBackupJob).mock.invocationCallOrder[0]!).toBeLessThan(vi.mocked(startJobRun).mock.invocationCallOrder[0]!)
   })
 

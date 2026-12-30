@@ -121,7 +121,7 @@ describe('editing a section in place', () => {
     save()
     await waitFor(() => expect(saveBackupJob).toHaveBeenCalled())
     expect(sentBody().configuration.encryptionPolicy).toBe('Off')
-    expect(sentBody().plan).toBeNull()
+    expect(sentBody().plan).toBeUndefined()
     expect(sentBody().retention).toBeUndefined()
   })
 

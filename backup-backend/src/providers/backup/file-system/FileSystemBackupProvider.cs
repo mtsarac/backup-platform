@@ -35,17 +35,11 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     private const string ManifestName = "manifest.json";
     private const string ContentPrefix = "content/";
     private const string InternalWriteCheckPrefix = ".bp-write-check-";
-    private const string InternalRestorePrefix = ".bp-restore-";
-    private const int MaximumRestoreFoldersToCheck = 1000;
     private static StringComparer Paths => OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private static StringComparison PathComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
     private const UnixFileMode SafeModes = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
         | UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
         | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
-    public long EstimateSize(string sourceDirectory, BackupPlatform.BackupProviders.Abstractions.Database.FileBackupSelection selection, CancellationToken cancellationToken,
-        IReadOnlyList<string>? excludedPaths = null) =>
-        EstimateStaging(sourceDirectory, selection, cancellationToken, excludedPaths).TotalBytes;
-
     public (long TotalBytes, long LargeFileBytes) EstimateStaging(string sourceDirectory,
         BackupPlatform.BackupProviders.Abstractions.Database.FileBackupSelection selection, CancellationToken cancellationToken,
         IReadOnlyList<string>? excludedPaths = null)
@@ -128,7 +122,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
             var selectedPaths = selected.Where(path => path.Length > 0).ToHashSet(Paths);
             var selectedAncestors = new HashSet<string>(Paths);
             foreach (var path in selectedPaths)
-                for (var index = path.IndexOf('/'); index >= 0; index = path.LastIndexOf('/', index - 1))
+                for (var index = path.LastIndexOf('/'); index >= 0; index = path.LastIndexOf('/', index - 1))
                     selectedAncestors.Add(path[..index]);
             bool Allowed(string relative, bool isDirectory)
             {
@@ -279,13 +273,11 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         return manifest;
     }
 
-    public void CheckTargetWritable(string targetDirectory, string relativeDirectory = "", string? failureRelativePath = null)
+    public void CheckTargetWritable(string targetDirectory)
     {
         var root = ExistingRoot(targetDirectory);
-        var (probeDir, existingRelative) = NearestExistingFolder(root, relativeDirectory);
-        var detail = failureRelativePath ?? (existingRelative.Length == 0 ? null : existingRelative);
-        var probe = Path.Combine(probeDir, InternalWriteCheckPrefix + Guid.NewGuid().ToString("N"));
-        var directoryProbe = Path.Combine(probeDir, InternalWriteCheckPrefix + "dir-" + Guid.NewGuid().ToString("N"));
+        var probe = Path.Combine(root, InternalWriteCheckPrefix + Guid.NewGuid().ToString("N"));
+        var directoryProbe = Path.Combine(root, InternalWriteCheckPrefix + "dir-" + Guid.NewGuid().ToString("N"));
         Exception? failure = null;
         try
         {
@@ -295,110 +287,25 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
         {
-            failure = WrapFileAccessFailure(ex, detail, "The restore target folder is not writable.");
+            failure = WrapFileAccessFailure(ex, null, "The restore target folder is not writable.");
         }
         if (Directory.Exists(directoryProbe))
         {
             try { Directory.Delete(directoryProbe); }
             catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
             {
-                failure ??= WrapFileAccessFailure(ex, detail, "The restore target folder is not writable.");
+                failure ??= WrapFileAccessFailure(ex, null, "The restore target folder is not writable.");
             }
         }
         if (failure is not null) throw failure;
     }
 
-    public void CheckRestoreTargetFoldersWritable(string targetDirectory, string relativeDirectory, IReadOnlyList<string> folders, int maxFolders = MaximumRestoreFoldersToCheck)
-    {
-        var root = ExistingRoot(targetDirectory);
-        var (_, prefix) = NearestExistingFolder(root, relativeDirectory);
-        var checkedCount = 0;
-        var seen = new HashSet<string>(Paths);
-        foreach (var folder in folders)
-        {
-            if (checkedCount >= maxFolders) break;
-            var combined = prefix.Length == 0 ? Normalize(folder) : prefix + "/" + Normalize(folder);
-            if (!seen.Add(combined)) continue;
-            var (full, existingRelative) = NearestExistingFolder(root, combined);
-            if (!Directory.Exists(full)) continue;
-            checkedCount++;
-            CheckTargetWritable(full, "", existingRelative.Length == 0 ? null : existingRelative);
-        }
-    }
-
-    public void CheckRestoreTargetPathsWritable(string targetDirectory, string relativeDirectory,
-        IReadOnlyList<string> chosenPaths, IReadOnlyList<string>? manifestFolders, int maxFolders = MaximumRestoreFoldersToCheck, bool allowOverwriteFile = false)
-    {
-        var root = ExistingRoot(targetDirectory);
-        var (_, prefix) = NearestExistingFolder(root, relativeDirectory);
-        var checkedCount = 0;
-        var seen = new HashSet<string>(Paths);
-        if (OperatingSystem.IsWindows())
-        {
-            var invalid = chosenPaths.Where(path => path.Contains(':') || path.Contains('\\')).ToArray();
-            if (invalid.Length > 0)
-                throw new FileAccessFailureException(FileFailureKind.Other, invalid[0].Replace(':', '_').Replace('\\', '_'),
-                    $"{invalid.Length} files in this backup cannot be restored on Windows (first: {invalid[0]}). Choose other files to restore.");
-        }
-        void Probe(string relativeFolder, bool allowFinalFile)
-        {
-            if (checkedCount >= maxFolders) return;
-            var combined = prefix.Length == 0 ? relativeFolder : relativeFolder.Length == 0 ? prefix : prefix + "/" + relativeFolder;
-            if (!seen.Add(combined)) return;
-            var (full, existingRelative) = NearestExistingFolder(root, combined, allowFinalFile);
-            if (!Directory.Exists(full)) return;
-            checkedCount++;
-            CheckTargetWritable(full, "", existingRelative.Length == 0 ? null : existingRelative);
-        }
-        foreach (var path in chosenPaths) Probe(Normalize(path), allowOverwriteFile);
-        if (manifestFolders is not null)
-            foreach (var folder in manifestFolders) Probe(Normalize(folder), false);
-        if (relativeDirectory.Length > 0) Probe("", false);
-        else if (chosenPaths.Count == 0 && manifestFolders is null) Probe("", false);
-    }
-
-    private static (string Full, string Relative) NearestExistingFolder(string root, string relative, bool allowFinalFile = false)
-    {
-        var normalized = Normalize(relative, allowRoot: true);
-        var current = root;
-        var prefix = "";
-        var existingPrefix = "";
-        if (normalized.Length == 0) return (current, prefix);
-        var parts = normalized.Split('/');
-        for (var index = 0; index < parts.Length; index++)
-        {
-            var part = parts[index];
-            prefix = prefix.Length == 0 ? part : prefix + "/" + part;
-            var next = Path.Combine(current, part);
-            try
-            {
-                var attributes = File.GetAttributes(next);
-                if ((attributes & FileAttributes.ReparsePoint) != 0)
-                    throw new IOException("A path contains a symbolic link or reparse point.");
-                if ((attributes & FileAttributes.Directory) == 0)
-                {
-                    if (allowFinalFile && index == parts.Length - 1) break;
-                    throw new FileAccessFailureException(FileFailureKind.TargetExists, prefix, "A restore target path conflicts with an existing file.");
-                }
-                current = next;
-                existingPrefix = prefix;
-            }
-            catch (FileNotFoundException) { break; }
-            catch (DirectoryNotFoundException) { break; }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && ex is not FileAccessFailureException)
-            {
-                throw WrapFileAccessFailure(ex, prefix, "The restore target folder could not be accessed.");
-            }
-        }
-        return (current, existingPrefix);
-    }
-
-    public async Task RestoreAsync(string stagedArchivePath, string targetDirectory, bool overwrite, IReadOnlyList<string>? selectedFiles,
-        IProgress<long>? progress, CancellationToken cancellationToken, string relativeDirectory = "")
+    public async Task RestoreAsync(string stagedArchivePath, string targetDirectory, IReadOnlyList<string>? selectedFiles,
+        IProgress<long>? progress, CancellationToken cancellationToken, string folder = "")
     {
         RequirePlatformPermissions();
         var root = ExistingRoot(targetDirectory);
-        root = CheckedPath(root, Normalize(relativeDirectory, allowRoot: true));
+        root = CheckedPath(root, Normalize(folder, allowRoot: true));
         if (!Directory.Exists(root)) CreatePrivateDirectory(root);
         if (selectedFiles is { Count: 0 }) throw new ArgumentException("An explicit restore selection cannot be empty.", nameof(selectedFiles));
         await using var input = new FileStream(stagedArchivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous);
@@ -427,42 +334,26 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
             var target = CheckedPath(root, entry.RelativePath);
             if (entry.IsSymlink) ValidateLink(root, entry.RelativePath, entry.SymlinkTarget!, plannedLinks);
             if (!entry.IsDirectory && Directory.Exists(target)) throw new FileAccessFailureException(FileFailureKind.TargetExists, entry.RelativePath, "A restore file conflicts with a directory.");
-            if (File.Exists(target) && (entry.IsDirectory || !overwrite)) throw new FileAccessFailureException(FileFailureKind.TargetExists, entry.RelativePath, "An existing restore target cannot be overwritten.");
+            if (File.Exists(target)) throw new FileAccessFailureException(FileFailureKind.TargetExists, entry.RelativePath, "An existing restore target cannot be overwritten.");
         }
-        var mounts = LoadMounts();
-        var stagingByVolume = new Dictionary<string, string>(Paths);
-        string VolumeOf(string path) => VolumeKey(path, mounts);
-        string StagingFor(string targetPath)
-        {
-            var volume = VolumeOf(targetPath);
-            if (stagingByVolume.TryGetValue(volume, out var existing)) return existing;
-            var volumeTargets = entries.Where(entry => !entry.IsDirectory && !entry.IsSymlink)
-                .Select(entry => CheckedPath(root, entry.RelativePath))
-                .Where(path => Paths.Equals(VolumeOf(path), volume)).ToArray();
-            var baseDirectory = ChooseStagingBase(volume, volumeTargets);
-            var stagingDirectory = Path.Combine(baseDirectory, InternalRestorePrefix + Guid.NewGuid().ToString("N"));
-            CreatePrivateDirectory(stagingDirectory);
-            stagingByVolume[volume] = stagingDirectory;
-            return stagingDirectory;
-        }
-        var applied = new List<(string Target, string? Backup, bool Installed)>();
         var createdDirectories = new List<string>();
-        var removeStaging = false;
+        long transferred = 0;
+        var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
         try
         {
-            long transferred = 0;
-            var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
-            try
+            foreach (var entry in entries.Where(entry => entry.IsDirectory && !entry.IsSymlink).OrderBy(entry => entry.RelativePath.Length))
+                EnsureDirectories(root, entry.RelativePath, createdDirectories);
+            foreach (var entry in entries.Where(entry => !entry.IsDirectory && !entry.IsSymlink))
             {
-                var index = 0;
-                foreach (var entry in entries.Where(entry => !entry.IsDirectory && !entry.IsSymlink))
+                cancellationToken.ThrowIfCancellationRequested();
+                var slash = entry.RelativePath.LastIndexOf('/');
+                if (slash >= 0) EnsureDirectories(root, entry.RelativePath[..slash], createdDirectories);
+                var target = CheckedPath(root, entry.RelativePath);
+                var zipEntry = archive.GetEntry(ContentPrefix + entry.RelativePath)!;
+                using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                await using var from = zipEntry.Open();
+                await using (var to = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous))
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var zipEntry = archive.GetEntry(ContentPrefix + entry.RelativePath)!;
-                    var staged = Path.Combine(StagingFor(CheckedPath(root, entry.RelativePath)), "file-" + index++);
-                    using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-                    await using var from = zipEntry.Open();
-                    await using var to = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous);
                     long copied = 0;
                     int count;
                     while ((count = await from.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) != 0)
@@ -478,37 +369,22 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                         throw new InvalidDataException("An archive entry does not match its manifest checksum.");
                     await to.FlushAsync(cancellationToken).ConfigureAwait(false);
                     to.Flush(flushToDisk: true);
-                    await to.DisposeAsync().ConfigureAwait(false);
-                    File.SetLastWriteTimeUtc(staged, entry.LastWriteTimeUtc.UtcDateTime);
-                    ApplyPermissions(staged, entry);
                 }
             }
-            finally { ArrayPool<byte>.Shared.Return(buffer); }
-            foreach (var entry in entries.Where(entry => entry.IsDirectory && !entry.IsSymlink).OrderBy(entry => entry.RelativePath.Length))
-                EnsureDirectories(root, entry.RelativePath, createdDirectories);
-            var fileIndex = 0;
-            foreach (var entry in entries.Where(entry => !entry.IsDirectory && !entry.IsSymlink).Concat(entries.Where(entry => entry.IsSymlink)))
+            foreach (var entry in entries.Where(entry => entry.IsSymlink))
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var slash = entry.RelativePath.LastIndexOf('/');
                 if (slash >= 0) EnsureDirectories(root, entry.RelativePath[..slash], createdDirectories);
                 var target = CheckedPath(root, entry.RelativePath);
-                if (entry.IsSymlink) ValidateLink(root, entry.RelativePath, entry.SymlinkTarget!, plannedLinks);
-                string? backup = null;
-                if (File.Exists(target))
-                {
-                    if (!overwrite) throw new FileAccessFailureException(FileFailureKind.TargetExists, entry.RelativePath, "A restore target was created concurrently.");
-                    backup = Path.Combine(StagingFor(target), "old-" + applied.Count);
-                    File.Move(target, backup);
-                }
-                applied.Add((target, backup, false));
-                if (entry.IsSymlink)
-                {
-                    if (entry.IsDirectory) Directory.CreateSymbolicLink(target, entry.SymlinkTarget!);
-                    else File.CreateSymbolicLink(target, entry.SymlinkTarget!);
-                }
-                else File.Move(Path.Combine(StagingFor(target), "file-" + fileIndex++), target);
-                applied[^1] = (target, backup, true);
+                if (entry.IsDirectory) Directory.CreateSymbolicLink(target, entry.SymlinkTarget!);
+                else File.CreateSymbolicLink(target, entry.SymlinkTarget!);
+            }
+            foreach (var entry in entries.Where(entry => !entry.IsDirectory && !entry.IsSymlink))
+            {
+                var target = CheckedPath(root, entry.RelativePath);
+                File.SetLastWriteTimeUtc(target, entry.LastWriteTimeUtc.UtcDateTime);
+                ApplyPermissions(target, entry);
             }
             foreach (var entry in entries.Where(entry => entry.IsDirectory && !entry.IsSymlink).OrderByDescending(entry => entry.RelativePath.Length))
             {
@@ -517,100 +393,8 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
                 Directory.SetLastWriteTimeUtc(target, entry.LastWriteTimeUtc.UtcDateTime);
                 ApplyPermissions(target, entry);
             }
-            removeStaging = true;
         }
-        catch (Exception original)
-        {
-            var errors = new List<Exception> { original };
-            foreach (var directory in createdDirectories)
-                try
-                {
-                    if (windowsPermissions is not null) windowsPermissions.CreatePrivateDirectory(directory);
-                    else SetMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-                }
-                catch (Exception error) { errors.Add(error); }
-            foreach (var item in applied.AsEnumerable().Reverse())
-            {
-                try
-                {
-                    if (item.Installed)
-                    {
-                        if ((File.GetAttributes(item.Target) & FileAttributes.Directory) != 0) Directory.Delete(item.Target);
-                        else File.Delete(item.Target);
-                    }
-                    if (item.Backup is not null) File.Move(item.Backup, item.Target);
-                }
-                catch (Exception error) { errors.Add(error); }
-            }
-            foreach (var directory in createdDirectories.AsEnumerable().Reverse())
-                try { Directory.Delete(directory); } catch (Exception error) { errors.Add(error); }
-            removeStaging = errors.Count == 1;
-            if (!removeStaging) throw new AggregateException("Restore failed and rollback is incomplete; the owned staging directory retains original files.", errors);
-            throw;
-        }
-        finally { if (removeStaging) foreach (var directory in stagingByVolume.Values) Directory.Delete(directory, recursive: true); }
-    }
-
-    internal static IReadOnlyList<string> LoadMounts()
-    {
-        if (OperatingSystem.IsWindows() || !File.Exists("/proc/self/mountinfo")) return [];
-        var mounts = new List<string>();
-        try
-        {
-            foreach (var line in File.ReadLines("/proc/self/mountinfo"))
-            {
-                var fields = line.Split(' ');
-                if (fields.Length >= 5) mounts.Add(UnescapeMountField(fields[4]));
-            }
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-        return mounts.OrderByDescending(point => point.Length).ToArray();
-    }
-
-    internal static string VolumeKey(string path, IReadOnlyList<string>? mounts = null)
-    {
-        var full = Path.GetFullPath(path);
-        if (OperatingSystem.IsWindows()) return Path.GetPathRoot(full) ?? full;
-        foreach (var point in mounts ?? LoadMounts())
-        {
-            var prefix = Path.EndsInDirectorySeparator(point) ? point : point + Path.DirectorySeparatorChar;
-            if (full.Equals(Path.TrimEndingDirectorySeparator(point)) || full.StartsWith(prefix, PathComparison)) return point;
-        }
-        return Path.GetPathRoot(full) ?? full;
-    }
-
-    private static string UnescapeMountField(string field)
-    {
-        if (!field.Contains('\\')) return field;
-        var builder = new System.Text.StringBuilder(field.Length);
-        for (var index = 0; index < field.Length; index++)
-        {
-            if (field[index] == '\\' && index + 3 < field.Length
-                && field[index + 1] is >= '0' and <= '7' && field[index + 2] is >= '0' and <= '7' && field[index + 3] is >= '0' and <= '7')
-            {
-                builder.Append((char)Convert.ToInt32(field.Substring(index + 1, 3), 8));
-                index += 3;
-            }
-            else builder.Append(field[index]);
-        }
-        return builder.ToString();
-    }
-
-    internal string ChooseStagingBase(string volume, IReadOnlyList<string> targetPaths, int maxCandidates = 100)
-    {
-        var attempts = 0;
-        foreach (var start in targetPaths.Select(path => Path.GetDirectoryName(Path.GetFullPath(path)))
-            .Where(dir => dir is not null).Distinct(Paths).OrderByDescending(dir => dir!.Length).Take(maxCandidates))
-        {
-            for (var dir = start; dir is not null && dir.Length >= volume.Length && attempts < maxCandidates; dir = Path.GetDirectoryName(dir))
-            {
-                if (!Directory.Exists(dir)) continue;
-                attempts++;
-                try { CheckTargetWritable(dir); return dir; }
-                catch (FileAccessFailureException) { }
-            }
-        }
-        throw new FileAccessFailureException(FileFailureKind.AccessDenied, null, "No writable restore staging folder was found on the target volume.");
+        finally { ArrayPool<byte>.Shared.Return(buffer); }
     }
 
     private static async Task<FileBackupManifest> ReadManifestAsync(ZipArchive archive, CancellationToken cancellationToken)
@@ -794,7 +578,7 @@ public sealed class FileSystemBackupProvider(IEnumerable<ISnapshotProvider> snap
     private static FileAccessFailureException WrapFileAccessFailure(Exception error, string? relativePath, string message) =>
         new(FileErrorClassification.Classify(error), relativePath, message, error);
     private static bool IsInternalTemp(string relative) => relative.Split('/').Any(segment =>
-        segment.StartsWith(InternalWriteCheckPrefix, StringComparison.Ordinal) || segment.StartsWith(InternalRestorePrefix, StringComparison.Ordinal));
+        segment.StartsWith(InternalWriteCheckPrefix, StringComparison.Ordinal));
 
     private static string[] RemapExclusions(IReadOnlyList<string> excluded, string originalRoot, string snapshotRoot)
     {

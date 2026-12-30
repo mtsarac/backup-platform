@@ -54,7 +54,7 @@ public sealed class S3ReadGrantIntegrationTests(PostgreSqlFixture fixture) : ICl
         await using var db = fixture.CreatePlatformContext();
         var now = DateTimeOffset.UtcNow;
         var connection = new StorageConnection(connectionId, tenant, "Direct S3", StorageProviderTypes.S3,
-            StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>
+            StorageOwnership.TenantManaged, new Dictionary<string, string>
             {
                 ["endpoint"] = target.Endpoint.ToString(),
                 ["bucket"] = bucket,

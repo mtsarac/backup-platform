@@ -161,7 +161,7 @@ public sealed class S3AbortCleanupIntegrationTests(PostgreSqlFixture fixture) : 
             new SecretValue(JsonSerializer.Serialize(new Dictionary<string, string> { ["password"] = sftp.Password })), default);
         await using (var db = fixture.CreatePlatformContext())
         {
-            var connection = new StorageConnection(connectionId, tenant, "Abort SFTP", "sftp", StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>
+            var connection = new StorageConnection(connectionId, tenant, "Abort SFTP", "sftp", StorageOwnership.TenantManaged, new Dictionary<string, string>
             {
                 ["host"] = sftp.Host, ["port"] = sftp.Port.ToString(System.Globalization.CultureInfo.InvariantCulture), ["username"] = sftp.User,
                 ["authenticationType"] = "password", ["remoteBaseDirectory"] = sftp.BaseDirectory, ["hostKeyFingerprint"] = sftp.Fingerprint
@@ -232,7 +232,7 @@ public sealed class S3AbortCleanupIntegrationTests(PostgreSqlFixture fixture) : 
         await using var db = fixture.CreatePlatformContext();
         var now = DateTimeOffset.UtcNow;
         var connection = new StorageConnection(connectionId, tenant, "Direct S3 " + connectionId.ToString("N")[..8], StorageProviderTypes.S3,
-            StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>
+            StorageOwnership.TenantManaged, new Dictionary<string, string>
             {
                 ["endpoint"] = target.Endpoint.ToString(),
                 ["bucket"] = bucket,

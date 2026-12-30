@@ -92,8 +92,8 @@ public sealed class PlatformStorageUsageScaleIntegrationTests(PostgreSqlFixture 
                 FROM numbered WHERE g <= 995
                 RETURNING "TenantId"
             )
-            INSERT INTO tenant_storage_usage ("TenantId", "UsedBytes", "ReservedBytes", "CalculatedAt", "AccountingMode", "PolicyId", "PolicyVersion", "PackageEnforced", "Revision")
-            SELECT n."Id", (n.g % 110) * 10000000, 0, now(), 1, '14e8fce9-11ed-47a9-aa04-b6ead7a8cd3d', 1, true, 1
+            INSERT INTO tenant_storage_usage ("TenantId", "UsedBytes", "ReservedBytes", "CalculatedAt", "AccountingMode", "PolicyId", "PolicyVersion", "Revision")
+            SELECT n."Id", (n.g % 110) * 10000000, 0, now(), 1, '14e8fce9-11ed-47a9-aa04-b6ead7a8cd3d', 1, 1
             FROM numbered n JOIN subscribed s ON s."TenantId" = n."Id";
             """, connection) { CommandTimeout = 300 };
         seed.Parameters.AddWithValue("plan", planId.Value);

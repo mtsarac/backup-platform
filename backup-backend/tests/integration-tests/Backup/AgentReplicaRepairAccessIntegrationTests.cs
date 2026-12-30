@@ -37,9 +37,9 @@ public sealed class AgentReplicaRepairAccessIntegrationTests(PostgreSqlFixture f
             var sourceConnectionId = Guid.NewGuid();
             var targetConnectionId = Guid.NewGuid();
             db.StorageConnections.Add(new StorageConnection(sourceConnectionId, artifact.TenantId, "Repair source", "sftp",
-                StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, now));
+                StorageOwnership.TenantManaged, new Dictionary<string, string>(), false, now));
             db.StorageConnections.Add(new StorageConnection(targetConnectionId, artifact.TenantId, "Repair target", "sftp",
-                StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, now));
+                StorageOwnership.TenantManaged, new Dictionary<string, string>(), false, now));
             var source = new BackupReplica(Guid.NewGuid(), artifact.TenantId, artifact.Id, "sftp", sourceConnectionId.ToString("D"),
                 "scope/source.bak", 1024, artifact.ArtifactChecksum, "sha256", "Verified", "ReadBack", now, now,
                 BackupStorageExecutionLocation.Backend, storageConnectionId: sourceConnectionId);

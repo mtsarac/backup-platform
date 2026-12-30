@@ -201,15 +201,12 @@ public sealed class CentralUploadSessionTests(PostgreSqlFixture fixture) : IClas
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    [Theory]
-    [InlineData(QuotaEnforcementMode.None)]
-    [InlineData(QuotaEnforcementMode.WarnOnly)]
-    public async Task FinitePackageRejectsOversizeCentralUploadDespitePolicy(QuotaEnforcementMode mode)
+    [Fact]
+    public async Task FinitePackageRejectsOversizeCentralUpload()
     {
         await using var scenario = await BackupApiScenario.CreateAsync(fixture);
         var quota = new QuotaWorld(fixture);
-        var scopes = QuotaScopeRule.Create([new QuotaScopeSelector(QuotaScopeKind.ProviderType, ["sftp"])]);
-        var key = await AdmissionTestKit.CreatePolicyAsync(quota, mode, scopes: scopes);
+        var key = await AdmissionTestKit.CreatePolicyAsync(quota);
         await quota.AssignAsync(scenario.Setup.Tenant.Id, await quota.PlanAsync(100, key));
         scenario.Clock.Advance(TimeSpan.FromSeconds(2));
         await using var db = fixture.CreatePlatformContext();

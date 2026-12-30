@@ -10,6 +10,8 @@ namespace BackupPlatform.Infrastructure.Storage;
 
 internal static class StorageConnectionProvisioner
 {
+    internal const string LegacyQuotaScope = "managed";
+
     public static async Task EnsureDefaultsAsync(PlatformDbContext context, TenantId tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         foreach (var item in StorageConnectionDefaults.All)
@@ -26,7 +28,7 @@ internal static class StorageConnectionProvisioner
         return context.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO storage_connections ("Id", "TenantId", "Name", "NormalizedName", "ProviderType", "Ownership", "QuotaScope", "Enabled", "IsDefault",
                                              "ConfigurationJson", "SecretFieldNamesJson", "CreatedAt", "UpdatedAt")
-            SELECT {Guid.NewGuid()}, t."Id", n."Name", lower(n."Name"), {item.ProviderType}, {ownership}, {item.QuotaScope}, {enabled}, true,
+            SELECT {Guid.NewGuid()}, t."Id", n."Name", lower(n."Name"), {item.ProviderType}, {ownership}, {LegacyQuotaScope}, {enabled}, true,
                    jsonb_build_object(), jsonb_build_array(), {at}, {at}
             FROM tenants t
             CROSS JOIN LATERAL (SELECT CASE WHEN EXISTS (SELECT 1 FROM storage_connections x WHERE x."TenantId" = t."Id" AND x."NormalizedName" = lower({item.Name}))
@@ -137,7 +139,7 @@ internal static class StorageTargetGate
         if (resolved is null && StorageProviderTypes.IsValid(replicaProvider) && replicaProvider != StorageProviderTypes.Local)
         {
             await StorageConnectionProvisioner.EnsureDefaultAsync(
-                context, tenantId, new DefaultStorageConnection(replicaProvider, replicaProvider, StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant), now, cancellationToken, enabled: false);
+                context, tenantId, new DefaultStorageConnection(replicaProvider, replicaProvider, StorageOwnership.TenantManaged), now, cancellationToken, enabled: false);
             resolved = await StorageConnectionProvisioner.ResolveDefaultAsync(context, tenantId, replicaProvider, now, cancellationToken);
         }
         return resolved?.Id ?? throw new InvalidOperationException("No storage connection can hold this replica.");

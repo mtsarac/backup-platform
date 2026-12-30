@@ -254,7 +254,7 @@ public sealed class UsageReconcileRebuildIntegrationTests(PostgreSqlFixture data
     [Fact]
     public async Task APolicyChangedBehindTheProjectionIsNoticedByTheNextReadAndByTheNextPublish()
     {
-        var (agent, policy) = await _world.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes, QuotaScopeRule.All);
+        var (agent, policy) = await _world.TenantOnPolicyAsync(QuotaAccountingMode.LogicalArtifactBytes);
         var job = await _world.JobAsync(agent);
         await _world.PublishCopiesAsync(agent, job, 2 * Gb, UsageTestKit.AllThree);
         await _world.AssertUsedAsync(agent.TenantId, 2 * Gb);

@@ -13,10 +13,10 @@ public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : I
     {
         var tenant = scenario.Backup.Backup.Setup.Tenant.Id;
         var firstConnection = new StorageConnection(Guid.NewGuid(), tenant, "Automatic fallback SFTP A", StorageProviderTypes.Sftp,
-            StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow());
+            StorageOwnership.TenantManaged, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow());
         var secondProvider = agentOwnedSecond ? StorageProviderTypes.Local : StorageProviderTypes.S3;
         var secondConnection = new StorageConnection(Guid.NewGuid(), tenant, "Automatic fallback B", secondProvider,
-            StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow());
+            StorageOwnership.TenantManaged, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow());
         await using (var context = scenario.World.Database.CreatePlatformContext())
         {
             context.StorageConnections.AddRange(firstConnection, secondConnection);
@@ -191,7 +191,7 @@ public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : I
         await using var scenario = await DownloadApiScenario.CreateAsync(fixture);
         var tenant = scenario.Backup.Backup.Setup.Tenant.Id;
         var connection = new StorageConnection(Guid.NewGuid(), tenant, "Automatic fallback external S3", StorageProviderTypes.S3,
-            StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow());
+            StorageOwnership.TenantManaged, new Dictionary<string, string>(), false, scenario.Backup.Clock.GetUtcNow());
         var externalReplicaId = Guid.NewGuid();
         await using (var context = scenario.World.Database.CreatePlatformContext())
         {

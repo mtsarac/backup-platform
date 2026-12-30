@@ -126,7 +126,7 @@ public sealed class AgentReplicaRepairIntegrationTests
             var operation = await context.ReplicaRepairOperations.SingleAsync(op => op.Id == operations[0].Id);
             var centralConnectionId = Guid.NewGuid();
             context.StorageConnections.Add(new StorageConnection(centralConnectionId, agent.TenantId, "Repair central source", "central",
-                StorageOwnership.PlatformManaged, StorageQuotaScopes.Managed, new Dictionary<string, string>(), false, T0));
+                StorageOwnership.PlatformManaged, new Dictionary<string, string>(), false, T0));
             var central = new BackupReplica(Guid.NewGuid(), agent.TenantId, operation.ArtifactId, "central", "central", "scope/central.bak",
                 100, ArtifactHash, "sha256", "Verified", "ReadBack", T0, T0,
                 BackupStorageExecutionLocation.Backend, storageConnectionId: centralConnectionId);
@@ -145,7 +145,7 @@ public sealed class AgentReplicaRepairIntegrationTests
         var artifact = await context.BackupArtifacts.SingleAsync(a => a.Id == operations[0].ArtifactId);
         var connectionId = Guid.NewGuid();
         context.StorageConnections.Add(new StorageConnection(connectionId, owner.TenantId, "Repair local source", "local",
-            StorageOwnership.PlatformManaged, StorageQuotaScopes.Managed, new Dictionary<string, string>(), false, T0));
+            StorageOwnership.PlatformManaged, new Dictionary<string, string>(), false, T0));
         var local = new BackupReplica(Guid.NewGuid(), owner.TenantId, artifact.Id, "local", "local", "scope/local.bak", artifact.SizeBytes, artifact.ArtifactChecksum,
             artifact.ChecksumAlgorithm, "Verified", "ReadBack", T0, T0, BackupStorageExecutionLocation.Agent, owningAgentId: owner.AgentId.Value, storageConnectionId: connectionId);
         context.BackupReplicas.Add(local);
@@ -205,7 +205,7 @@ public sealed class AgentReplicaRepairIntegrationTests
             var operation = await context.ReplicaRepairOperations.SingleAsync(op => op.Id == operations[0].Id);
             var centralConnectionId = Guid.NewGuid();
             context.StorageConnections.Add(new StorageConnection(centralConnectionId, owner.TenantId, "Repair central source", "central",
-                StorageOwnership.PlatformManaged, StorageQuotaScopes.Managed, new Dictionary<string, string>(), false, T0));
+                StorageOwnership.PlatformManaged, new Dictionary<string, string>(), false, T0));
             var central = new BackupReplica(Guid.NewGuid(), owner.TenantId, operation.ArtifactId, "central", "central", "scope/central.bak",
                 100, ArtifactHash, "sha256", "Verified", "ReadBack", T0, T0,
                 BackupStorageExecutionLocation.Backend, storageConnectionId: centralConnectionId);
@@ -252,7 +252,7 @@ public sealed class AgentReplicaRepairIntegrationTests
         var artifact = await context.BackupArtifacts.SingleAsync(a => a.AttemptId == claim.Attempt.Id);
         var sourceConnectionId = Guid.NewGuid();
         context.StorageConnections.Add(new StorageConnection(sourceConnectionId, agent.TenantId, "Repair source", "s3",
-            StorageOwnership.TenantManaged, StorageQuotaScopes.Tenant, new Dictionary<string, string>(), false, T0));
+            StorageOwnership.TenantManaged, new Dictionary<string, string>(), false, T0));
         var source = new BackupReplica(Guid.NewGuid(), agent.TenantId, artifact.Id, "s3", sourceConnectionId.ToString("D"), "scope/source.bak",
             artifact.SizeBytes, artifact.ArtifactChecksum, artifact.ChecksumAlgorithm, "Verified", "ReadBack", T0, T0,
             BackupStorageExecutionLocation.Backend, storageConnectionId: sourceConnectionId);

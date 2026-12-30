@@ -109,12 +109,8 @@ internal sealed class QuotaPolicyConfiguration : IEntityTypeConfiguration<QuotaP
         builder.Property(policy => policy.NormalizedName).HasMaxLength(100).IsRequired();
         builder.Property(policy => policy.Version).IsRequired();
         builder.Property(policy => policy.AccountingMode).HasConversion<int>().IsRequired();
-        builder.Property(policy => policy.IncludedStorageScopes)
-            .HasConversion(
-                new ValueConverter<QuotaScopeRule, string>(rule => rule.ToJson(), json => QuotaScopeRule.FromJson(json)),
-                new ValueComparer<QuotaScopeRule>((left, right) => left!.Equals(right), rule => rule.GetHashCode(), rule => rule))
-            .HasColumnType("jsonb").IsRequired();
-        builder.Property(policy => policy.EnforcementMode).HasConversion<int>().IsRequired();
+        builder.Property<string>("IncludedStorageScopes").HasColumnType("jsonb").IsRequired();
+        builder.Property<int>("EnforcementMode").IsRequired();
         builder.Property(policy => policy.WarningThresholdPercent).IsRequired();
         builder.Property(policy => policy.CriticalThresholdPercent).IsRequired();
         builder.Property(policy => policy.Enabled).IsRequired();
@@ -149,7 +145,7 @@ internal sealed class TenantStorageUsageConfiguration : IEntityTypeConfiguration
         builder.Property(usage => usage.AccountingMode).HasConversion<int>().IsRequired();
         builder.Property(usage => usage.PolicyId).HasConversion<QuotaPolicyIdConverter>().HasColumnType("uuid").IsRequired();
         builder.Property(usage => usage.PolicyVersion).IsRequired();
-        builder.Property(usage => usage.PackageEnforced).IsRequired();
+        builder.Property<bool>("PackageEnforced").IsRequired();
         builder.Property(usage => usage.Revision).HasColumnType("bigint").IsRequired();
         builder.HasOne<Tenant>().WithMany().HasForeignKey(usage => usage.TenantId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<QuotaPolicy>().WithMany().HasForeignKey(usage => usage.PolicyId).OnDelete(DeleteBehavior.Restrict);

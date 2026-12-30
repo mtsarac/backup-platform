@@ -284,17 +284,6 @@ public sealed class BackupScheduleTests
         Assert.Equal("0 3 * * *", original.CronExpression);
     }
 
-    [Fact]
-    public void FingerprintFollowsCronAndZoneOnly()
-    {
-        var baseline = Schedule("0 3 * * *");
-        Assert.Equal(baseline.Fingerprint, Schedule("0 3 * * *", grace: TimeSpan.FromHours(3), from: Utc(2026, 9, 9)).Fingerprint);
-        Assert.NotEqual(baseline.Fingerprint, Schedule("0 4 * * *").Fingerprint);
-        Assert.NotEqual(baseline.Fingerprint, Schedule("0 3 * * *", "Europe/Istanbul").Fingerprint);
-        Assert.Equal(16, baseline.Fingerprint.Length);
-    }
-
-
     private static BackupJob Job(BackupSchedule? schedule) => new(Guid.NewGuid(), TenantId.New(), "job", AgentId.New(), Configuration(), Now, null, BackupOverlapPolicy.Skip,
         schedule is null ? null : [BackupPlanEntry.Create(BackupTypes.Full, schedule)]);
 

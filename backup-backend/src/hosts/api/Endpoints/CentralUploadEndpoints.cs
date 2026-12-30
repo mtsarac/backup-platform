@@ -182,7 +182,7 @@ public static class CentralUploadEndpoints
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             if (exception is QuotaStopException
-                or StorageException { Kind: StorageFailureKind.IntegrityMismatch or StorageFailureKind.AlreadyExists or StorageFailureKind.AccessDenied or StorageFailureKind.InvalidConfiguration })
+                or StorageException { Kind: StorageFailureKind.IntegrityMismatch or StorageFailureKind.AlreadyExists or StorageFailureKind.AccessDenied or StorageFailureKind.FolderIsLink or StorageFailureKind.InvalidConfiguration })
             {
                 try { await storage.DeleteAsync(temporaryKey, CancellationToken.None); } catch { }
                 await sessions.AbortAsync(tenant.Value, sessionId, DateTimeOffset.UtcNow, CancellationToken.None);

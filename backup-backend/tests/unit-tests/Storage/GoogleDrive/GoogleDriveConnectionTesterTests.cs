@@ -22,7 +22,7 @@ public sealed class GoogleDriveConnectionTesterTests
 
         var connection = new StorageConnection(
             _connectionId, new TenantId(_tenantId), "Google Drive Test", StorageProviderTypes.GoogleDrive,
-            StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string>(), isDefault: false, DateTimeOffset.UtcNow);
+            StorageOwnership.TenantManaged, new Dictionary<string, string>(), isDefault: false, DateTimeOffset.UtcNow);
 
         connection.AttachSecret($"sc-{_connectionId:N}-123", ["refreshToken"], DateTimeOffset.UtcNow);
 
@@ -44,7 +44,7 @@ public sealed class GoogleDriveConnectionTesterTests
 
         var connection = new StorageConnection(
             _connectionId, new TenantId(_tenantId), "Google Drive Test", StorageProviderTypes.GoogleDrive,
-            StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string>(), isDefault: false, DateTimeOffset.UtcNow);
+            StorageOwnership.TenantManaged, new Dictionary<string, string>(), isDefault: false, DateTimeOffset.UtcNow);
 
         var secrets = new StubSecretProvider();
         var result = await tester.TestAsync(connection, secrets, CancellationToken.None);
@@ -65,7 +65,7 @@ public sealed class GoogleDriveConnectionTesterTests
 
         var connection = new StorageConnection(
             _connectionId, new TenantId(_tenantId), "Google Drive Test", StorageProviderTypes.GoogleDrive,
-            StorageOwnership.TenantManaged, "tenant", new Dictionary<string, string>(), isDefault: false, DateTimeOffset.UtcNow);
+            StorageOwnership.TenantManaged, new Dictionary<string, string>(), isDefault: false, DateTimeOffset.UtcNow);
 
         connection.AttachSecret($"sc-{_connectionId:N}-123", ["refreshToken"], DateTimeOffset.UtcNow);
 

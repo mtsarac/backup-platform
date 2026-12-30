@@ -166,13 +166,6 @@ public sealed class PostgreSqlBackupSchedulePlatformStore(DbContextOptions<Platf
             .Select(candidate => new ScheduledJobReference(candidate.TenantId, candidate.Id)).ToArray();
     }
 
-    public async Task<IReadOnlyList<BackupJob>> ListScheduledJobsAsync(CancellationToken cancellationToken)
-    {
-        await using var context = PlatformOperationsDbContext.Create(options);
-        return await context.BackupJobs.AsNoTracking().Where(job => job.Enabled && job.Plan.Any(entry => entry.Schedule.Enabled)
-            && !context.Tenants.Any(tenant => tenant.Id == job.TenantId && tenant.DeletionRequestedAt != null)).ToListAsync(cancellationToken);
-    }
-
     public async Task<int> ExpireUnclaimedRunsAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken)
     {
         await using var scan = PlatformOperationsDbContext.Create(options);

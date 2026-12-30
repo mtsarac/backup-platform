@@ -12,6 +12,11 @@ internal sealed class TcpForwarder : IAsyncDisposable
     private TcpListener? _listener;
     private CancellationTokenSource? _cancellation;
     private Task _acceptLoop = Task.CompletedTask;
+    private long _clientToServerBytes;
+    private long _serverToClientBytes;
+
+    public long ClientToServerBytes => Interlocked.Read(ref _clientToServerBytes);
+    public long ServerToClientBytes => Interlocked.Read(ref _serverToClientBytes);
 
     public TcpForwarder(string targetHost, int targetPort)
     {
@@ -94,7 +99,8 @@ internal sealed class TcpForwarder : IAsyncDisposable
             await upstream.ConnectAsync(_targetHost, _targetPort, cancellationToken);
             var left = client.GetStream();
             var right = upstream.GetStream();
-            copies = [left.CopyToAsync(right, cancellationToken), right.CopyToAsync(left, cancellationToken)];
+            copies = [PumpAsync(left, right, forwarded => Interlocked.Add(ref _clientToServerBytes, forwarded), cancellationToken),
+                PumpAsync(right, left, forwarded => Interlocked.Add(ref _serverToClientBytes, forwarded), cancellationToken)];
             await Task.WhenAny(copies);
         }
         catch (Exception exception) when (exception is OperationCanceledException or IOException or SocketException or ObjectDisposedException) { }
@@ -106,6 +112,18 @@ internal sealed class TcpForwarder : IAsyncDisposable
             client.Dispose();
             try { await Task.WhenAll(copies); }
             catch (Exception exception) when (exception is OperationCanceledException or IOException or SocketException or ObjectDisposedException) { }
+        }
+    }
+
+    private static async Task PumpAsync(Stream source, Stream destination, Action<int> count, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[81920];
+        while (true)
+        {
+            var read = await source.ReadAsync(buffer, cancellationToken);
+            if (read == 0) return;
+            count(read);
+            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
         }
     }
 }

@@ -48,7 +48,7 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
             return BackupAdmissionDecision.Denied(subscriptionCode);
         }
         var policy = await TenantUsageEngine.ResolvePolicyAsync(context, request.TenantId, cancellationToken);
-        if (policy.EnforcementMode == QuotaEnforcementMode.None || entitlement.StorageLimit is not { IsUnlimited: false })
+        if (entitlement.StorageLimit is not { IsUnlimited: false })
         {
             return BackupAdmissionDecision.Admitted;
         }
@@ -66,7 +66,7 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
         var standing = QuotaAdmissionDecision.Decide(entitlement, policy, usage.UsedBytes, usage.ReservedBytes, 0);
         if (!standing.Allowed) return BackupAdmissionDecision.Denied(standing.DenialCode!);
         var estimate = await EstimateAsync(context, request, policy, cancellationToken);
-        if (estimate is null && policy.EnforcementMode == QuotaEnforcementMode.BlockNewBackups)
+        if (estimate is null)
         {
             var configuration = request.Configuration ?? await context.BackupJobs.AsNoTracking()
                 .Where(job => job.TenantId == request.TenantId && job.Id == request.JobId)
@@ -96,9 +96,6 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
         PlatformDbContext context,
         TenantId tenantId,
         BackupArtifact artifact,
-        string storageProvider,
-        Guid storageConnectionId,
-        StorageConnection? connection,
         DateTimeOffset now,
         CancellationToken cancellationToken,
         ReplicaRepairOperation? reserveOn = null)
@@ -109,28 +106,13 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
         var policy = await TenantUsageEngine.ResolvePolicyAsync(context, tenantId, cancellationToken);
         long additionalBytes = 0;
 
-        if (policy.EnforcementMode != QuotaEnforcementMode.None && entitlement.StorageLimit is { IsUnlimited: false })
+        if (entitlement.StorageLimit is { IsUnlimited: false })
         {
-            var ownership = connection?.Ownership ?? StorageOwnership.PlatformManaged;
-            var quotaScope = connection?.QuotaScope ?? StorageQuotaScopes.DefaultFor(ownership);
-            var targetFacts = new ReplicaStorageFacts(storageProvider, ownership, quotaScope, storageConnectionId);
-
             if (policy.AccountingMode == QuotaAccountingMode.PhysicalReplicaBytes)
-            {
-                if (policy.IncludedStorageScopes.Matches(targetFacts))
-                    additionalBytes = artifact.SizeBytes;
-            }
-            else if (policy.AccountingMode == QuotaAccountingMode.LogicalArtifactBytes)
-            {
-                var connectionFacts = await TenantUsageEngine.LoadConnectionFactsAsync(context, tenantId, cancellationToken);
-                var hasReplicaInScope = artifact.Replicas.Any(r =>
-                    r.Status != BackupReplicaStatus.Deleted &&
-                    connectionFacts.TryGetValue(r.StorageConnectionId, out var facts) &&
-                    policy.IncludedStorageScopes.Matches(facts));
-
-                if (!hasReplicaInScope && policy.IncludedStorageScopes.Matches(targetFacts))
-                    additionalBytes = artifact.SizeBytes;
-            }
+                additionalBytes = artifact.SizeBytes;
+            else if (policy.AccountingMode == QuotaAccountingMode.LogicalArtifactBytes
+                && !artifact.Replicas.Any(r => r.Status != BackupReplicaStatus.Deleted))
+                additionalBytes = artifact.SizeBytes;
 
             if (additionalBytes > 0)
             {
@@ -177,7 +159,7 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
     {
         var policy = await TenantUsageEngine.ResolvePolicyAsync(context, tenantId, cancellationToken);
         var entitlement = await PostgreSqlTenantEntitlementReader.ResolveAsync(context, tenantId, now, cancellationToken);
-        if (policy.EnforcementMode != QuotaEnforcementMode.BlockNewBackups || entitlement.StorageLimit is not { IsUnlimited: false })
+        if (entitlement.StorageLimit is not { IsUnlimited: false })
             return (true, false);
         var copies = await TenantUsageEngine.CountCopiesAsync(context, tenantId, run.Configuration, policy, now, cancellationToken);
         if (copies == 0) return (true, false);
@@ -217,7 +199,6 @@ public sealed class PostgreSqlBackupAdmissionPolicy(
         var entitlement = await PostgreSqlTenantEntitlementReader.ResolveAsync(context, tenantId, now, cancellationToken);
         if (entitlement.StorageLimit is not { IsUnlimited: false, Bytes: { } limit }) return true;
         var policy = await TenantUsageEngine.ResolvePolicyAsync(context, tenantId, cancellationToken);
-        if (policy.EnforcementMode != QuotaEnforcementMode.BlockNewBackups) return true;
         var (usage, _) = await TenantUsageEngine.EnsureCurrentAsync(context, tenantId, policy, now, cancellationToken);
         return QuotaStateResolver.Committed(usage.UsedBytes, usage.ReservedBytes) <= limit;
     }

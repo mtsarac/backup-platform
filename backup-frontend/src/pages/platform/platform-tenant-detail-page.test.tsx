@@ -490,10 +490,10 @@ describe('platform tenant detail', () => {
   })
 
   it('lists the tenant\'s storage connections with permission-gated actions and adds a managed target for this tenant', async () => {
-    const full = { canEdit: true, canSetQuotaScope: true, canToggle: true, canDelete: true, canManageSecret: true, canTest: true }
+    const full = { canEdit: true, canToggle: true, canDelete: true, canManageSecret: true, canTest: true }
     vi.mocked(connectionApi.getPlatformTenantConnections).mockResolvedValue({ items: [
       makeManaged({ permissions: full }),
-      makeConnection({ permissions: { ...noPermissions, canSetQuotaScope: true, canToggle: true } }),
+      makeConnection({ permissions: { ...noPermissions, canToggle: true } }),
     ] })
     vi.mocked(connectionApi.createPlatformConnection).mockResolvedValue(makeManaged())
     mount('storageConnections')
@@ -507,7 +507,7 @@ describe('platform tenant detail', () => {
     const localHeading = screen.getByText('Yerel disk')
     const local = within(localHeading.closest('tr') as HTMLElement)
     await userEvent.click(local.getAllByRole('button', { name: /^İşlemler/ })[0]!)
-    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Düzenle', 'Platform kilidi koy', 'Teknik ayrıntılar'])
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(['Platform kilidi koy', 'Teknik ayrıntılar'])
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('columnheader', { name: "Çalışma alanı" })).not.toBeInTheDocument()
 
@@ -524,7 +524,7 @@ describe('platform tenant detail', () => {
 
   it('keeps one row menu and hides secondary connection columns at 1024 while the Columns menu can restore them', async () => {
     setViewportWidth(1024)
-    vi.mocked(connectionApi.getPlatformTenantConnections).mockResolvedValue({ items: [makeManaged({ permissions: { canEdit: true, canSetQuotaScope: true, canToggle: true, canDelete: true, canManageSecret: true, canTest: true } })] })
+    vi.mocked(connectionApi.getPlatformTenantConnections).mockResolvedValue({ items: [makeManaged({ permissions: { canEdit: true, canToggle: true, canDelete: true, canManageSecret: true, canTest: true } })] })
     mount('storageConnections')
 
     const table = await screen.findByRole('table', { name: 'Depolama hedefleri' })
@@ -555,12 +555,10 @@ describe('platform tenant detail', () => {
       warningThreshold: 80,
       criticalThreshold: 95,
       accountingMode: 'LogicalArtifactBytes',
-      enforcementMode: 'BlockNewBackups',
       subscriptionStatus: 'NoSubscription',
       newBackupsAllowed: false,
       denialCode: 'subscription_required',
       plan: null,
-      includedStorageScopes: [{ kind: 'all' }],
       calculatedAt: '2026-10-08T12:00:00Z',
       policy: { policyId: 'policy-1', key: 'default', version: 1 },
     })

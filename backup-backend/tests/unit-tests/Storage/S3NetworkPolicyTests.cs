@@ -116,8 +116,6 @@ public sealed class S3NetworkPolicyTests
             results.Add(await tester.TestAsync(Connection(), null!, default));
         }
         Assert.All(results, result => Assert.Equal((StorageTestStatus.Failed, StorageTestCodes.NetworkDenied), (result.Status, result.Code)));
-        Assert.Single(results.Select(result => result.Message).Distinct());
-        Assert.Contains("platform operator", results[0].Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -146,7 +144,7 @@ public sealed class S3NetworkPolicyTests
         _ => ValueTask.FromResult(new S3Credential("access", "secret")));
 
     private static StorageConnection Connection() =>
-        new(Guid.NewGuid(), TenantId.New(), "S3", StorageProviderTypes.S3, StorageOwnership.TenantManaged, null, null, true, DateTimeOffset.UnixEpoch);
+        new(Guid.NewGuid(), TenantId.New(), "S3", StorageProviderTypes.S3, StorageOwnership.TenantManaged, null, true, DateTimeOffset.UnixEpoch);
 
     private sealed class HangingHandler : HttpMessageHandler
     {

@@ -14,7 +14,7 @@ function row(name: string, state: QuotaState, used: number, limit = 10_000_000_0
   return {
     tenantId: `tenant-${name}`, tenantName: name, plan: null, subscriptionStatus: 'Active', limitBytes: limit, unlimited: false, usedBytes: used, reservedBytes: reserved,
     remainingBytes: Math.max(0, limit - used - reserved), state, warningThreshold: 80, criticalThreshold: 90, accountingMode: 'LogicalArtifactBytes',
-    enforcementMode: 'BlockNewBackups', newBackupsAllowed: state !== 'OverQuota', denialCode: null, policy: { policyId: 'p', key: 'default', version: 1 },
+    newBackupsAllowed: state !== 'OverQuota', denialCode: null, policy: { policyId: 'p', key: 'default', version: 1 },
     hasUsage: true, usageCurrent: true, calculatedAt: '2026-10-08T12:00:00Z',
   }
 }
