@@ -478,6 +478,28 @@ public sealed class ArchiveScaleMemoryTests
     [Fact]
     public async Task M1_MemoryBytesFitsRealRetainedHeapWithinTwentyFivePercent()
     {
+        const string childVariable = "BACKUP_PLATFORM_ARCHIVE_HEAP_CHILD";
+        if (Environment.GetEnvironmentVariable(childVariable) != "1")
+        {
+            var assembly = typeof(ArchiveScaleMemoryTests).Assembly.Location;
+            var start = new ProcessStartInfo("dotnet")
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false
+            };
+            start.ArgumentList.Add("vstest");
+            start.ArgumentList.Add(assembly);
+            start.ArgumentList.Add("--TestAdapterPath:" + Path.GetDirectoryName(assembly)!);
+            start.ArgumentList.Add("--TestCaseFilter:FullyQualifiedName~ArchiveScaleMemoryTests.M1_MemoryBytesFitsRealRetainedHeapWithinTwentyFivePercent");
+            start.Environment[childVariable] = "1";
+            using var process = Process.Start(start)!;
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            Assert.True(process.ExitCode == 0, $"Isolated heap measurement failed (exit {process.ExitCode}).\n{await output}\n{await error}");
+            return;
+        }
         const int count = 40_000;
         var archive = new MemoryStream();
         using (var zip = new ZipArchive(archive, ZipArchiveMode.Create, leaveOpen: true))

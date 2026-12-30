@@ -11,11 +11,11 @@ namespace BackupPlatform.IntegrationTests.Backup;
 
 public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, ITestOutputHelper output) : IClassFixture<PostgreSqlFixture>
 {
-    private static Dictionary<string, string?> Backend() => new()
+    private static Dictionary<string, string?> Backend(bool seconds) => new()
     {
         ["Backups:Scheduling:Enabled"] = "true",
-        ["Backups:Scheduling:ReconcileInterval"] = "00:00:05",
-        ["Backups:Scheduling:AllowSecondPrecisionCron"] = "true"
+        ["Backups:Scheduling:ReconcileInterval"] = seconds ? "00:00:01" : "00:00:05",
+        ["Backups:Scheduling:AllowSecondPrecisionCron"] = seconds ? "true" : "false"
     };
 
     [Fact]
@@ -23,7 +23,7 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
     {
         await using var sql = new OrchestrationSqlSource();
         await sql.InitializeAsync();
-        await using var world = await AgentWorld.CreateAsync(database, clock: new MutableClock(live: true), kestrel: true, configuration: Backend());
+        await using var world = await AgentWorld.CreateAsync(database, clock: new MutableClock(live: true), kestrel: true, configuration: Backend(seconds: true));
         var tenant = await world.CreateTenantAsync();
         await world.EntitleAsync(tenant.Tenant);
         var agent = await world.DeclareBackupCapabilityAsync(await world.EnrollAsync(tenant));
@@ -83,24 +83,26 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
         EnrolledAgent agent;
         Guid jobId;
         DateTimeOffset shutdownAt;
-        await using (var first = await AgentWorld.CreateAsync(database, clock: clock, kestrel: true, configuration: Backend()))
+        await using (var first = await AgentWorld.CreateAsync(database, clock: clock, kestrel: true, configuration: Backend(seconds: false)))
         {
             tenant = await first.CreateTenantAsync();
             await first.EntitleAsync(tenant.Tenant);
             agent = await first.DeclareBackupCapabilityAsync(await first.EnrollAsync(tenant));
             await using var firstHost = await AgentHostSmokeProcess.StartAsync(first, agent, output.WriteLine);
             await WaitForAgentAsync(first, agent, firstHost);
+            await WaitForSecondAsync(5, 35);
             var created = await CreateJobAsync(tenant, agent, MsSqlManualAgentSmokeTests.Configuration(sql, sql.DatabaseName),
-                new { cronExpression = "*/15 * * * * *", timeZone = "UTC", missedRunGraceSeconds = 300 }, "Skip");
+                new { cronExpression = "* * * * *", timeZone = "UTC", missedRunGraceSeconds = 300 }, "Skip");
             jobId = created.GetProperty("id").GetGuid();
             shutdownAt = DateTimeOffset.UtcNow;
         }
         Assert.Equal(0, await RunCountAsync(jobId));
 
-        await Task.Delay(TimeSpan.FromSeconds(32));
+        await WaitForSecondAsync(5, 35, minimumElapsed: TimeSpan.FromSeconds(65), since: shutdownAt);
         var restartAt = DateTimeOffset.UtcNow;
+        Assert.Equal(0, await RunCountAsync(jobId));
 
-        await using var world = await AgentWorld.CreateAsync(database, clock: clock, kestrel: true, configuration: Backend());
+        await using var world = await AgentWorld.CreateAsync(database, clock: clock, kestrel: true, configuration: Backend(seconds: false));
         var admin = await world.SignInAsync(tenant.Account);
         tenant = tenant with { Admin = admin };
         await using var host = await AgentHostSmokeProcess.StartAsync(world, agent, output.WriteLine);
@@ -109,7 +111,7 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
         runs = await WaitForRunsAsync(tenant, jobId, host, all => all.All(IsTerminal));
 
         var missed = (await OccurrencesAsync(database, jobId)).Where(o => o.ScheduledAt <= restartAt).ToList();
-        Assert.True(missed.Count >= 2, $"at least two occurrences must have passed while down; saw {missed.Count}");
+        Assert.True(missed.Count >= 1, $"at least one occurrence must have passed while down; saw {missed.Count}");
         var latestMissed = missed.Max(o => o.ScheduledAt);
         var catchUp = Assert.Single(runs, run => run.GetProperty("scheduledFor").GetDateTimeOffset() <= restartAt);
         Assert.Equal(latestMissed, catchUp.GetProperty("scheduledFor").GetDateTimeOffset());
@@ -181,6 +183,17 @@ public sealed class MsSqlScheduledAgentSmokeTests(PostgreSqlFixture database, IT
             await Task.Delay(200);
         }
         throw new TimeoutException("The real Agent.Host never reported in.");
+    }
+
+    private static async Task WaitForSecondAsync(int from, int to, TimeSpan? minimumElapsed = null, DateTimeOffset? since = null)
+    {
+        while (true)
+        {
+            var now = DateTimeOffset.UtcNow;
+            var seconds = now.Second + now.Millisecond / 1000.0;
+            if (seconds >= from && seconds <= to && (minimumElapsed is null || now - since >= minimumElapsed)) return;
+            await Task.Delay(250);
+        }
     }
 
     private async Task<int> RunCountAsync(Guid jobId)

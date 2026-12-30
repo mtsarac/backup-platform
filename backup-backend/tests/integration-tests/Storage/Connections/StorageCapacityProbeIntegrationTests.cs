@@ -21,12 +21,17 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 
 namespace BackupPlatform.IntegrationTests.Storage.Connections;
 
 public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>
 {
+    private static void WithoutCapacityWorker(IServiceCollection services) =>
+        services.Remove(services.Single(descriptor => descriptor.ServiceType == typeof(IHostedService)
+            && descriptor.ImplementationFactory?.Method.ReturnType == typeof(StorageCapacityPeriodicProbeWorker)));
+
     private sealed class FakeGoogleDriveCapacityClient(long totalBytes, long usedBytes, long freeBytes) : IGoogleDriveCapacityClient
     {
         public Task<(long? TotalBytes, long? UsedBytes, long? FreeBytes)> QueryCapacityAsync(StorageConnection connection, CancellationToken cancellationToken) =>
@@ -367,10 +372,8 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         Guid connectionId;
         CapacityProbeTaskRequest first;
         var clock = new MutableClock();
-        await using (var original = await AgentWorld.CreateAsync(fixture, clock: clock))
+        await using (var original = await AgentWorld.CreateAsync(fixture, clock: clock, configureServices: WithoutCapacityWorker))
         {
-            using var originalStop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            await original.Factory.Services.GetRequiredService<StorageCapacityPeriodicProbeWorker>().StopAsync(originalStop.Token);
             setup = await original.CreateTenantAsync();
             agent = await ReadyAgentAsync(original, setup);
             foreign = await ReadyAgentAsync(original, await original.CreateTenantAsync());
@@ -394,9 +397,7 @@ public sealed class StorageCapacityProbeIntegrationTests(PostgreSqlFixture fixtu
         }
 
         clock.Advance(TimeSpan.FromSeconds(121));
-        await using var restarted = await AgentWorld.CreateAsync(fixture, clock: clock);
-        using var restartedStop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await restarted.Factory.Services.GetRequiredService<StorageCapacityPeriodicProbeWorker>().StopAsync(restartedStop.Token);
+        await using var restarted = await AgentWorld.CreateAsync(fixture, clock: clock, configureServices: WithoutCapacityWorker);
         using (await restarted.HeartbeatAsync(agent, AgentWorld.Heartbeat(capabilityRevision: AgentWorld.CapabilitySnapshot(AgentWorld.CapabilityReport(CapacityProbeProtocol.Capability)).Revision))) { }
         var second = await ClaimAsync(restarted, agent);
         Assert.Equal(first.TaskId, second.TaskId);
