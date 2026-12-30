@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { tx, useLanguage } from '@/lib/i18n'
-import { createBrowserRouter, Route, RouterProvider, Routes } from 'react-router-dom'
+import { createBrowserRouter, Navigate, Route, RouterProvider, Routes } from 'react-router-dom'
 import { ProtectedRoute } from './components/auth/protected-route'
 import { PlatformAdminRoute } from './components/auth/platform-admin-route'
 import { QueryState } from './components/data/query-state'
@@ -13,6 +14,7 @@ import { Button } from './components/ui/button'
 import { NotFound } from './components/layout/not-found'
 import { RouteError } from './components/layout/route-error'
 import { platformRoutes, tenantRoutes } from './route-tables'
+import { getSetupStatus, setupStatusKey } from './features/setup/api'
 
 const AppShell = lazy(() => import('./components/layout/app-shell').then((m) => ({ default: m.AppShell })))
 const AccountShell = lazy(() => import('./components/layout/account-shell').then((m) => ({ default: m.AccountShell })))
@@ -26,13 +28,20 @@ const VerifyEmailPage = lazy(() => import('./pages/login/verify-email-page').the
 const SessionsPage = lazy(() => import('./pages/login/sessions-page').then((m) => ({ default: m.SessionsPage })))
 const SecurityPage = lazy(() => import('./pages/login/security-page').then((m) => ({ default: m.SecurityPage })))
 const PasskeysPage = lazy(() => import('./pages/login/passkeys-page').then((m) => ({ default: m.PasskeysPage })))
+const SetupPage = lazy(() => import('./pages/setup/setup-page').then((m) => ({ default: m.SetupPage })))
 
 export function AppRoutes() {
   useLanguage()
   const { isAuthenticated, isLoading, error, refresh } = useAuth()
-  if (isLoading) return <div className="mx-auto max-w-lg p-6"><QueryState isPending error={null} /></div>
-  if (error) return <div className="mx-auto max-w-lg space-y-4 p-6"><QueryState isPending={false} error={error} /><Button onClick={refresh}>{tx("Tekrar dene")}</Button></div>
+  const setup = useQuery({ queryKey: setupStatusKey, queryFn: ({ signal }) => getSetupStatus(signal), retry: false })
+  if (isLoading || setup.isPending) return <div className="mx-auto max-w-lg p-6"><QueryState isPending error={null} /></div>
+  if (error || setup.error) return <div className="mx-auto max-w-lg space-y-4 p-6"><QueryState isPending={false} error={error ?? setup.error} /><Button onClick={() => { refresh(); void setup.refetch() }}>{tx("Tekrar dene")}</Button></div>
+  if (setup.data.required) return <Suspense fallback={<div className="mx-auto max-w-lg p-6"><QueryState isPending error={null} /></div>}><Routes>
+    <Route path="/setup" element={<SetupPage />} />
+    <Route path="*" element={<Navigate to="/setup" replace />} />
+  </Routes></Suspense>
   return <Suspense fallback={<div className="mx-auto max-w-lg p-6"><QueryState isPending error={null} /></div>}><Routes>
+    <Route path="/setup" element={<Navigate to="/login" replace />} />
     <Route path="/login" element={<LoginPage />} />
     <Route path="/privacy" element={<PrivacyPage />} />
     <Route path="/forgot-password" element={<ForgotPasswordPage />} />

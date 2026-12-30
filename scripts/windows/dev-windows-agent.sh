@@ -43,7 +43,7 @@ PY
         "$copy" "$work/agent.zip" "$root\\agent.zip"
         "$copy" "$BP_DEV_HOME/cert.pem" "$root\\certificate.pem"
         "$ps" --file "$smoke" -Action stage -RootDirectory "$root"
-        python3 "$REPO_ROOT/scripts/dev/bootstrap.py" enrollment-token --accounts-file "$BP_DEV_ACCOUNTS_FILE" --server "$BP_DEV_API_TLS_URL" \
+        python3 "$REPO_ROOT/scripts/dev/accounts.py" enrollment-token --accounts-file "$BP_DEV_ACCOUNTS_FILE" --server "$BP_DEV_API_TLS_URL" \
             --certificate "$BP_DEV_HOME/cert.pem" --output "$work/token.json"
         "$copy" "$work/token.json" "$root\\token.json"
         "$ps" --file "$smoke" -Action install -RootDirectory "$root" -BackendUri "https://$BP_DEV_PUBLIC_HOST:$BP_DEV_API_HTTPS_PORT" \

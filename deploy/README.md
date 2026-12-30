@@ -49,19 +49,14 @@ TRUSTED_PROXIES=172.30.0.10
 POSTGRES_PASSWORD=$(openssl rand -hex 32)
 POSTGRES_OWNER_PASSWORD=$(openssl rand -hex 32)
 POSTGRES_RUNTIME_PASSWORD=$(openssl rand -hex 32)
-BOOTSTRAP_ADMIN_LOGIN=admin
-BOOTSTRAP_ADMIN_PASSWORD=$(openssl rand -hex 32)
-BOOTSTRAP_ADMIN_NAME="Platform Admin"
-BOOTSTRAP_ADMIN_EMAIL=admin@example.com
 EOF
 chmod 600 .env
 set -a; . ./.env; set +a
 ```
 
    * Replace `IMAGE_TAG` with a commit SHA built by the Images workflow and `PUBLIC_HOST` with the public DNS name.
-   * nginx (`deploy/docker-compose.prod.yml` with `.env.prod`) needs `IMAGE_TAG`, `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `PUBLIC_HOST`, `TLS_CERT_FILE`, `TLS_KEY_FILE`, `BOOTSTRAP_ADMIN_LOGIN` and `BOOTSTRAP_ADMIN_PASSWORD`. Traefik (`deploy/docker-compose.traefik.yml` with `.env`) additionally needs `DATA_DIR` and `TRUSTED_PROXIES`.
+   * nginx (`deploy/docker-compose.prod.yml` with `.env.prod`) needs `IMAGE_TAG`, `POSTGRES_PASSWORD`, `POSTGRES_OWNER_PASSWORD`, `POSTGRES_RUNTIME_PASSWORD`, `PUBLIC_HOST`, `TLS_CERT_FILE` and `TLS_KEY_FILE`. Traefik (`deploy/docker-compose.traefik.yml` with `.env`) additionally needs `DATA_DIR` and `TRUSTED_PROXIES`.
    * `DATA_PROTECTION_CERT_FILE`, `DATA_PROTECTION_CERT_PASSWORD`, `AGENT_MTLS_ISSUER_PFX_PATH` and `AGENT_MTLS_ISSUER_PASSWORD` are optional. Without them the API creates the Data Protection certificate in `dp-keys` and the agent mTLS issuer in `agent-ca` on first start. `DATA_PROTECTION_CERT_FILE` and `AGENT_MTLS_ISSUER_PFX_PATH` are paths inside the API container, for example `/app/dp-keys/supplied.pfx` or `/app/agent-ca/supplied.pfx`; place the file in that mounted folder or add a matching bind mount to the api service.
-   * The `bootstrap` one-off also needs `BOOTSTRAP_ADMIN_NAME` and `BOOTSTRAP_ADMIN_EMAIL`; it stops with one line naming any missing `BACKUP_PLATFORM_BOOTSTRAP_*` variable.
    * `websecure` is Traefik's HTTPS entrypoint on port 443 in the operator's static config. Its public certificate comes from the operator's resolver or a supplied certificate, never from the API.
    * Never add BasicAuth or a login in front of these routers: agents authenticate with their client certificate and share links are anonymous. HSTS, `X-Content-Type-Options` and `Referrer-Policy` are sent by the frontend nginx (`backup-frontend/snippets/security-headers.conf`, included by both nginx configs). With Traefik serving the frontend directly, add a headers middleware in the operator's dynamic config if those headers are wanted.
    * Pin Traefik's container to a fixed address on the external `traefik-net` network (example subnet `172.30.0.0/24`, Traefik `172.30.0.10`) in the operator's Traefik compose, and set `TRUSTED_PROXIES` to that exact address, never to a CIDR of the shared network:
@@ -106,7 +101,7 @@ set -a; . ./.env; set +a
 6. PostgreSQL starts with `POSTGRES_PASSWORD` and `deploy/postgres/init-roles.sh` creates `backup_platform_owner` (migrations) and `backup_platform_runtime` (API, no superuser, BYPASSRLS or DDL rights) on an empty data directory. The API refuses to start if the runtime role's posture is wrong. On an existing data volume, create the two roles and grant their passwords once by hand before switching.
 7. The retired central root settings have no effect and must not be set on the API: `Backups__Storage__Central__RootDirectory`, `Backups__Storage__Central__ReservedFreeBytes`, `Backups__Storage__Central__RequireMount`, `Backups__Storage__Central__HostMountInfoPath` and `Backups__Storage__Central__HostMountPoint`. `Backups__Storage__Central__AllTenants` and `Backups__Storage__Central__TenantScopes` remain for folder naming only.
 
-Test installs from before v0.5 have no upgrade path. Remove the old database and volumes and install from scratch with a fresh bootstrap; the single baseline migration creates the schema on an empty database.
+Test installs from before v0.5 have no upgrade path. Remove the old database and volumes and install from scratch; the single baseline migration creates the schema on an empty database.
 
 ## Start
 
@@ -114,11 +109,10 @@ The compose files assume a checkout-like layout on the deploy host:
 
 * `deploy/docker-compose.traefik.yml` resolves `./postgres/init-roles.sh` and `../backup-frontend/nginx.traefik.conf` relative to the compose file.
 
-Development (`docker-compose.yml`) exposes PostgreSQL, uses a self-signed certificate and plaintext HTTP on port 5174. Do not expose it publicly. Replace `POSTGRES_PASSWORD`, `BOOTSTRAP_ADMIN_PASSWORD` and `PUBLIC_HOST` in `.env`, then run:
+Development (`docker-compose.yml`) exposes PostgreSQL, uses a self-signed certificate and plaintext HTTP on port 5174. Do not expose it publicly. Replace `POSTGRES_PASSWORD` and `PUBLIC_HOST` in `.env`, then run:
 
 ```bash
 cp .env.example .env
-docker compose run --build --rm bootstrap
 docker compose up --build -d
 docker compose ps
 ```
@@ -127,7 +121,6 @@ Production with nginx:
 
 ```bash
 DC="docker compose -f deploy/docker-compose.prod.yml --env-file .env.prod"
-$DC run --rm bootstrap
 $DC up -d
 ```
 
@@ -135,23 +128,14 @@ Production with Traefik:
 
 ```bash
 DC="docker compose -f deploy/docker-compose.traefik.yml --env-file .env"
-$DC run --rm bootstrap
 $DC up -d
 ```
 
-If the bootstrap one-off fails, it can remain as an unhealthy container named `backup-platform-bootstrap-run-<id>`:
-
-```bash
-docker ps -a --filter name=backup-platform-bootstrap
-docker logs backup-platform-bootstrap-run-<id>
-docker rm -f backup-platform-bootstrap-run-<id>
-```
-
-The bootstrap step creates the first PlatformAdmin only; it creates no recovery key.
+Open the site right after starting and finish setup. While no PlatformAdmin exists, every page leads to setup and the first visitor becomes the administrator. If someone else became the administrator, delete the database and install again. Setup creates the first PlatformAdmin and the master key and hands over the recovery file and its recovery code: download the file, keep two copies and keep the code in another place.
 
 * The API creates the agent mTLS issuer CA in `agent_ca` (nginx) or `${DATA_DIR}/agent-ca` (Traefik) and the Data Protection certificate in `api_dp_keys` (nginx) or `${DATA_DIR}/dp-keys` (Traefik) on first start when neither is supplied.
 * Back up the issuer directory, the Data Protection key ring and its certificate with the server data; losing the issuer means every enrolled agent must re-enroll, and losing the Data Protection material makes stored credentials and the master key unreadable.
-* Sign in as PlatformAdmin and open Platform settings (Platform ayarları), then Recovery file (Kurtarma dosyası). Confirm your password, download the recovery file and keep its recovery code separately. The first use creates the master key. See [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md#install-and-the-recovery-file).
+* Sign in as PlatformAdmin and open Platform settings (Platform ayarları), then Recovery file (Kurtarma dosyası) to renew the recovery file and code for the same master key. See [DISASTER_RECOVERY.md](../DISASTER_RECOVERY.md#install-and-the-recovery-file).
 
 After the stack is up, `https://<PUBLIC_HOST>/health/ready` answers 200 with `no_area_configured` until an area is registered. Probes are described in [Monitoring](#monitoring).
 
@@ -210,7 +194,6 @@ Signed agent updates use ECDSA P-256 release keys.
 
 ## Problems
 
-* Bootstrap container left behind: see the `docker rm -f` commands in [Start](#start).
 * `migrations` fails with `relation "audit_events" already exists`: the database is a pre-v0.5 test install. There is no upgrade path; remove the old database and volumes and install from scratch.
 * Readiness fails: query `/health/ready` for the stable check code. `database` means PostgreSQL is unreachable, `migrations` means the entrypoint was skipped or failed, and `storage` means no enabled area is usable. An administrator sees the per-area reason in System status.
 * A storage area reports missing, not a mount, not writable or out of space: fix the host mount or permissions, then retry. A lost mount must never be replaced by an empty directory on the host disk. If the API container was created before the mount was remounted, recreate only the API container: `$DC up -d --no-deps --force-recreate api`.

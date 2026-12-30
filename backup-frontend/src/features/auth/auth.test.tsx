@@ -33,6 +33,7 @@ beforeEach(() => {
     requests.push(request)
     const path = new URL(request.url).pathname
     if (path === '/api/auth/antiforgery') return json({ requestToken: authenticated ? 'signed-in-token' : 'anonymous-token', headerName: 'X-CSRF-TOKEN' })
+    if (path === '/api/setup/status') return json({ required: false })
     if (path === '/api/auth/login') {
       if (secondFactorRequired) return json({ secondFactorRequired: true })
       authenticated = true

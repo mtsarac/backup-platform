@@ -21,7 +21,7 @@ afterEach(() => {
 })
 
 describe('platform recovery file page', () => {
-  it('shows the statements and needs the current password before creating', async () => {
+  it('shows the statements and needs the current password before renewing', async () => {
     const { container } = renderPlatform(<PlatformRecoveryFilePage />)
 
     expect(screen.getByRole('heading', { level: 2, name: 'Kurtarma dosyası' })).toBeInTheDocument()
@@ -29,15 +29,15 @@ describe('platform recovery file page', () => {
     expect(screen.getByText('Yeni dosya ve kod eski ve yeni tüm yedekleri açar.')).toBeInTheDocument()
     expect(screen.getByText('Eski dosya eski koduyla çalışmaya devam eder.')).toBeInTheDocument()
     expect(container.querySelectorAll('[data-slot="card"]')).toHaveLength(1)
-    const button = screen.getByRole('button', { name: 'Kurtarma dosyasını oluştur' })
+    const button = screen.getByRole('button', { name: 'Yeni dosya ve kod oluştur' })
     expect(button).toBeDisabled()
     await userEvent.type(screen.getByLabelText(/Mevcut şifreniz/), 'secret-pass')
     expect(button).toBeEnabled()
     expect(await axeViolations(container)).toEqual([])
   })
 
-  it('creates the file, shows the code once and downloads the encrypted PEM', async () => {
-    const handover = { file: '-----BEGIN ENCRYPTED PRIVATE KEY-----\nabc\n-----END ENCRYPTED PRIVATE KEY-----\n', code: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789', keyId: 'a'.repeat(32), created: true }
+  it('renews the file, shows the code once and downloads the encrypted PEM', async () => {
+    const handover = { file: '-----BEGIN ENCRYPTED PRIVATE KEY-----\nabc\n-----END ENCRYPTED PRIVATE KEY-----\n', code: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789', keyId: 'a'.repeat(32) }
     vi.mocked(api.issueRecoveryFile).mockResolvedValue(handover)
     const originalCreate = URL.createObjectURL
     const originalRevoke = URL.revokeObjectURL
@@ -51,10 +51,10 @@ describe('platform recovery file page', () => {
       const user = userEvent.setup()
 
       await user.type(screen.getByLabelText(/Mevcut şifreniz/), 'secret-pass')
-      await user.click(screen.getByRole('button', { name: 'Kurtarma dosyasını oluştur' }))
+      await user.click(screen.getByRole('button', { name: 'Yeni dosya ve kod oluştur' }))
 
       await waitFor(() => expect(api.issueRecoveryFile).toHaveBeenCalledWith('secret-pass'))
-      expect(await screen.findByText('Kurtarma dosyası oluşturuldu.')).toBeInTheDocument()
+      expect(await screen.findByText('Kurtarma dosyası yenilendi.')).toBeInTheDocument()
       expect(screen.getByText(handover.code)).toBeInTheDocument()
       expect(screen.getByLabelText(/Mevcut şifreniz/)).toHaveValue('')
       await user.click(screen.getByRole('button', { name: 'Kurtarma dosyasını indir' }))
@@ -77,7 +77,7 @@ describe('platform recovery file page', () => {
     const user = userEvent.setup()
 
     await user.type(screen.getByLabelText(/Mevcut şifreniz/), 'wrong-pass')
-    await user.click(screen.getByRole('button', { name: 'Kurtarma dosyasını oluştur' }))
+    await user.click(screen.getByRole('button', { name: 'Yeni dosya ve kod oluştur' }))
     const pending = screen.getByRole('button', { name: 'Oluşturuluyor…' })
     expect(pending).toBeDisabled()
     await user.click(pending)
@@ -93,19 +93,19 @@ describe('platform recovery file page', () => {
     const user = userEvent.setup()
 
     await user.type(screen.getByLabelText(/Mevcut şifreniz/), 'secret-pass')
-    await user.click(screen.getByRole('button', { name: 'Kurtarma dosyasını oluştur' }))
-    expect(await screen.findByText('Platform kurtarma anahtarı okunamıyor; şu anda yeni bir kurtarma dosyası oluşturulamaz.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Yeni dosya ve kod oluştur' }))
+    expect(await screen.findByText('Platform kurtarma anahtarı okunamıyor; şu anda kurtarma dosyası yenilenemez.')).toBeInTheDocument()
     act(() => changeLanguage('en'))
-    expect(screen.getByText('The platform recovery key cannot be read; a new recovery file cannot be created right now.')).toBeInTheDocument()
+    expect(screen.getByText('The platform recovery key cannot be read; the recovery file cannot be renewed right now.')).toBeInTheDocument()
   })
 
   it('titles a renewal and keeps one topic in Turkish and English', async () => {
-    vi.mocked(api.issueRecoveryFile).mockResolvedValue({ file: 'encrypted', code: 'WXYZ-2345-6789-ABCD-EFGH-JKLM-NPQR-STUV', keyId: 'b'.repeat(32), created: false })
+    vi.mocked(api.issueRecoveryFile).mockResolvedValue({ file: 'encrypted', code: 'WXYZ-2345-6789-ABCD-EFGH-JKLM-NPQR-STUV', keyId: 'b'.repeat(32) })
     renderPlatform(<PlatformRecoveryFilePage />)
     const user = userEvent.setup()
 
     await user.type(screen.getByLabelText(/Mevcut şifreniz/), 'secret-pass')
-    await user.click(screen.getByRole('button', { name: 'Kurtarma dosyasını oluştur' }))
+    await user.click(screen.getByRole('button', { name: 'Yeni dosya ve kod oluştur' }))
     expect(await screen.findByText('Kurtarma dosyası yenilendi.')).toBeInTheDocument()
     act(() => changeLanguage('en'))
     expect(screen.getByText('Keep the file and the code in different places.')).toBeInTheDocument()

@@ -9,10 +9,6 @@ for _ in $(seq 1 90); do
   [ "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:6273/api/auth/antiforgery)" = 200 ] && break; sleep 2
 done
 $DC exec -T postgres psql -U postgres -d backup_platform_dev -q -c 'TRUNCATE login_throttle_entries;'
-$DC exec -T \
-  -e BACKUP_PLATFORM_BOOTSTRAP_LOGIN=admin -e BACKUP_PLATFORM_BOOTSTRAP_PASSWORD='PlatformAdmin123!' \
-  -e BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME='Platform Admin' -e BACKUP_PLATFORM_BOOTSTRAP_EMAIL=admin@example.test \
-  api dotnet BackupPlatform.Api.dll --bootstrap-user || echo "(bootstrap skipped: admin already exists)"
 $DC exec -T -u 0 api install -d -m 0700 -o app -g app /app/e2e-storage
 cd e2e
 E2E_STATE_FILE=.state-auth.json PUBLIC_HOST=localhost E2E_BASE_URL=https://localhost:6273 E2E_API_URL=https://localhost:6273 bun seed.ts

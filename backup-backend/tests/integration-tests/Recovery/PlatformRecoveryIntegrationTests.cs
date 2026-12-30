@@ -48,6 +48,7 @@ public sealed class PlatformRecoveryIntegrationTests
             services.RemoveAll<IAccountMailer>();
             services.AddSingleton<IAccountMailer>(mailer);
         });
+        await world.SeedMasterKeyAsync();
         var account = await world.SeedUserAsync(platformAdmin: true, email: $"admin-{Guid.NewGuid():N}@example.com", emailVerified: true);
         return (world, await world.SignInAsync(account), account, mailer);
     }
@@ -114,7 +115,7 @@ public sealed class PlatformRecoveryIntegrationTests
     }
 
     [Fact]
-    public async Task FirstIssueCreatesTheMasterKeyAndRenewalKeepsItAuditedAndNotifies()
+    public async Task RenewalKeepsTheMasterKeyAuditedAndNotifies()
     {
         await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
         {
@@ -127,13 +128,11 @@ public sealed class PlatformRecoveryIntegrationTests
         using var missingResponse = await admin.SendAsync(HttpMethod.Post, RecoveryFileRoute, new { currentPassword = "" });
         Assert.Equal(HttpStatusCode.BadRequest, missingResponse.StatusCode);
         Assert.Equal("current_password_required", AgentWorld.ReadJson(missingResponse).GetProperty("error").GetString());
-        Assert.False(await world.Factory.Services.GetRequiredService<ISecretStore>().ExistsAsync(PlatformMasterKeyService.Secret, default));
 
         var first = await IssueAsync(admin, account.Password);
         var firstFile = first.GetProperty("file").GetString()!;
         var firstCode = first.GetProperty("code").GetString()!;
         var keyId = first.GetProperty("keyId").GetString()!;
-        Assert.True(first.GetProperty("created").GetBoolean());
         Assert.StartsWith("-----BEGIN ENCRYPTED PRIVATE KEY-----", firstFile);
         var privatePem = (await world.Factory.Services.GetRequiredService<ISecretStore>().ResolveAsync(PlatformMasterKeyService.Secret, default)).Reveal();
         Assert.DoesNotContain(privatePem, first.GetRawText());
@@ -145,7 +144,6 @@ public sealed class PlatformRecoveryIntegrationTests
         var renewed = await IssueAsync(admin, account.Password);
         var secondFile = renewed.GetProperty("file").GetString()!;
         var secondCode = renewed.GetProperty("code").GetString()!;
-        Assert.False(renewed.GetProperty("created").GetBoolean());
         Assert.Equal(keyId, renewed.GetProperty("keyId").GetString());
         Assert.NotEqual(firstCode, secondCode);
         Assert.NotEqual(firstFile, secondFile);
@@ -162,11 +160,8 @@ public sealed class PlatformRecoveryIntegrationTests
         Assert.Equal(keyId, AgentWorld.ReadJson(status).GetProperty("platformRecovery").GetProperty("keyId").GetString());
 
         await using var context = database.CreatePlatformContext();
-        var audits = await context.AuditEvents.AsNoTracking().Where(e => e.Action == AuditActions.PlatformMasterKeyCreated || e.Action == AuditActions.PlatformRecoveryFileRenewed)
-            .ToListAsync();
+        var audits = await context.AuditEvents.AsNoTracking().Where(e => e.Action == AuditActions.PlatformRecoveryFileRenewed).ToListAsync();
         Assert.Equal(2, audits.Count);
-        Assert.Contains(audits, e => e.Action == AuditActions.PlatformMasterKeyCreated);
-        Assert.Contains(audits, e => e.Action == AuditActions.PlatformRecoveryFileRenewed);
         Assert.All(audits, e => Assert.Equal(account.UserId, e.ActorUserId));
         var auditText = string.Concat(audits.Select(e => e.DetailsJson + e.TargetId));
         Assert.Contains(keyId, auditText);
@@ -178,14 +173,15 @@ public sealed class PlatformRecoveryIntegrationTests
                                  join notificationEvent in context.NotificationEvents.AsNoTracking() on item.EventId equals notificationEvent.Id
                                  where item.UserId == account.UserId
                                  select notificationEvent.Type).ToListAsync();
-        var noticeEvent = await context.NotificationEvents.AsNoTracking().SingleAsync(e => e.Type == NotificationEventTypes.SecurityRecoveryFileRenewed);
-        Assert.Equal([NotificationEventTypes.SecurityRecoveryFileRenewed], noticeTypes);
-        Assert.Empty(noticeEvent.Facts);
-        Assert.DoesNotContain(secondCode, noticeEvent.DedupKey);
+        var noticeEvents = await context.NotificationEvents.AsNoTracking().Where(e => e.Type == NotificationEventTypes.SecurityRecoveryFileRenewed).ToListAsync();
+        Assert.Equal(2, noticeEvents.Count);
+        Assert.All(noticeEvents, e => { Assert.Empty(e.Facts); Assert.DoesNotContain(secondCode, e.DedupKey); });
+        Assert.Equal([NotificationEventTypes.SecurityRecoveryFileRenewed, NotificationEventTypes.SecurityRecoveryFileRenewed], noticeTypes);
 
         while (await world.Factory.Services.GetRequiredService<SecurityNotificationMailWorker>().ProcessAsync(default) > 0) { }
-        var notice = Assert.Single(mailer.Notices, item => item.Type == NotificationEventTypes.SecurityRecoveryFileRenewed);
-        Assert.EndsWith("@example.com", notice.To, StringComparison.Ordinal);
+        var notices = mailer.Notices.Where(item => item.Type == NotificationEventTypes.SecurityRecoveryFileRenewed).ToList();
+        Assert.Equal(2, notices.Count);
+        Assert.All(notices, notice => Assert.EndsWith("@example.com", notice.To, StringComparison.Ordinal));
         });
     }
 
@@ -197,7 +193,6 @@ public sealed class PlatformRecoveryIntegrationTests
         var database = harness.Database;
         var (world, admin, account, mailer) = await CreateAsync(database);
         await using var worldScope = world;
-        await IssueAsync(admin, account.Password);
 
         for (var attempt = 0; attempt < LoginThrottle.MaxFailures; attempt++)
             await IssueAsync(admin, "wrong-password-value", HttpStatusCode.BadRequest);
@@ -206,7 +201,7 @@ public sealed class PlatformRecoveryIntegrationTests
         Assert.Equal(HttpStatusCode.TooManyRequests, locked.StatusCode);
         Assert.True(locked.Headers.Contains("Retry-After"));
         await using var context = database.CreatePlatformContext();
-        Assert.Equal(1, await context.AuditEvents.CountAsync(e => e.Action == AuditActions.PlatformMasterKeyCreated));
+        Assert.Equal(0, await context.AuditEvents.CountAsync(e => e.Action == AuditActions.PlatformMasterKeyCreated));
         Assert.Equal(0, await context.AuditEvents.CountAsync(e => e.Action == AuditActions.PlatformRecoveryFileRenewed));
         while (await world.Factory.Services.GetRequiredService<SecurityNotificationMailWorker>().ProcessAsync(default) > 0) { }
         Assert.Empty(mailer.Notices);
@@ -214,7 +209,7 @@ public sealed class PlatformRecoveryIntegrationTests
     }
 
     [Fact]
-    public async Task TwoFirstUsesAtOnceEndWithOneMasterKeyAndBothFilesOpenIt()
+    public async Task TwoRenewalsAtOnceUseTheSameMasterKeyAndBothFilesOpenIt()
     {
         await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
         {
@@ -258,11 +253,12 @@ public sealed class PlatformRecoveryIntegrationTests
     }
 
     [Fact]
-    public async Task TheNewMasterKeyIsUsedForTheNextBackupWithoutAnApiRestart()
+    public async Task TheStoredMasterKeyIsUsedForTheNextBackupWithoutAnApiRestart()
     {
         await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
         {
         await using var scenario = await BackupApiScenario.CreateAsync(harness.Database);
+        await scenario.World.SeedMasterKeyAsync();
         var platformAdmin = await scenario.World.SeedUserAsync(platformAdmin: true);
         var admin = await scenario.World.SignInAsync(platformAdmin);
         var jobBody = new
@@ -281,7 +277,7 @@ public sealed class PlatformRecoveryIntegrationTests
 
         await scenario.StartRunAsync(jobId);
         var first = await PollBackupTaskAsync(scenario);
-        Assert.DoesNotContain(first.GetProperty("encryption").GetProperty("recipients").EnumerateArray(),
+        var firstRecipient = Assert.Single(first.GetProperty("encryption").GetProperty("recipients").EnumerateArray(),
             recipient => recipient.GetProperty("type").GetString() == "platform-recovery");
         var firstClaim = new TaskClaim(first.GetProperty("runId").GetGuid(), first.GetProperty("attemptId").GetGuid(),
             first.GetProperty("attemptNumber").GetInt32(), first.GetProperty("leaseToken").GetGuid());
@@ -290,6 +286,7 @@ public sealed class PlatformRecoveryIntegrationTests
 
         var handover = await IssueAsync(admin, platformAdmin.Password);
         var keyId = handover.GetProperty("keyId").GetString();
+        Assert.Equal(keyId, firstRecipient.GetProperty("keyId").GetString());
         using var secondJob = await scenario.CreateJobRawAsync(jobBody);
         Assert.Equal(HttpStatusCode.Created, secondJob.StatusCode);
         var secondJobId = AgentWorld.ReadJson(secondJob).GetProperty("id").GetGuid();
@@ -300,38 +297,6 @@ public sealed class PlatformRecoveryIntegrationTests
             recipient => recipient.GetProperty("type").GetString() == "platform-recovery");
         Assert.Equal(keyId, platformRecipient.GetProperty("keyId").GetString());
         Assert.Equal(1, platformRecipient.GetProperty("keyVersion").GetInt32());
-        });
-    }
-
-    [Fact]
-    public async Task FailedAuditWriteLeavesNoMasterKeyAndStatusStillNotConfigured()
-    {
-        await BackupStoreHarness.WithIsolatedDatabaseAsync(async harness =>
-        {
-            var database = harness.Database;
-            var (world, admin, account, _) = await CreateAsync(database);
-            await using var worldScope = world;
-            await database.ExecuteAsync("""
-                CREATE FUNCTION bp_fail_master_key_audit() RETURNS trigger AS $$
-                BEGIN
-                    IF NEW."Action" = 'platform_master_key.created' THEN RAISE EXCEPTION 'audit write failed'; END IF;
-                    RETURN NEW;
-                END $$ LANGUAGE plpgsql;
-                CREATE TRIGGER bp_fail_master_key_audit BEFORE INSERT ON audit_events FOR EACH ROW EXECUTE FUNCTION bp_fail_master_key_audit();
-                """);
-
-            await Assert.ThrowsAnyAsync<Exception>(async () =>
-            {
-                using var response = await admin.SendAsync(HttpMethod.Post, RecoveryFileRoute, new { currentPassword = account.Password });
-                Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-            });
-            Assert.False(await world.Factory.Services.GetRequiredService<ISecretStore>().ExistsAsync(PlatformMasterKeyService.Secret, default));
-            using var status = await admin.GetAsync(StatusRoute);
-            var recovery = AgentWorld.ReadJson(status).GetProperty("platformRecovery");
-            Assert.Equal("not_configured", recovery.GetProperty("state").GetString());
-            Assert.Equal(JsonValueKind.Null, recovery.GetProperty("keyId").ValueKind);
-            await using var context = database.CreatePlatformContext();
-            Assert.Equal(0, await context.AuditEvents.CountAsync(e => e.Action == AuditActions.PlatformMasterKeyCreated));
         });
     }
 
@@ -399,6 +364,7 @@ public sealed class PlatformRecoveryIntegrationTests
         {
             var database = harness.Database;
             await using var scenario = await BackupApiScenario.CreateAsync(database);
+            await scenario.World.SeedMasterKeyAsync();
             var platformAdmin = await scenario.World.SeedUserAsync(platformAdmin: true);
             var admin = await scenario.World.SignInAsync(platformAdmin);
             var handover = await IssueAsync(admin, platformAdmin.Password);

@@ -12,7 +12,7 @@ Not to be confused with `scripts/e2e/` (older Python API/CLI lab harness with Mi
 | Frontend (UI) | `https://192.168.122.1:5173` (self-signed; `http://…:5174` serves plain HTTP and does not redirect) |
 | API and agents | same origin as the UI, `https://192.168.122.1:5173` (nginx -> api:5000; agent paths, hub and mTLS certificate forwarding included; API port 5252 is no longer published) |
 | PostgreSQL | `127.0.0.1:5433` (`postgres`/`postgres`, db `backup_platform_dev`) |
-| PlatformAdmin | `admin` / `BOOTSTRAP_ADMIN_PASSWORD` from `.env.e2e` |
+| PlatformAdmin | `admin` / `E2E_ADMIN_PASSWORD` from `.env.e2e` |
 | Tenant | `E2E Tenant`, one `UserAdmin` member `e2e.useradmin` (password in `.env.e2e`), unlimited plan, enrollment enabled |
 | Seed state | `e2e/.state.json` (git-ignored; tenant id and accounts) |
 
@@ -21,7 +21,7 @@ Not to be confused with `scripts/e2e/` (older Python API/CLI lab harness with Mi
 Bring-up (idempotent, ~1 min warm, ~8 min cold build):
 
 ```bash
-bash e2e/up.sh          # compose up --build, wait for API, bootstrap admin, seed, write e2e/.state.json
+bash e2e/up.sh          # compose up --build, wait for API, finish setup, seed, write e2e/.state.json
 cd e2e && bun run test  # Playwright; Chromium from /usr/bin/chromium (CHROMIUM_PATH to override)
 ```
 

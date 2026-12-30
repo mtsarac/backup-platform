@@ -14,13 +14,6 @@ for _ in $(seq 1 90); do
   [ "$(curl -sk -o /dev/null -w '%{http_code}' "https://$host:${FRONTEND_PORT:-5173}/api/auth/antiforgery")" = 200 ] && break; sleep 2
 done
 
-$DC exec -T \
-  -e BACKUP_PLATFORM_BOOTSTRAP_LOGIN="${BOOTSTRAP_ADMIN_LOGIN:-admin}" \
-  -e BACKUP_PLATFORM_BOOTSTRAP_PASSWORD="${BOOTSTRAP_ADMIN_PASSWORD}" \
-  -e BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME="${BOOTSTRAP_ADMIN_NAME:-Platform Admin}" \
-  -e BACKUP_PLATFORM_BOOTSTRAP_EMAIL="${BOOTSTRAP_ADMIN_EMAIL:-admin@example.test}" \
-  api dotnet BackupPlatform.Api.dll --bootstrap-user || echo "(bootstrap skipped: admin already exists)"
-
 $DC exec -T -u 0 api install -d -m 0700 -o app -g app /app/e2e-storage
 cd e2e
 bun install --frozen-lockfile 2>/dev/null || bun install

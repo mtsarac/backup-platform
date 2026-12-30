@@ -102,11 +102,6 @@ run_redacted dotnet tool restore >/dev/null
 run_redacted dotnet ef database update --context PlatformDbContext --project src/core/infrastructure --configuration Release --no-build >/dev/null
 printf 'Smoke database migrated\n'
 
-BACKUP_PLATFORM_BOOTSTRAP_LOGIN=$login BACKUP_PLATFORM_BOOTSTRAP_PASSWORD=$password \
-    BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME='Smoke PlatformAdmin' BACKUP_PLATFORM_BOOTSTRAP_EMAIL=smoke.admin@example.test \
-    run_redacted dotnet "$api_dll" --bootstrap-user >/dev/null
-printf 'Smoke PlatformAdmin bootstrapped\n'
-
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$work_dir/key.pem" -out "$work_dir/cert.pem" -days 1 \
     -subj '/CN=Backup Platform disposable smoke' -addext "subjectAltName=DNS:localhost,IP:127.0.0.1,IP:$public_host" \
     -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign' >/dev/null 2>&1
@@ -140,6 +135,9 @@ PY
     sleep 0.5
 done
 [[ $ready == true ]] || fail 'Smoke API did not become HTTP-ready.'
+python3 "$REPO_ROOT/scripts/lib/setup-api.py" --server "https://127.0.0.1:$api_port" --certificate "$work_dir/cert.pem" \
+    --login "$login" --password "$password" --email smoke.admin@example.test --name 'Smoke PlatformAdmin' >/dev/null
+printf 'Smoke PlatformAdmin set up\n'
 
 if [[ $download == true ]]; then
     mkdir -p "$work_dir/central"

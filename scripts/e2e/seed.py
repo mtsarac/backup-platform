@@ -3,11 +3,12 @@ import api, json, secrets, pathlib, sys
 STATE = api.ROOT / "docs/test-environment/state.json"
 st = json.loads(STATE.read_text()) if STATE.exists() else {}
 if hasattr(api, "wait_ready"): api.wait_ready()
+api.ensure_setup()
 s = api.login()
 def ok(r):
     if not r.ok: sys.exit(f"{r.request.method} {r.url} -> {r.status_code} {r.text[:300]}")
     return r.json()
-me = next(u for u in ok(s.get("/api/platform/users".join([api.BASE, ""])))["items"] if u["username"] == api.env.get("BOOTSTRAP_ADMIN_LOGIN", "admin"))
+me = next(u for u in ok(s.get("/api/platform/users".join([api.BASE, ""])))["items"] if u["username"] == api.env.get("E2E_ADMIN_LOGIN", "admin"))
 known = {t.get("tenantId") or t.get("id") for t in ok(s.get(f"{api.BASE}/api/platform/tenants?pageSize=100"))["items"]}
 for key in ("a", "b"):
     if key in st and st[key]["tenantId"] in known: continue

@@ -10,6 +10,7 @@ using System.Security.Cryptography.X509Certificates;
 using BackupPlatform.Agents;
 using BackupPlatform.Agents.Capabilities;
 using BackupPlatform.Agents.Connectivity;
+using BackupPlatform.Api.Backups;
 using BackupPlatform.Api.Security;
 using BackupPlatform.Contracts.Agents;
 using BackupPlatform.Domain.Capabilities;
@@ -17,6 +18,7 @@ using BackupPlatform.Domain.Identity;
 using BackupPlatform.Domain.Tenancy;
 using BackupPlatform.Domain.Storage;
 using BackupPlatform.Identity;
+using BackupPlatform.SecretProviders.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -230,6 +232,12 @@ internal sealed class AgentWorld : IAsyncDisposable
     {
         var password = $"Local-only-{Guid.NewGuid():N}!";
         return (password, new PasswordHashService().Hash(UserId.New(), password));
+    }
+
+    public async Task SeedMasterKeyAsync()
+    {
+        using var rsa = RSA.Create(4096);
+        await Factory.Services.GetRequiredService<ISecretStore>().SetAsync(PlatformMasterKeyService.Secret, new SecretValue(rsa.ExportPkcs8PrivateKeyPem()), CancellationToken.None);
     }
 
     public async Task<Account> SeedUserAsync(bool platformAdmin = false, string? email = null, bool emailVerified = false)

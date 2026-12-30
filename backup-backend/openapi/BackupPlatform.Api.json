@@ -877,6 +877,56 @@
         }
       }
     },
+    "/api/setup/status": {
+      "get": {
+        "tags": [
+          "SetupEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/setup/start": {
+      "post": {
+        "tags": [
+          "SetupEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupStartResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/setup/finish": {
+      "post": {
+        "tags": [
+          "SetupEndpoints"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/tenants/{tenantId}/context": {
       "get": {
         "tags": [
@@ -20192,8 +20242,7 @@
         "required": [
           "file",
           "code",
-          "keyId",
-          "created"
+          "keyId"
         ],
         "type": "object",
         "properties": {
@@ -20205,9 +20254,6 @@
           },
           "keyId": {
             "type": "string"
-          },
-          "created": {
-            "type": "boolean"
           }
         }
       },
@@ -22605,6 +22651,37 @@
         "type": "object",
         "properties": {
           "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "SetupStartResponse": {
+        "required": [
+          "attemptId",
+          "file",
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "attemptId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "file": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "SetupStatusResponse": {
+        "required": [
+          "required"
+        ],
+        "type": "object",
+        "properties": {
+          "required": {
             "type": "boolean"
           }
         }
@@ -25862,6 +25939,9 @@
     },
     {
       "name": "AuthenticationEndpoints"
+    },
+    {
+      "name": "SetupEndpoints"
     },
     {
       "name": "AgentEndpoints"

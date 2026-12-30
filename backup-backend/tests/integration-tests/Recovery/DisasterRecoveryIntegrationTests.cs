@@ -76,6 +76,7 @@ public sealed class DisasterRecoveryIntegrationTests(PostgreSqlFixture platform,
         var artifactPath = Path("customer.dump.bpe");
         var secondArtifactPath = Path("customer-2.dump.bpe");
         await using var world = await AgentWorld.CreateAsync(platform);
+        await world.SeedMasterKeyAsync();
         var account = await world.SeedUserAsync(platformAdmin: true);
         var admin = await world.SignInAsync(account);
         var first = await IssueAsync(admin, account.Password);

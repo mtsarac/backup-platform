@@ -12,6 +12,7 @@ vi.mock('./pages/product/product-page', () => ({ ProductPage: () => <h1>Product 
 
 let sessionStatus = 200
 let authenticated = false
+let setupRequired = false
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 function renderAt(path: string) {
@@ -23,10 +24,12 @@ function renderAt(path: string) {
 beforeEach(() => {
   sessionStatus = 200
   authenticated = false
+  setupRequired = false
   resetAntiforgery()
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(new Request(input, init).url).pathname
     if (path === '/api/auth/antiforgery') return json({ requestToken: 't', headerName: 'X-CSRF-TOKEN' })
+    if (path === '/api/setup/status') return json({ required: setupRequired })
     if (path === '/api/auth/session') {
       if (sessionStatus !== 200) return json({}, sessionStatus)
       return authenticated ? json({ authenticated: true, restricted: null, user: { userId: '11111111-1111-4111-8111-111111111111', displayName: 'Real Owner', role: 'UserAdmin', isPlatformAdmin: false } }) : json({ authenticated: false, restricted: null, user: null })
@@ -61,6 +64,18 @@ describe('root route', () => {
   it('still sends a visitor to login from a protected path', async () => {
     const cache = renderAt('/account')
     expect(await screen.findByRole('textbox', { name: /^Kullanıcı adı( \*)?$/ })).toBeInTheDocument()
+    cache.clear()
+  })
+  it('leads every page to setup while no PlatformAdmin exists', async () => {
+    setupRequired = true
+    const cache = renderAt('/privacy')
+    expect(await screen.findByRole('heading', { name: 'İlk kurulum' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Yönetici hesabı' })).toBeInTheDocument()
+    cache.clear()
+  })
+  it('sends the setup page to sign-in after setup is complete', async () => {
+    const cache = renderAt('/setup')
+    expect(await screen.findByRole('heading', { name: 'Giriş yapın' })).toBeInTheDocument()
     cache.clear()
   })
   it('shows the privacy policy to a visitor at /privacy', async () => {

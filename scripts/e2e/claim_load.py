@@ -480,9 +480,9 @@ def write_record(options, payload):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--admin-login", default=api.env.get("BOOTSTRAP_ADMIN_LOGIN", "loadadmin"))
+    parser.add_argument("--admin-login", default=api.env.get("E2E_ADMIN_LOGIN", "loadadmin"))
     parser.add_argument("--server", default=None, help="API base URL; defaults to the lab .env.e2e value")
-    parser.add_argument("--admin-password", default=api.env.get("BOOTSTRAP_ADMIN_PASSWORD"))
+    parser.add_argument("--admin-password", default=api.env.get("E2E_ADMIN_PASSWORD"))
     parser.add_argument("--tenants", type=int, default=100)
     parser.add_argument("--agents-per-tenant", type=int, default=10)
     parser.add_argument("--runs-per-agent", type=int, default=3)
@@ -517,7 +517,7 @@ def main():
         print(f"REPORT {write_record(options, json.loads(Path(options.from_json).read_text()))}")
         return
     if not options.admin_password:
-        parser.error("--admin-password or BOOTSTRAP_ADMIN_PASSWORD is required")
+        parser.error("--admin-password or E2E_ADMIN_PASSWORD is required")
     if options.small:
         options.tenants, options.agents_per_tenant, options.steps = 5, 2, "5"
         options.cadence, options.warmup, options.window, options.repeats = 1.0, 2.0, 5.0, 1

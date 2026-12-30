@@ -34,7 +34,7 @@ if [[ $failed -eq 0 ]]; then
 fi
 docker compose -p bps1 -f docker-compose.yml -f e2e/compose/docker-compose.e2e-auth.yml down || true
 printf '\n=== starting S2 stack ===\n'
-printf '%s\n' 'POSTGRES_PASSWORD=postgres' 'POSTGRES_PORT=5443' 'PUBLIC_HOST=localhost' 'FRONTEND_PORT=7173' 'FRONTEND_HTTP_PORT=7174' 'BOOTSTRAP_ADMIN_PASSWORD=PlatformAdmin123!' > .env.e2e-s2default
+printf '%s\n' 'POSTGRES_PASSWORD=postgres' 'POSTGRES_PORT=5443' 'PUBLIC_HOST=localhost' 'FRONTEND_PORT=7173' 'FRONTEND_HTTP_PORT=7174' 'E2E_ADMIN_PASSWORD=PlatformAdmin123!' > .env.e2e-s2default
 E2E_ENV_FILE=.env.e2e-s2default bash e2e/up.sh || failed=1
 for b in "${browsers[@]}"; do
   printf '\n=== S2 on %s ===\n' "$b"

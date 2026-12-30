@@ -30,8 +30,8 @@ FRONTEND_PORT=5912
 FRONTEND_HTTP_PORT=5913
 PUBLIC_HOST=127.0.0.1
 TRUSTED_PROXIES=172.29.91.10
-BOOTSTRAP_ADMIN_LOGIN=admin
-BOOTSTRAP_ADMIN_PASSWORD=Ad1-$(r)
+E2E_ADMIN_LOGIN=admin
+E2E_ADMIN_PASSWORD=Ad1-$(r)
 E2E_PASSWORD=Us1-$(r)
 MSSQL_SA_PASSWORD=Sq1-$(r)
 EOF
@@ -61,9 +61,6 @@ dc() { docker compose -p bpchain --env-file $BP/env -f docker-compose.yml -f e2e
 dc up -d --build
 until curl -skf -o /dev/null https://127.0.0.1:5912/api/auth/antiforgery; do sleep 2; done
 
-dc exec -T -e BACKUP_PLATFORM_BOOTSTRAP_LOGIN=admin -e BACKUP_PLATFORM_BOOTSTRAP_PASSWORD="$BOOTSTRAP_ADMIN_PASSWORD" \
-  -e BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME=Admin -e BACKUP_PLATFORM_BOOTSTRAP_EMAIL=admin@example.test \
-  api dotnet BackupPlatform.Api.dll --bootstrap-user
 dc exec -T -u 0 api install -d -m 0700 -o app -g app /app/e2e-storage
 (cd e2e && bun install --frozen-lockfile && E2E_BASE_URL=https://127.0.0.1:5912 PUBLIC_HOST=127.0.0.1 bun seed.ts)
 

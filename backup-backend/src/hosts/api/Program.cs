@@ -6,17 +6,17 @@ using BackupPlatform.Api.Downloads;
 using BackupPlatform.Api.Push;
 using BackupPlatform.Api.Observability;
 using BackupPlatform.Api.Security;
+using BackupPlatform.Api.Setup;
 using BackupPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 using System.Text.Json.Serialization.Metadata;
 
-var isBootstrap = args.Contains("--bootstrap-user", StringComparer.Ordinal);
 var isDocumentGeneration = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name == "GetDocument.Insider";
-var isServing = !isBootstrap && !isDocumentGeneration;
+var isServing = !isDocumentGeneration;
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions
 {
-    Args = isBootstrap ? args.Where(argument => argument != "--bootstrap-user").ToArray() : args,
+    Args = args,
     EnvironmentName = isDocumentGeneration ? Environments.Development : null
 });
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
@@ -85,7 +85,7 @@ if (isServing)
     try
     {
         if (await app.Services.GetRequiredService<BackupPlatform.Application.Backups.IPlatformRecoveryKeyProvider>().GetAsync(CancellationToken.None) is null)
-            app.Logger.LogWarning("platform_recovery_missing: the platform master key has not been created yet, so newly encrypted artifacts have no platform recovery recipient until a PlatformAdmin creates the recovery file.");
+            app.Logger.LogWarning("platform_recovery_missing: the platform master key has not been created yet; finish setup to create it.");
     }
     catch (BackupPlatform.SecretProviders.Abstractions.SecretUnavailableException)
     {
@@ -101,18 +101,12 @@ if (isServing && app.Configuration.GetValue<bool>("AgentSecurity:Mtls:Enabled"))
     _ = app.Services.GetRequiredService<AgentCertificateAuthority>();
 }
 
-if (isBootstrap)
-{
-    var bootstrapped = await BootstrapCommand.ExecuteAsync(app.Services);
-    await app.DisposeAsync();
-    return bootstrapped ? 0 : 1;
-}
-
 app.UsePlatformSecurity();
 await app.UsePlatformMetricsAsync();
 app.MapFeatureEndpoints();
 app.MapHealthEndpoints();
 app.MapAuthenticationEndpoints();
+app.MapSetupEndpoints();
 app.MapUserEndpoints();
 app.MapAgentEndpoints();
 app.MapAgentLogEndpoints();

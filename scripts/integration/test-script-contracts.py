@@ -354,25 +354,21 @@ class WindowsTransport(unittest.TestCase):
             removed = self.invoke('--command', f"Remove-Item -LiteralPath '{root}' -Recurse -Force")
             self.assertEqual(removed.returncode, 0)
 
-class BootstrapContract(unittest.TestCase):
-    def test_dev_bootstrap_uses_the_api_development_environment(self):
-        lines = (REPO / 'scripts/dev/start.sh').read_text(encoding='utf-8').splitlines()
-        bootstrap = [i for i, line in enumerate(lines) if '--bootstrap-user' in line]
-        self.assertEqual(len(bootstrap), 1, 'scripts/dev/start.sh')
-        block = '\n'.join(lines[max(0, bootstrap[0] - 6):bootstrap[0] + 1])
-        self.assertIn('ASPNETCORE_ENVIRONMENT=Development', block)
-        self.assertIn('Secrets__DataProtection__KeysDirectory', block)
-
-    def test_dev_bootstrap_retries_until_it_succeeds(self):
-        text = (REPO / 'scripts/dev/start.sh').read_text(encoding='utf-8')
-        lines = text.splitlines()
-        bootstrap = next(i for i, line in enumerate(lines) if '--bootstrap-user' in line)
-        marker = next((i for i, line in enumerate(lines) if 'platform-admin-bootstrapped' in line and ': >' in line), None)
-        self.assertIsNotNone(marker, 'readiness marker written after bootstrap')
-        self.assertGreater(marker, bootstrap)
-        gate = next(line for line in lines[:bootstrap] if 'platform-admin-bootstrapped' in line and 'if' in line)
-        self.assertIn('! -f $BP_DEV_HOME/platform-admin-bootstrapped', gate)
-        self.assertIn('no platform administrator exists', text)
+class SetupContract(unittest.TestCase):
+    def test_no_bootstrap_command_service_or_variable_remains(self):
+        for relative in ('docker-compose.yml', 'deploy/docker-compose.prod.yml', 'deploy/docker-compose.traefik.yml'):
+            text = (REPO / relative).read_text(encoding='utf-8')
+            self.assertNotIn('bootstrap:', text, relative)
+            self.assertNotIn('--bootstrap-user', text, relative)
+            self.assertNotIn('BACKUP_PLATFORM_BOOTSTRAP', text, relative)
+            self.assertNotIn('BOOTSTRAP_ADMIN', text, relative)
+        start = (REPO / 'scripts/dev/start.sh').read_text(encoding='utf-8')
+        self.assertNotIn('--bootstrap-user', start)
+        self.assertNotIn('BACKUP_PLATFORM_BOOTSTRAP', start)
+        self.assertIn('scripts/dev/accounts.py" setup', start)
+        self.assertIn('scripts/dev/accounts.py" seed', start)
+        self.assertIn('ASPNETCORE_ENVIRONMENT=Development', start)
+        self.assertIn('Secrets__DataProtection__KeysDirectory', start)
 
     def test_production_compose_files_share_optional_certificate_settings(self):
         for relative in ('deploy/docker-compose.prod.yml', 'deploy/docker-compose.traefik.yml'):
@@ -465,7 +461,7 @@ if __name__ == '__main__':
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DisposableDatabases))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(BackendRunners))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(DownloadFixture))
-    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(BootstrapContract))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(SetupContract))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(MetricsContract))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(ScriptsReadme))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(ProxyRoutingContract))

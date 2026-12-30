@@ -49,11 +49,33 @@ def _antiforgery(session, phase="login"):
     return data
 
 
+def ensure_setup():
+    login_name = env.get("E2E_ADMIN_LOGIN", "admin")
+    password = env.get("E2E_ADMIN_PASSWORD", "PlatformAdmin123!")
+    s = requests.Session(); s.verify = False
+    t = _antiforgery(s, "setup")
+    s.headers[t["headerName"]] = t["requestToken"]
+    r = s.get(f"{BASE}/api/setup/status", timeout=30)
+    r.raise_for_status()
+    if not r.json().get("required"):
+        return
+    r = s.post(f"{BASE}/api/setup/start", timeout=120)
+    r.raise_for_status()
+    started = r.json()
+    r = s.post(f"{BASE}/api/setup/finish", json={
+        "attemptId": started["attemptId"], "displayName": env.get("E2E_ADMIN_NAME", "Platform Admin"),
+        "loginIdentifier": login_name, "email": env.get("E2E_ADMIN_EMAIL", f"{login_name}@example.test"),
+        "password": password, "confirmed": True}, timeout=120)
+    if r.status_code == 409:
+        return
+    r.raise_for_status()
+
+
 def login(login=None, password=None):
     s = requests.Session(); s.verify = False
     t = _antiforgery(s, "pre-login")
     s.headers[t["headerName"]] = t["requestToken"]
-    r = s.post(f"{BASE}/api/auth/login", json={"loginIdentifier": login or env.get("BOOTSTRAP_ADMIN_LOGIN", "admin"), "password": password or env.get("BOOTSTRAP_ADMIN_PASSWORD", "")}, timeout=30)
+    r = s.post(f"{BASE}/api/auth/login", json={"loginIdentifier": login or env.get("E2E_ADMIN_LOGIN", "admin"), "password": password or env.get("E2E_ADMIN_PASSWORD", "")}, timeout=30)
     r.raise_for_status()
     t = _antiforgery(s, "post-login")
     s.headers[t["headerName"]] = t["requestToken"]

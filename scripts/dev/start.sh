@@ -63,21 +63,11 @@ run_redacted dotnet tool restore >/dev/null
 run_redacted dotnet ef database update --context PlatformDbContext --project src/core/infrastructure --configuration Release --no-build >/dev/null
 printf 'Database migrated\n'
 
-if [[ ! -f $BP_DEV_HOME/platform-admin-bootstrapped ]]; then
-    python3 "$REPO_ROOT/scripts/dev/bootstrap.py" init-accounts --accounts-file "$BP_DEV_ACCOUNTS_FILE" --database "$BP_DEV_DATABASE" \
+if [[ ! -f $BP_DEV_ACCOUNTS_FILE ]]; then
+    python3 "$REPO_ROOT/scripts/dev/accounts.py" init-accounts --accounts-file "$BP_DEV_ACCOUNTS_FILE" --database "$BP_DEV_DATABASE" \
         --frontend "$BP_DEV_FRONTEND_URL" --backend "$BP_DEV_API_URL" \
         --mssql-port "$BP_DEV_MSSQL_PORT" --sql-reference "$BP_DEV_SQL_CREDENTIAL_REFERENCE"
-    if ! BACKUP_PLATFORM_BOOTSTRAP_LOGIN=$(python3 "$REPO_ROOT/scripts/dev/bootstrap.py" get --accounts-file "$BP_DEV_ACCOUNTS_FILE" platform_admin_login) \
-    BACKUP_PLATFORM_BOOTSTRAP_PASSWORD=$(python3 "$REPO_ROOT/scripts/dev/bootstrap.py" get --accounts-file "$BP_DEV_ACCOUNTS_FILE" platform_admin_password) \
-    BACKUP_PLATFORM_BOOTSTRAP_EMAIL="$(python3 "$REPO_ROOT/scripts/dev/bootstrap.py" get --accounts-file "$BP_DEV_ACCOUNTS_FILE" platform_admin_login)@example.test" \
-    BACKUP_PLATFORM_BOOTSTRAP_DISPLAY_NAME='Local PlatformAdmin' \
-    ASPNETCORE_ENVIRONMENT=Development Secrets__DataProtection__KeysDirectory="$BP_DEV_HOME/dp-keys" \
-        run_redacted dotnet "$BP_DEV_API_DLL" --bootstrap-user > "$BP_DEV_HOME/log/bootstrap.log" 2>&1; then
-        grep -q 'Bootstrap is only available when no platform administrator exists' "$BP_DEV_HOME/log/bootstrap.log" \
-            || { tail -n 20 "$BP_DEV_HOME/log/bootstrap.log" >&2; fail 'PlatformAdmin bootstrap failed.'; }
-    fi
-    : > "$BP_DEV_HOME/platform-admin-bootstrapped"
-    printf 'PlatformAdmin bootstrapped\n'
+    printf 'Dev accounts file created\n'
 fi
 
 if ! dev_pid_alive api; then
@@ -95,7 +85,8 @@ fi
 dev_wait_http "$BP_DEV_API_TLS_URL/api/auth/antiforgery" 90 --cacert "$BP_DEV_HOME/cert.pem" || { tail -n 20 "$BP_DEV_HOME/log/api.log" >&2; fail 'API did not become ready.'; }
 printf 'API ready (%s, %s)\n' "$BP_DEV_API_URL" "$BP_DEV_API_TLS_URL"
 
-python3 "$REPO_ROOT/scripts/dev/bootstrap.py" seed --accounts-file "$BP_DEV_ACCOUNTS_FILE" --server "$BP_DEV_API_TLS_URL" --certificate "$BP_DEV_HOME/cert.pem"
+python3 "$REPO_ROOT/scripts/dev/accounts.py" setup --accounts-file "$BP_DEV_ACCOUNTS_FILE" --server "$BP_DEV_API_TLS_URL" --certificate "$BP_DEV_HOME/cert.pem"
+python3 "$REPO_ROOT/scripts/dev/accounts.py" seed --accounts-file "$BP_DEV_ACCOUNTS_FILE" --server "$BP_DEV_API_TLS_URL" --certificate "$BP_DEV_HOME/cert.pem"
 
 if ! dev_pid_alive web; then
     (cd -- "$REPO_ROOT/backup-frontend" && BACKUP_API_PROXY_TARGET=$BP_DEV_API_TLS_URL BACKUP_API_PROXY_INSECURE=true \
