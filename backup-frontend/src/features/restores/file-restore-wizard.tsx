@@ -9,12 +9,13 @@ import { validFilePaths } from '@/features/backup-jobs/file-path-validation'
 import type { BackupArtifact } from '@/features/artifacts/types'
 import { hasCentralBackupReplica } from '@/features/artifacts/backup-files'
 import { useRestore, useStartRestore, useStartRestorePrecheck } from './hooks'
-import { FileRestoreConfirmStep } from './file-restore-confirm-step'
-import { FileRestoreSourceStep } from './file-restore-source-step'
+import { RestoreConfirmStep } from './restore-confirm-step'
+import { RestoreSourceStep } from './restore-source-step'
+import { Why } from '@/features/backup-jobs/job-form-fields'
 import { FileRestoreTargetStep } from './file-restore-target-step'
 import { FileRestoreWhatStep } from './file-restore-what-step'
 import { PrecheckResults } from './precheck-results'
-import { Section } from '@/components/ui/section'
+import { Fact, Section } from '@/components/ui/section'
 import { RestoreSourceSummary } from './restore-source-summary'
 import type { RestoreTargetsResponse, RestoreView } from './types'
 
@@ -121,8 +122,9 @@ export function FileRestoreWizard({ tenantId, artifact, targets, sourcePaths = [
     <Stepper steps={labels} current={currentStep} />
     <RestoreSourceSummary artifact={artifact} isPg={false} fileArchive />
 
-    {shownStep === 'source' && <FileRestoreSourceStep
-      instancePrefix={id} targets={targets} agent={agent} agentId={agentId}
+    {shownStep === 'source' && <RestoreSourceStep
+      instancePrefix={id} description={<Why>{tx("Dosyaları yedekten alıp hazır klasöre koyacak yedekleme bilgisayarını seçmeniz gerekir.")}</Why>}
+      targets={targets} agent={agent} selectedAgentId={agentId}
       eligible={eligible} onAgentChange={setAgentId} onContinue={() => setStep('what')}
     />}
 
@@ -139,10 +141,19 @@ export function FileRestoreWizard({ tenantId, artifact, targets, sourcePaths = [
       onBack={() => setStep('what')} onContinue={continueToConfirm}
     />}
 
-    {shownStep === 'confirm' && <FileRestoreConfirmStep
-      agent={agent} agentId={agentId} readyRestorePath={agent?.readyRestorePath ?? null}
-      scope={scope} paths={paths} precheckData={result} precheckPassed={passed} precheckStarting={startPrecheck.isPending} restoreStarting={startRestore.isPending}
+    {shownStep === 'confirm' && <RestoreConfirmStep
+      agentId={agentId}
+      facts={<>
+        <Fact label={tx("Yedekleme bilgisayarı")}>{agent?.hostName ?? agentId}</Fact>
+        <Fact label={tx('Hazır klasör')}>{agent?.readyRestorePath ?? null}</Fact>
+        <Fact label={tx("Geri yükleme kapsamı")}>{scope === 'all' ? tx('Tüm dosya ve klasörler') : paths.join(', ')}</Fact>
+        <Fact label={tx("Ön kontrol")}>{passed ? tx('Geçti') : tx('Başarılı ön kontrol bekleniyor')}</Fact>
+      </>}
+      extraTechnical={[{ label: tx('Dosya ve manifest bütünlüğü (SHA-256)'), value: tx('Zorunlu') }]}
+      fileArchive
+      precheckData={result} precheckPassed={passed} precheckStarting={startPrecheck.isPending} restoreStarting={startRestore.isPending}
       executionError={executionError} executionRetryable={isUncertainError(executionError)} eligible={eligible}
+      startLabel={tx('Dosyaları geri yükle')}
       onRecheck={() => void check(true)} onBack={() => setConfirmFor(null)} onStart={() => void restore()}
     />}
   </div>

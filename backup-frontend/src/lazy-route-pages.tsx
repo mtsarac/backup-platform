@@ -5,7 +5,7 @@ export const ClientsPage = lazy(() => import('./pages/clients/clients-page').the
 export const ClientDetailPage = lazy(() => import('./pages/clients/client-detail-page').then((m) => ({ default: m.ClientDetailPage })))
 export const AgentRegisterPage = lazy(() => import('./pages/clients/agent-register-page').then((m) => ({ default: m.AgentRegisterPage })))
 export const BackupCenterLayout = lazy(() => import('./pages/backup-center/backup-center-layout').then((m) => ({ default: m.BackupCenterLayout })))
-export const BackupJobsPage = lazy(() => import('./pages/backup-jobs/backup-jobs-page').then((m) => ({ default: m.BackupJobsPage })))
+export const BackupJobsPage = lazy(() => import('./features/backup-jobs/backup-job-list').then((m) => ({ default: m.BackupJobList })))
 export const BackupJobDetailPage = lazy(() => import('./pages/backup-jobs/backup-job-detail-page').then((m) => ({ default: m.BackupJobDetailPage })))
 export const BackupJobWizardPage = lazy(() => import('./pages/backup-jobs/backup-job-wizard-page').then((m) => ({ default: m.BackupJobWizardPage })))
 export const BackupsPage = lazy(() => import('./pages/backups/backups-page').then((m) => ({ default: m.BackupsPage })))

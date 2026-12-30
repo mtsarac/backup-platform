@@ -6,7 +6,7 @@ import * as storageApi from '@/features/platform/storage/api'
 import { usagePage, renderPlatform } from '@/features/platform/test-utils'
 import type { QuotaState, StorageUsageRow } from '@/features/storage/types'
 import { changeLanguage } from '@/lib/i18n/runtime'
-import { DashboardQuotaAttention } from './dashboard-quota-attention'
+import { DashboardStorageTable } from './dashboard-storage-table'
 
 vi.mock('@/features/platform/storage/api')
 
@@ -33,7 +33,7 @@ afterEach(() => changeLanguage('tr'))
 
 describe('platform quota attention overview', () => {
   it('reads the attention rows from one shared table with search, filter, sort and paging', async () => {
-    renderPlatform(<DashboardQuotaAttention />)
+    renderPlatform(<DashboardStorageTable attention />)
     const section = await screen.findByRole('region', { name: 'Limite yakın ve limiti aşan çalışma alanları' })
     const table = await within(section).findByRole('table', { name: 'Kota durumu' })
     expect(await within(table).findByText('Over Co')).toBeInTheDocument()
@@ -54,13 +54,13 @@ describe('platform quota attention overview', () => {
 
   it('says so in plain words when nobody is near a limit', async () => {
     vi.mocked(storageApi.getStorageUsage).mockResolvedValue(usagePage([]))
-    renderPlatform(<DashboardQuotaAttention />)
+    renderPlatform(<DashboardStorageTable attention />)
     expect(await screen.findByText('Limite yaklaşan veya limiti aşan çalışma alanı yok.')).toBeInTheDocument()
   })
 
   it('is available in English', async () => {
     changeLanguage('en')
-    renderPlatform(<DashboardQuotaAttention />)
+    renderPlatform(<DashboardStorageTable attention />)
     expect(await screen.findByText('Workspaces near or over their limit')).toBeInTheDocument()
     expect(await screen.findByRole('table', { name: 'Quota status' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Quota status: All/ })).toBeInTheDocument()
@@ -68,7 +68,7 @@ describe('platform quota attention overview', () => {
 
   it('shows missing access as missing access', async () => {
     vi.mocked(storageApi.getStorageUsage).mockRejectedValue(new ApiError(403))
-    renderPlatform(<DashboardQuotaAttention />)
+    renderPlatform(<DashboardStorageTable attention />)
     expect(await screen.findByText('Bu alan yalnızca platform yöneticileri içindir.')).toBeInTheDocument()
   })
 })

@@ -1,6 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronsUpDown, Columns3, EllipsisVertical } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { ChevronDown, Columns3, EllipsisVertical } from 'lucide-react'
 import { tx, useLanguage } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -15,14 +14,13 @@ import { ErrorNotice } from '@/components/ui/notice'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SearchInput } from '@/components/ui/search-input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { TechnicalDetailsPanel } from '@/components/ui/technical-details-panel'
 import type { TechnicalItem } from '@/components/ui/technical-details'
 import { useLargeScreen, useWideScreen } from '@/hooks/use-large-screen'
 import { actionName } from '@/lib/accessible-name'
 import { formatDateTime } from '@/lib/format'
-import { cn } from '@/lib/utils'
 import { DataList, type Column, type SortState } from './data-list'
+import { TableGrid } from './table-grid'
 import { Pagination } from './pagination'
 
 export interface DataTableStaleData {
@@ -125,83 +123,6 @@ export interface DataTableExpansion<T> {
 }
 
 const SKELETON_ROWS = 5
-
-function SortHeader<T>({ column, sort }: { column: Column<T>; sort: SortState }) {
-  const active = sort.key === column.key
-  const Icon = !active ? ChevronsUpDown : sort.direction === 'asc' ? ArrowUp : ArrowDown
-  const next = active ? (sort.direction === 'asc' ? 'desc' : 'asc') : sort.first[column.key] ?? 'asc'
-  return <Button type="button" variant="ghost" size="sm" className="-ml-2.75 w-full min-w-control justify-start text-left" onClick={() => sort.onChange(column.key, next)}>
-    <span className="truncate">{column.header}</span><Icon aria-hidden="true" className={cn('size-3.5 shrink-0', !active && 'opacity-50')} />
-  </Button>
-}
-
-function ariaSort<T>(column: Column<T>, sort?: SortState) {
-  if (!column.sortable || !sort) return undefined
-  if (sort.key !== column.key) return 'none'
-  return sort.direction === 'asc' ? 'ascending' : 'descending'
-}
-
-function headClass<T>(column: Column<T>) {
-  return cn('h-control', column.card === 'actions' && 'w-20 sticky right-0 bg-card text-right', column.width, column.key === '__select' && 'w-[calc(var(--control-target)+1.5rem)]', column.numeric && 'text-right')
-}
-
-function cellClass<T>(column: Column<T>) {
-  if (column.card === 'actions') return 'h-control px-3 py-0 align-middle sticky right-0 bg-card whitespace-nowrap text-right'
-  return cn('h-control overflow-hidden text-ellipsis px-3 py-1.5 align-middle [&_a]:relative [&_a]:-mx-1 [&_a]:px-1 [&_a]:min-h-0 [&_a]:after:absolute [&_a]:after:inset-x-0 [&_a]:after:-inset-y-2 [&_a]:after:content-[""]', column.numeric && 'text-right tabular-nums', column.wrap ? '[overflow-wrap:anywhere]' : 'whitespace-nowrap')
-}
-
-function Grid<T>({ rows, columns, keyExtractor, caption, sort, expansion }: Pick<DataTableProps<T>, 'rows' | 'columns' | 'keyExtractor' | 'caption' | 'sort'> & { expansion?: DataTableExpansion<T> }) {
-  const latest = useRef(columns)
-  latest.current = columns
-  const keys = columns.map(column => column.key).join()
-  const defs = useMemo<ColumnDef<T>[]>(() => keys.split(',').map(key => ({
-    id: key,
-    cell: ({ row }) => latest.current.find(column => column.key === key)!.render(row.original),
-  })), [keys])
-  const table = useReactTable({
-    data: rows as T[],
-    columns: defs,
-    getCoreRowModel: getCoreRowModel(),
-    getRowId: keyExtractor,
-    manualSorting: true,
-    manualPagination: true,
-  })
-  const source = (id: string) => columns.find(column => column.key === id) as Column<T>
-  return (
-    <Table aria-label={caption} className="table-fixed">
-      <TableHeader>
-        {table.getHeaderGroups().map(group => (
-          <TableRow key={group.id} className="hover:bg-transparent">
-            {group.headers.map(header => (
-              <TableHead key={header.id} aria-sort={ariaSort(source(header.column.id), sort)} className={headClass(source(header.column.id))}>
-                {source(header.column.id).card === 'actions' ? <span className="sr-only">{source(header.column.id).header}</span> : source(header.column.id).sortable && sort ? <SortHeader column={source(header.column.id)} sort={sort} /> : <span className="block truncate">{source(header.column.id).header}</span>}
-              </TableHead>
-            ))}
-          </TableRow>
-        ))}
-      </TableHeader>
-      <TableBody>
-        {table.getRowModel().rows.map(row => {
-          const expanded = expansion?.isExpanded(row.original) ?? false
-          return <Fragment key={row.id}>
-            <TableRow className="h-control">
-              {row.getVisibleCells().map(cell => (
-                <TableCell key={cell.id} className={cellClass(source(cell.column.id))}>
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </TableCell>
-              ))}
-            </TableRow>
-            {expanded && <TableRow className="hover:bg-transparent">
-              <TableCell colSpan={row.getVisibleCells().length} className="bg-muted/40 p-3 align-top whitespace-normal">
-                {expansion!.render(row.original)}
-              </TableCell>
-            </TableRow>}
-          </Fragment>
-        })}
-      </TableBody>
-    </Table>
-  )
-}
 
 function Loading({ caption }: { caption: string }) {
   return <Card role="status" aria-label={caption} className="space-y-3 p-5">
@@ -319,7 +240,7 @@ export function DataTable<T>({ rows, columns, keyExtractor, caption, sort, isPen
   const body = rows.length === 0
     ? <Card padding="none" className={className}><EmptyState message={noResults ? noResultsMessage ?? tx('Filtrelere uygun kayıt bulunamadı.') : emptyMessage} action={clearFilters ? undefined : emptyAction} onClearFilters={clearFilters} /></Card>
     : large
-      ? <Card padding="none" className={cn('overflow-x-auto [scrollbar-gutter:stable]', className)}><div role="group" aria-label={caption} tabIndex={0} className="min-w-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><Grid rows={rows} columns={allColumns} keyExtractor={keyExtractor} caption={caption} sort={sort} expansion={expansion} /></div></Card>
+      ? <TableGrid rows={rows} columns={allColumns} keyExtractor={keyExtractor} caption={caption} sort={sort} expansion={expansion} className={className} />
       : <DataList rows={rows} columns={allColumns} keyExtractor={keyExtractor} emptyMessage={emptyMessage} caption={caption} sort={sort} className={className} />
   return (
     <div className="space-y-4">

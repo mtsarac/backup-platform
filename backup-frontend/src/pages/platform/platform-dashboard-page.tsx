@@ -9,8 +9,7 @@ import { usePlatformEncryptionStatus, usePlatformSummary, useSystemStatus } from
 import { platformPaths } from '@/features/platform/paths'
 import { attentionItems, highestLevel } from '@/features/platform/status/attention'
 import { CertificatesSection } from '@/features/platform/status/certificates-section'
-import { DashboardQuotaAttention } from '@/features/platform/storage/dashboard-quota-attention'
-import { DashboardStorage } from '@/features/platform/storage/dashboard-storage'
+import { DashboardStorageTable } from '@/features/platform/storage/dashboard-storage-table'
 import type { PlatformSummary, SystemStatus } from '@/features/platform/types'
 import { QueryState } from '@/components/data/query-state'
 import { platformOnlyMessage } from '@/lib/api/failure-messages'
@@ -39,7 +38,7 @@ export function PlatformDashboardPage() {
       <Tabs label={tx("Platform özeti bölümleri")} idPrefix="overview" value={tab} items={tabs} onChange={(value) => update({ tab: value })} />
       <div role="tabpanel" id={`overview-panel-${tab}`} aria-labelledby={`overview-tab-${tab}`} className="space-y-6">
         {tab === 'summary' && <DashboardSummary />}
-        {tab === 'capacity' && <><DashboardQuotaAttention /><DashboardStorage /></>}
+        {tab === 'capacity' && <><DashboardStorageTable attention /><DashboardStorageTable /></>}
         {tab === 'unassigned' && <WorkspacesTable unassigned assignable paramPrefix="unassigned-" caption={tx("Plan atanmamış çalışma alanları")}
           searchLabel={tx('Çalışma alanı ara')} emptyMessage={tx('Plan atanmamış çalışma alanı yok.')} />}
         {tab === 'certificates' && <CertificatesSection />}

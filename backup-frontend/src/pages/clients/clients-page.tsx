@@ -15,7 +15,7 @@ import { useClientList } from '@/features/lists/use-client-list'
 import { sortProps, useListState } from '@/features/lists/use-list-state'
 import { formatDateTime } from '@/lib/format'
 import { headerBadge, type ProtectionRow } from '@/features/dashboard/protection'
-import { useJobRows } from '@/pages/dashboard/use-protection'
+import { useJobRows } from '@/features/backup-jobs/use-job-rows'
 
 const connectivities = ['online', 'offline', 'unknown'] as const
 const listConfig = {

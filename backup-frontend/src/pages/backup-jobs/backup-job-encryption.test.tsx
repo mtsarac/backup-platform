@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, createRoutesFromElements, MemoryRouter, Route, RouterProvider } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BackupJobWizardPage } from './backup-job-wizard-page'
-import { BackupJobsPage } from './backup-jobs-page'
+import { BackupJobList } from '@/features/backup-jobs/backup-job-list'
 import { getBackupJobs, saveBackupJob } from '@/features/backup-jobs/api'
 import type { BackupJob } from '@/features/backup-jobs/types'
 import { ApiError } from '@/lib/api/client'
@@ -90,7 +90,7 @@ describe('encryption policy on the job list', () => {
   it('leaves the policy off the list', async () => {
     vi.mocked(getBackupJobs).mockResolvedValue([job, { ...withPolicy('Required'), id: 'job-b', name: 'Billing backup' }])
     const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    render(<QueryClientProvider client={cache}><MemoryRouter><BackupJobsPage /></MemoryRouter></QueryClientProvider>)
+    render(<QueryClientProvider client={cache}><MemoryRouter><BackupJobList /></MemoryRouter></QueryClientProvider>)
     expect(await screen.findByText('Billing backup')).toBeInTheDocument()
     expect(screen.queryByText(/Gerekli/)).not.toBeInTheDocument()
   })

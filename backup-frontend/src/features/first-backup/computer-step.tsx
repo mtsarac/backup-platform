@@ -3,18 +3,15 @@ import { tx, useLanguage } from '@/lib/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
-import { CopyButton } from '@/components/ui/copy-button'
 import { Field } from '@/components/ui/field'
 import { ErrorNotice } from '@/components/ui/notice'
-import { Select, TextArea, TextInput } from '@/components/ui/text-input'
-import { TechnicalDetails } from '@/components/ui/technical-details'
-import { Disclosure } from '@/components/ui/disclosure'
+import { Select, TextInput } from '@/components/ui/text-input'
 import { createEnrollmentToken } from '@/features/agents/api'
 import { enrollmentCommands, httpsServerOrigin, likelyPlatform, type AgentPlatform } from '@/features/agents/enrollment-commands'
 import { agentQueryKeys, useAgentDistribution } from '@/features/agents/hooks'
 import { useEnrollmentMonitor } from '@/features/agents/use-enrollment-monitor'
+import { EnrollmentInstructions } from '@/features/agents/enrollment-instructions'
 import { type ErrorDescription, describeError } from '@/lib/api/failure-messages'
-import { formatDateTime } from '@/lib/format'
 
 const SLOW_AFTER_MS = 120_000
 
@@ -46,8 +43,6 @@ export function ComputerStep({ tenantId, onOnline }: { tenantId: string; onOnlin
   const packageReady = Boolean(distribution.data?.packages[packageKey])
   const ready = Boolean(server && packageReady)
   const command = ready ? enrollmentCommands(platform, server, secret, name, language) : ''
-  const ended = monitor.phase === 'Expired' || monitor.phase === 'Revoked' || monitor.phase === 'Consumed'
-  const labels = { Waiting: tx('Komutun çalıştırılması bekleniyor'), Checking: tx('Kayıt anahtarı gizlendi; kayıt durumu doğrulanıyor'), Enrolled: tx('Kayıt tamamlandı'), Connecting: tx('Bilgisayar bağlanıyor'), Online: tx('Çevrimiçi. Kurulum tamamlandı.'), Expired: tx('Kayıt anahtarının süresi doldu'), Revoked: tx('Kayıt anahtarı iptal edildi'), Consumed: tx('Kayıt anahtarı kullanıldı; bilgisayar bilgisi bulunamadı') }
 
   async function create() {
     if (pending || !ready || !name.trim()) return
@@ -76,34 +71,9 @@ export function ComputerStep({ tenantId, onOnline }: { tenantId: string; onOnlin
     {distribution.data && server && !packageReady && <ErrorNotice what={tx('Bu işletim sistemi için kurulum paketi yayımlanmamış.')} action={tx('Platform yöneticinizden kurulum paketini yayımlamasını isteyin.')} />}
     {!ticket && <div><Button type="button" disabled={pending || !ready || !name.trim()} onClick={() => void create()}>{pending ? tx('Oluşturuluyor…') : tx('Kurulum komutunu oluştur')}</Button></div>}
     {failure && <ErrorNotice {...failure} onRetry={() => void create()} />}
-    {ticket && secret && command && <div className="space-y-2">
-      <p className="text-sm text-muted-foreground">{platform === 'Windows' ? tx('Hedef bilgisayarda PowerShell’i yönetici olarak açın.') : tx('Hedef bilgisayarda yönetici (sudo) yetkisi olan bir terminal açın. Kurulum bir sistem hizmeti oluşturur.')}</p>
-      <p className="text-sm text-muted-foreground">{tx("Bu bilgisayarda zaten bir ajan kuruluysa komut çalışmaz; önce mevcut ajanı kaldırın.")}</p>
-      <Field label={tx('Tek kullanımlık kurulum komutu')}>{control => <TextArea {...control} readOnly rows={4} value={command} className="resize-none break-all font-mono text-sm" />}</Field>
-      <CopyButton value={command} label={tx('Kurulum komutunu kopyala')} />
-      <p className="text-sm text-muted-foreground">{tx('Bu anahtar tek kullanımlıktır ve süresi dolar.')} {tx('Anahtarı paylaşmayın; günlüklere, ayar dosyalarına veya komut geçmişine kaydetmeyin. Kapatıldıktan sonra tekrar gösterilmez.')} {tx('Son kullanma:')} {formatDateTime(ticket.expiresAt, tx('Henüz bildirilmedi'))}</p>
-    </div>}
-    {ticket && <div className="space-y-2">
-      <p role="status" className="font-medium text-foreground">{labels[monitor.phase]}</p>
-      {monitor.phase === 'Waiting' && <p className="text-sm text-muted-foreground">{tx('Komutu hedef bilgisayarda çalıştırın. Kayıt ve ilk bağlantı bekleniyor; bu sayfayı açık bırakın.')}</p>}
-      {ended && <p className="text-sm text-muted-foreground">{tx('Kayıt tamamlanmadı. Kayıt anahtarı tek kullanımlıktır ve kurtarılamaz; yeni bir anahtar üretin ve komutu yeniden çalıştırın. Bilgisayarda yarım kalan bir kurulum varsa önce kaldırın.')}</p>}
-      {slow && !ended && monitor.phase !== 'Online' && <p className="text-sm text-muted-foreground">{tx('Beklenenden uzun sürüyor. Komutun bilgisayarda hata vermeden bittiğinden ve bilgisayarın bu sunucuya erişebildiğinden emin olun; bu sayfa beklemeye devam eder.')}</p>}
-      {ended && <Button type="button" variant="outline" disabled={pending} onClick={() => void create()}>{tx('Yeni komut oluştur')}</Button>}
+    {ticket && <div className="space-y-3">
+      <EnrollmentInstructions phase={monitor.phase} error={monitor.error} slow={slow} onNewCommand={() => void create()} newCommandDisabled={pending} platform={platform} server={server} distribution={distribution.data} secret={secret} command={command} expiresAt={ticket.expiresAt} />
       {monitor.paused && <Button type="button" variant="outline" onClick={monitor.retry}>{tx('Takibi tekrar dene')}</Button>}
-      {monitor.error && <ErrorNotice {...monitor.error} />}
     </div>}
-    {ticket && secret && <Disclosure title={tx('Başka yollarla kur')}>
-      <div className="space-y-2">
-        <Field label={tx('Tek kullanımlık kayıt anahtarı')}>{control => <TextArea {...control} readOnly value={secret} rows={2} />}</Field>
-        <CopyButton value={secret} label={tx('Kayıt anahtarını kopyala')} />
-        {platform === 'Windows' && distribution.data?.packages['win-x64-setup'] && <div className="space-y-1">
-          <p><a className="text-primary underline" href={`${server}/api/agent-dist/packages/win-x64-setup`} download>{tx('Kurulum sihirbazını indir (.exe)')}</a></p>
-          <p className="text-muted-foreground">{tx('Sihirbaz yalnızca yukarıdaki anahtarı ve bilgisayarın adını sorar.')} {tx('Program henüz dijital olarak imzalı olmadığından Windows SmartScreen bir uyarı gösterebilir; “Ek bilgi” ve “Yine de çalıştır” ile devam edin.')}</p>
-        </div>}
-        <p><a className="text-primary underline" href={`${server}/api/agent-dist/${platform === 'Windows' ? 'install.ps1' : 'install-agent.sh'}`} download>{tx('Kurulum scriptini indir')}</a></p>
-        <p><a className="text-primary underline" href={`${server}/api/agent-dist/packages/${packageKey}`} download>{platform === 'Windows' ? tx('Windows zip paketini indir') : tx('Linux tar.gz paketini indir')}</a></p>
-      </div>
-    </Disclosure>}
-    {ticket && <TechnicalDetails items={[]}><p>{tx('Sunucunun TLS sertifikası hedef bilgisayarda güvenilir olmalıdır. Sertifika doğrulamasını asla devre dışı bırakmayın.')}</p></TechnicalDetails>}
   </div></Section>
 }

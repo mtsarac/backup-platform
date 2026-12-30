@@ -23,11 +23,16 @@ import { ShareActionDialogs } from './share-dialogs'
 import { canExtendShare, canManageShare, type BackupShareView } from './types'
 import { ArtifactRunLink } from '@/features/artifacts/artifact-run-link'
 
-const listConfig = {
-  search: true,
-  filters: { status: ['Active', 'Expired', 'Revoked'], tenantId: 'text' },
-  sort: { first: { tenant: 'asc', artifact: 'asc', creator: 'asc', createdAt: 'desc', expiresAt: 'desc', status: 'asc', reason: 'asc' }, default: { key: 'createdAt', dir: 'desc' } },
-} as const
+const sort = { first: { tenant: 'asc', artifact: 'asc', creator: 'asc', createdAt: 'desc', expiresAt: 'desc', status: 'asc', reason: 'asc' }, default: { key: 'createdAt', dir: 'desc' } } as const
+
+function listConfig(local: boolean) {
+  return {
+    search: true,
+    filters: { status: ['Active', 'Expired', 'Revoked'], tenantId: 'text' },
+    sort: local ? { first: sort.first, default: { key: 'expiresAt', dir: 'desc' } } as const : sort,
+    local,
+  } as const
+}
 
 const comparators = {
   tenant: (a: BackupShareView, b: BackupShareView) => compareText(a.tenantName || a.tenantId, b.tenantName || b.tenantId),
@@ -42,6 +47,11 @@ const comparators = {
 export interface SharesTableProps {
   shares: BackupShareView[]
   showTenant?: boolean
+  showArtifact?: boolean
+  local?: boolean
+  readOnly?: boolean
+  notice?: string | null
+  onNotice?: (message: string) => void
   emptyMessage?: string
   emptyAction?: ReactNode
   caption?: string
@@ -54,6 +64,11 @@ export interface SharesTableProps {
 export function SharesTable({
   shares,
   showTenant = false,
+  showArtifact = true,
+  local = false,
+  readOnly = false,
+  notice,
+  onNotice,
   emptyMessage,
   emptyAction,
   caption,
@@ -66,7 +81,7 @@ export function SharesTable({
   const large = useLargeScreen()
   const { user } = useAuth()
   const tenantContext = useContext(TenantContext)
-  const state = useListState(listConfig)
+  const state = useListState(listConfig(local))
   const list = useClientList(shares, state, {
     searchText: share => `${share.artifactName ?? ''} ${share.createdByDisplayName || share.createdByUserId} ${accountRoleLabel(share.createdByRole)} ${share.reason ?? ''} ${showTenant ? share.tenantName || share.tenantId : ''}`,
     filters: { status: (share, value) => share.status === value },
@@ -76,10 +91,11 @@ export function SharesTable({
 
   const [extendTarget, setExtendTarget] = useState<BackupShareView | null>(null)
   const [revokeTarget, setRevokeTarget] = useState<BackupShareView | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [localNotice, setLocalNotice] = useState<string | null>(null)
+  const shownNotice = onNotice ? notice : localNotice
 
   const columns: Column<BackupShareView>[] = [
-    {
+    ...(showArtifact ? [{
       key: 'artifact',
       header: tx('Yedek dosyası'),
       sortable: true,
@@ -100,12 +116,13 @@ export function SharesTable({
           )}
         </>
       ),
-    },
+    }] : []),
     {
       key: 'creator',
       header: tx('Oluşturan'),
       sortable: true,
       wrap: true,
+      ...(showArtifact ? {} : { card: 'title' as const }),
       render: (share: BackupShareView) => (
         <>
           {share.createdByDisplayName || share.createdByUserId}
@@ -146,8 +163,8 @@ export function SharesTable({
       header: tx('İşlemler'),
       width: 'w-40',
       render: (share: BackupShareView) => {
-        const canManage = canManageShare(share, user?.role)
-        const canExtend = canExtendShare(share, user?.role)
+        const canManage = !readOnly && canManageShare(share, user?.role)
+        const canExtend = canManage && canExtendShare(share, user?.role)
         const canDownload = user?.role === 'PlatformAdmin' && share.status === 'Active'
         if (!canManage && !canDownload) {
           return '-'
@@ -177,13 +194,13 @@ export function SharesTable({
   const statusNames: Record<string, string> = { all: tx('Tümü'), Active: tx('Aktif'), Expired: tx('Süresi doldu'), Revoked: tx('İptal edildi') }
   const statusFacet: DataTableFacet = {
     key: 'status', label: tx('Durum'), value: state.filters.status,
-    onChange: value => state.setFilter('status', value),
+    onChange: value => state.setFilter('status', value === 'all' ? '' : value),
     options: Object.entries(statusNames).map(([value, label]) => ({ value, label, count: value === 'all' ? shares.length : shares.filter(share => share.status === value).length })),
   }
   const showToolbar = !isPending && !error && (shares.length > 0 || state.filtering || Boolean(tenantFilter))
   return (
     <div className="space-y-4">
-      {notice && <Notice tone="success">{notice}</Notice>}
+      {shownNotice && <Notice tone="success">{shownNotice}</Notice>}
       <DataTable
         rows={list.rows}
         columns={columns}
@@ -207,7 +224,7 @@ export function SharesTable({
           setExtendTarget(null)
           setRevokeTarget(null)
         }}
-        onSuccess={(msg) => setNotice(msg)}
+        onSuccess={(msg) => onNotice ? onNotice(msg) : setLocalNotice(msg)}
       />
     </div>
   )
