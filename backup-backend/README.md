@@ -81,11 +81,13 @@ The deterministic score weights freshness (40), usable verified replicas of the
 latest successful backup (30), latest isolated restore verification (20), and
 the fullest configured destination (10). Freshness takes the first scheduled
 occurrence after the latest successful backup, or after job creation when the
-job has never succeeded, using the saved cron schedule and its time zone. It
-earns 40 points until 24 hours after that occurrence and zero with reason
-`backup_stale` after that; jobs without a schedule get an explicit unavailable
-freshness factor, not an assumed daily schedule. Queued, running, paused, failed
-and other non-successful runs do not change freshness. Missing, failed,
+job has never succeeded, using the saved cron schedule and its time zone. A job
+that has succeeded earns 40 points until 24 hours after that occurrence and
+zero with reason `backup_stale` after that; a scheduled job that has never
+succeeded reports `backup_missing` until 24 hours after its first occurrence
+and `backup_stale` after that. Jobs without a schedule get an explicit
+unavailable freshness factor, not an assumed daily schedule. Queued, running,
+paused, failed and other non-successful runs do not change freshness. Missing, failed,
 unknown-quota, future-dated, or over-24-hour-old capacity observations earn no
 capacity points. Capacity probes and health share the same thresholds: below
 80% earns ten points, 80% up to (but excluding) 90% earns five, and 90% or above
@@ -321,7 +323,7 @@ Email notifications stay off until three things are set. `Notifications:PublicBa
 
 Platform administrators can list failed deliveries at `GET /api/platform/notifications/deliveries/failed` and retry one with `POST /api/platform/notifications/deliveries/{id}/retry`. Notification history retention is independent of audit retention; `GET` and `PUT /api/platform/notifications/history-retention` read or update `{ "retentionDays": 90 }` (1–36500 days, default 90). Pruning runs hourly and preserves events with pending or in-progress deliveries.
 
-The `backup_stale` warning uses the same freshness rule as the panel: a scheduled job is stale once the first scheduled occurrence after its last successful backup, or after job creation when it has never succeeded, is more than 24 hours in the past. Queued, running, paused, failed and other non-terminal runs do not clear it; only a later successful backup resolves the warning. User-addressed events are written with `UserNotificationWriter.RecordAsync` in the business transaction. The inbox infrastructure does not itself produce events; future business event producers must invoke the writer in their deciding transaction. Users list their inbox at `GET /api/notifications/in-app` and mark an item read with `POST /api/notifications/in-app/{id}/read`. The browser hub at `/hubs/notifications` uses PostgreSQL notifications as hints and reconciles against the database. External channel delivery remains at-least-once: a transport can accept a message before a worker crashes, so a retry can send it again. Lease fencing prevents stale database updates, but cannot stop an already-running external send after the lease expires.
+The `backup_stale` warning uses the same freshness rule as the panel: a scheduled job is stale once the first scheduled occurrence after its last successful backup, or after job creation when it has never succeeded, is more than 24 hours in the past. Queued, running, paused, failed and other non-successful runs do not clear it; only a later successful backup resolves the warning. User-addressed events are written with `UserNotificationWriter.RecordAsync` in the business transaction. The inbox infrastructure does not itself produce events; future business event producers must invoke the writer in their deciding transaction. Users list their inbox at `GET /api/notifications/in-app` and mark an item read with `POST /api/notifications/in-app/{id}/read`. The browser hub at `/hubs/notifications` uses PostgreSQL notifications as hints and reconciles against the database. External channel delivery remains at-least-once: a transport can accept a message before a worker crashes, so a retry can send it again. Lease fencing prevents stale database updates, but cannot stop an already-running external send after the lease expires.
 
 ### Feature flags
 
