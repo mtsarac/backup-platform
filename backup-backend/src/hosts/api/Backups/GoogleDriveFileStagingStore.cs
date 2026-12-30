@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
@@ -15,6 +16,9 @@ public sealed class GoogleDriveFileStagingStore(IOptions<GoogleDrivePlatformOpti
 {
     private const UnixFileMode PrivateFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private const UnixFileMode PrivateDirectory = PrivateFile | UnixFileMode.UserExecute;
+    private const int CurrentDirectory = -100;
+    private const int NoFollow = 0x100;
+    private const uint UserId = 0x8;
     private readonly string _directory = Path.Combine(
         Path.GetFullPath(string.IsNullOrWhiteSpace(options.Value.StagingDirectory) ? Path.GetTempPath() : options.Value.StagingDirectory),
         "backup-platform-drive-staging");
@@ -89,12 +93,16 @@ public sealed class GoogleDriveFileStagingStore(IOptions<GoogleDrivePlatformOpti
 
     private void EnsurePrivateDirectory()
     {
-        var directory = new DirectoryInfo(_directory);
-        if (OperatingSystem.IsWindows()) RequirePrivateWindowsDirectory(directory);
-        else Directory.CreateDirectory(_directory, PrivateDirectory);
-        if ((File.GetAttributes(_directory) & FileAttributes.ReparsePoint) != 0
-            || !OperatingSystem.IsWindows() && File.GetUnixFileMode(_directory) != PrivateDirectory)
-            throw new UnauthorizedAccessException("Google Drive staging directory must be private.");
+        if (OperatingSystem.IsWindows()) RequirePrivateWindowsDirectory(new DirectoryInfo(_directory));
+        else
+        {
+            Directory.CreateDirectory(_directory, PrivateDirectory);
+            if (StatX(CurrentDirectory, _directory, NoFollow, UserId, out var status) != 0 || status.UserId != GetEffectiveUserId()
+                || File.GetUnixFileMode(_directory) != PrivateDirectory)
+                throw new UnauthorizedAccessException("Google Drive staging directory must be private and owned by the service.");
+        }
+        if ((File.GetAttributes(_directory) & FileAttributes.ReparsePoint) != 0)
+            throw new UnauthorizedAccessException("Google Drive staging directory cannot be a link.");
     }
 
     [SupportedOSPlatform("windows")]
@@ -129,4 +137,16 @@ public sealed class GoogleDriveFileStagingStore(IOptions<GoogleDrivePlatformOpti
     }
 
     private static StorageException IntegrityFailure() => new(StorageFailureKind.IntegrityMismatch, "Staged content does not match its expected length and checksum.");
+
+    [StructLayout(LayoutKind.Explicit, Size = 256)]
+    private struct FileStatus
+    {
+        [FieldOffset(20)] internal uint UserId;
+    }
+
+    [DllImport("libc", EntryPoint = "statx")]
+    private static extern int StatX(int directory, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags, uint mask, out FileStatus status);
+
+    [DllImport("libc", EntryPoint = "geteuid")]
+    private static extern uint GetEffectiveUserId();
 }
