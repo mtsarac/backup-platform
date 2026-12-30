@@ -107,9 +107,6 @@ public sealed class BackupReplica : ITenantOwned
 
     public bool IsUsable => VerificationState == "Verified" && Status is BackupReplicaStatus.Available or BackupReplicaStatus.DeletePending;
 
-    public bool IsRestorable(DateTimeOffset now) => VerificationState == "Verified" &&
-        (Status == BackupReplicaStatus.Available || (Status == BackupReplicaStatus.DeletePending && DeleteAfter > now));
-
     public const string MissingVerificationMethod = "ObjectMissing";
     public const string DamagedVerificationMethod = "ContentDamaged";
 

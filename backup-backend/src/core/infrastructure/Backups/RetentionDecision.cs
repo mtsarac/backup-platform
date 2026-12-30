@@ -62,7 +62,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
             var destination = replica.ExecutionLocation == BackupStorageExecutionLocation.Agent
                 ? $"{replica.OwningAgentId}/{replica.StorageProvider}/{replica.StorageTarget}"
                 : null;
-            return new(replica.Id, !going && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId, revoked), going, destination,
+            return new(replica.Id, !going && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId, revoked, now), going, destination,
                 destination is null || replica.OwningAgentId == agentId.Value && local.Contains((replica.StorageProvider, replica.StorageTarget)));
         }
 
@@ -181,7 +181,7 @@ internal sealed class RetentionDecision(IStoredObjectProbe stored, TimeSpan budg
 
         IEnumerable<BackupReplica> Usable(BackupArtifact artifact, IEnumerable<BackupReplica> replicas) => replicas.Where(replica =>
             replica.Status == BackupReplicaStatus.Available
-            && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId, agentStatus == AgentStatus.Revoked));
+            && BackupRetrievability.CanStillBeRetrieved(artifact, replica, agentId, agentStatus == AgentStatus.Revoked, now));
 
         var target = rows.SingleOrDefault(row => row.Artifact.Id == artifactId);
         if (target is null || !Usable(target.Artifact, target.Replicas).Any()) return new(BackupDeleteWarning.None);

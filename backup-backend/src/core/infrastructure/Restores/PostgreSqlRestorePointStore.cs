@@ -25,12 +25,13 @@ internal static class RestorePointMemberQuery
                        && artifact.ChainId == null && replica.TenantId == tenantId && replica.Status == BackupReplicaStatus.Available
                    select new RestoreSource(artifact.BackupType, artifact.SourceMetadataJson, replica.Status, replica.DeleteAfter,
                        replica.VerificationState, replica.VerifiedAt, replica.ChecksumAlgorithm, replica.Checksum.Length, replica.ExecutionLocation,
-                       replica.OwningAgentId, replica.StorageProvider, replica.StorageTarget, replica.StorageConnectionId);
+                       replica.OwningAgentId, replica.StorageProvider, replica.StorageTarget, replica.StorageConnectionId,
+                       replica.Checksum, replica.SizeBytes, artifact.ArtifactChecksum, artifact.SizeBytes, artifact.ChecksumAlgorithm);
         var downloadable = false;
         await foreach (var source in rows.AsAsyncEnumerable().WithCancellation(cancellationToken))
         {
             if (BackupRetrievability.CanBeRestored(source, job.AgentId, job.Revoked, job.Direct, now)) return false;
-            downloadable |= BackupRetrievability.CanBeDownloaded(source, job.AgentId, job.Revoked);
+            downloadable |= BackupRetrievability.CanBeDownloaded(source, job.AgentId, job.Revoked, now);
         }
         return downloadable;
     }
@@ -89,13 +90,18 @@ internal static class RestorePointMemberQuery
                               replica.OwningAgentId,
                               replica.StorageProvider,
                               replica.StorageTarget,
+                              replica.Checksum,
+                              replica.SizeBytes,
+                              artifact.ArtifactChecksum,
+                              ArtifactSizeBytes = artifact.SizeBytes,
+                              ArtifactChecksumAlgorithm = artifact.ChecksumAlgorithm,
                               replica.StorageConnectionId
                           }).ToListAsync(cancellationToken);
 
         var verdicts = new Dictionary<RestoreSource, bool>();
         bool Restorable(in RestoreSource source)
         {
-            var alike = source with { DeleteAfter = null, VerifiedAt = source.VerifiedAt is null ? null : now };
+            var alike = source;
             if (!verdicts.TryGetValue(alike, out var verdict))
                 verdicts[alike] = verdict = BackupRetrievability.CanBeRestored(source, job.AgentId, job.Revoked, job.Direct, now);
             return verdict;
@@ -106,7 +112,8 @@ internal static class RestorePointMemberQuery
             var row = copies.First();
             var sources = copies.Select(copy => new RestoreSource(copy.BackupType, copy.SourceMetadataJson,
                 copy.Status, copy.DeleteAfter, copy.VerificationState, copy.VerifiedAt, copy.ChecksumAlgorithm,
-                copy.ChecksumLength, copy.ExecutionLocation, copy.OwningAgentId, copy.StorageProvider, copy.StorageTarget, copy.StorageConnectionId));
+                copy.ChecksumLength, copy.ExecutionLocation, copy.OwningAgentId, copy.StorageProvider, copy.StorageTarget, copy.StorageConnectionId,
+                copy.Checksum, copy.SizeBytes, copy.ArtifactChecksum, copy.ArtifactSizeBytes, copy.ArtifactChecksumAlgorithm));
             var restorable = sources.Any(source => Restorable(source));
             return new RestoreChainMember
             {
@@ -128,7 +135,7 @@ internal static class RestorePointMemberQuery
                 RecoveryModel = row.RecoveryModel,
                 IsCopyOnly = row.IsCopyOnly ?? false,
                 IsRestorable = restorable,
-                IsDownloadable = !restorable && sources.Any(source => BackupRetrievability.CanBeDownloaded(source, job.AgentId, job.Revoked)),
+                IsDownloadable = !restorable && sources.Any(source => BackupRetrievability.CanBeDownloaded(source, job.AgentId, job.Revoked, now)),
                 AdmissionState = row.AdmissionState,
                 BrokenReason = row.BrokenReason
             };

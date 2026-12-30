@@ -60,7 +60,7 @@ public sealed class DownloadSessionTests
             Checksum, "sha256", "Verified", "ReadBack", Now, Now);
         Assert.Throws<ArgumentException>(() => new DownloadSession(Guid.NewGuid(), source.Artifact, sameTenant, Guid.NewGuid(), "master.bak", Now, Lease));
         source.Artifact.RequestDelete(Now, Guid.NewGuid());
-        Assert.Throws<ArgumentException>(() => new DownloadSession(Guid.NewGuid(), source.Artifact, source.Replica, Guid.NewGuid(), "master.bak", Now, Lease));
+        Assert.Throws<ArgumentException>(() => new DownloadSession(Guid.NewGuid(), source.Artifact, source.Replica, Guid.NewGuid(), "master.bak", Now.AddDays(2), Lease));
     }
 
     [Fact]

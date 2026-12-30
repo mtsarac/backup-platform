@@ -1656,7 +1656,8 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var conflict = await context.BackupReplicas.SingleAsync(r => r.TenantId == setup.Agent.TenantId && r.Key == result.TargetKey);
         Assert.Equal(BackupReplicaStatus.Quarantined, conflict.Status);
         Assert.Equal(target, conflict.StorageTarget);
-        Assert.False(conflict.IsRestorable(BackupStoreHarness.T0));
+        var conflictArtifact = await context.BackupArtifacts.SingleAsync(a => a.Id == conflict.ArtifactId);
+        Assert.False(SoundCopy.IsSound(RestoreSource.From(conflictArtifact, conflict), BackupStoreHarness.T0));
         Assert.True(BackupReplicaStorage.Occupies(conflict.Status));
         var retention = new RetentionStoreFacade(World.Options());
         await retention.RequestDeleteAsync(setup.Agent.TenantId, setup.Artifact.Id, null, BackupStoreHarness.T0, default);

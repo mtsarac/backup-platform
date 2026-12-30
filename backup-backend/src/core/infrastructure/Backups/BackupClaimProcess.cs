@@ -68,9 +68,10 @@ internal static class ClaimHeldLeases
         if (held.Count == 0) return;
         foreach (var run in held)
         {
+            if (await BackupAttemptExpiry.PlanRetainTransferAsync(context, tenantId, run, now, cancellationToken) is not { } retainTransfer) continue;
             var wasTerminal = run.IsTerminal;
             var attemptWasTerminal = run.CurrentAttempt.IsTerminal;
-            run.Expire(now, jitter());
+            BackupAttemptExpiry.Apply(run, now, jitter, retainTransfer);
             BackupAudit.RecordCompletion(context, run, wasTerminal, attemptWasTerminal, now);
         }
         if (context.ChangeTracker.HasChanges()) await context.SaveChangesAsync(cancellationToken);

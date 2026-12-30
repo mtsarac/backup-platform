@@ -47,7 +47,9 @@ public sealed class DownloadStoreTests(PostgreSqlFixture fixture) : IClassFixtur
         Assert.NotNull(session);
         Assert.Null(await store.GetAsync(other.TenantId, session.Id, default));
         await _world.Retention.Store().RequestDeleteAsync(command.TenantId, command.ArtifactId, command.UserId, Now, default);
-        Assert.Null(await store.CreateAsync(command, default));
+        var pending = await _world.ReplicaAsync(command.ReplicaId);
+        Assert.NotNull(await store.CreateAsync(command with { Now = pending.DeleteAfter!.Value.AddTicks(-1) }, default));
+        Assert.Null(await store.CreateAsync(command with { Now = pending.DeleteAfter!.Value }, default));
     }
 
     [Fact]
@@ -91,6 +93,24 @@ public sealed class DownloadStoreTests(PostgreSqlFixture fixture) : IClassFixtur
         Assert.NotNull(ended);
         Assert.Equal(due.AddSeconds(1), ended.ReleasedAt);
         Assert.Contains(await _world.Retention.Store().ClaimDueDeletionsAsync("node-b", due.AddSeconds(2), RetentionWorld.Lease, 500, default), claim => claim.ReplicaId == command.ReplicaId);
+    }
+    [Fact]
+    public async Task ASessionCreatedOnADeletePendingCopyInGracePinsItAgainstTheDeletionClaim()
+    {
+        var command = await SeedAsync();
+        var store = Store();
+        await _world.Retention.Store().RequestDeleteAsync(command.TenantId, command.ArtifactId, command.UserId, Now, default);
+        var replica = await _world.ReplicaAsync(command.ReplicaId);
+        Assert.Equal(BackupPlatform.Domain.Backups.BackupReplicaStatus.DeletePending, replica.Status);
+        var session = await store.CreateAsync(command, default);
+        Assert.NotNull(session);
+
+        var due = replica.DeleteAfter!.Value;
+        Assert.DoesNotContain(await _world.Retention.Store().ClaimDueDeletionsAsync("node-a", due, RetentionWorld.Lease, 500, default),
+            claim => claim.ReplicaId == command.ReplicaId);
+        Assert.NotNull(await store.TransitionAsync(session.Id, new(DownloadState.Ready, DownloadState.Cancelled, null, null, due, Bytes: 0, FailureCode: "download_cancelled"), default));
+        Assert.Contains(await _world.Retention.Store().ClaimDueDeletionsAsync("node-b", due.AddSeconds(2), RetentionWorld.Lease, 500, default),
+            claim => claim.ReplicaId == command.ReplicaId);
     }
 
     [Fact]
