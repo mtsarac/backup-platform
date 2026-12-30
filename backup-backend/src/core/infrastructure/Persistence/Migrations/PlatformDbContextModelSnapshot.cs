@@ -3576,9 +3576,6 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
                     b.Property<int>("ReminderIntervalHours")
                         .HasColumnType("integer");
 
-                    b.Property<int>("StaleAfterHours")
-                        .HasColumnType("integer");
-
                     b.Property<Guid>("TenantId")
                         .IsConcurrencyToken()
                         .HasColumnType("uuid");
@@ -3612,7 +3609,7 @@ namespace BackupPlatform.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_notification_policies_tenant", "\"TenantId\" <> '00000000-0000-0000-0000-000000000000'::uuid");
 
-                            t.HasCheckConstraint("ck_notification_policies_thresholds", "\"StaleAfterHours\" BETWEEN 1 AND 720 AND \"AgentOfflineAfterMinutes\" BETWEEN 5 AND 1440 AND \"ReminderIntervalHours\" BETWEEN 0 AND 168 AND \"MaxNotificationsPerHour\" BETWEEN 1 AND 200");
+                            t.HasCheckConstraint("ck_notification_policies_thresholds", "\"AgentOfflineAfterMinutes\" BETWEEN 5 AND 1440 AND \"ReminderIntervalHours\" BETWEEN 0 AND 168 AND \"MaxNotificationsPerHour\" BETWEEN 1 AND 200");
                         });
                 });
 

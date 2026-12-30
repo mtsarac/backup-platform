@@ -6,11 +6,9 @@ namespace BackupPlatform.Domain.Notifications;
 
 public sealed class NotificationPolicy : ITenantOwned
 {
-    public const int MinimumStaleAfterHours = 1, MaximumStaleAfterHours = 720;
     public const int MinimumAgentOfflineMinutes = 5, MaximumAgentOfflineMinutes = 1440;
     public const int MaximumReminderIntervalHours = 168;
     public const int MinimumPerHour = 1, MaximumPerHour = 200;
-    public const int DefaultStaleAfterHours = 48;
     public const int DefaultAgentOfflineAfterMinutes = 15;
     public const int DefaultReminderIntervalHours = 24;
     public const int DefaultMaxNotificationsPerHour = 30;
@@ -35,7 +33,6 @@ public sealed class NotificationPolicy : ITenantOwned
         RecoveryNotifications = true;
         Enabled = true;
         ActiveSince = BackupGuard.Timestamp(now);
-        StaleAfterHours = DefaultStaleAfterHours;
         AgentOfflineAfterMinutes = DefaultAgentOfflineAfterMinutes;
         ReminderIntervalHours = DefaultReminderIntervalHours;
         MaxNotificationsPerHour = DefaultMaxNotificationsPerHour;
@@ -51,7 +48,6 @@ public sealed class NotificationPolicy : ITenantOwned
     public NotificationSeverity MinimumSeverity { get; private set; }
     public IReadOnlyList<NotificationChannelKind> ChannelKinds { get; private set; }
     public bool RecoveryNotifications { get; private set; }
-    public int StaleAfterHours { get; private set; }
     public int AgentOfflineAfterMinutes { get; private set; }
     public int ReminderIntervalHours { get; private set; }
     public int MaxNotificationsPerHour { get; private set; }

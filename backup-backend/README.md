@@ -79,13 +79,21 @@ or platform administrator access is checked before reading that tenant's data.
 
 The deterministic score weights freshness (40), usable verified replicas of the
 latest successful backup (30), latest isolated restore verification (20), and
-the fullest configured destination (10). Freshness uses consecutive UTC
-occurrences of the saved cron schedule, including its time zone. Jobs without a
-schedule get an explicit unavailable freshness factor, not an assumed daily
-schedule. Missing, failed, unknown-quota, future-dated, or over-24-hour-old
-capacity observations earn no capacity points. Capacity probes and health share
-the same thresholds: below 80% earns ten points, 80% up to (but excluding) 90%
-earns five, and 90% or above is Critical and earns zero.
+the fullest configured destination (10). Freshness takes the first scheduled
+occurrence after the latest successful backup, or after job creation when the
+job has never succeeded, using the saved cron schedule and its time zone. A job
+that has succeeded earns 40 points until 24 hours after that occurrence and
+zero with reason `backup_stale` after that; a scheduled job that has never
+succeeded reports `backup_missing` until 24 hours after its first occurrence
+and `backup_stale` after that. Jobs without a schedule get an explicit
+unavailable freshness factor, not an assumed daily schedule. Editing a schedule
+starts its first occurrence from the new effective time, so an earlier success
+does not immediately mark the edited schedule stale. Queued, running,
+paused, failed and other non-successful runs do not change freshness. Missing, failed,
+unknown-quota, future-dated, or over-24-hour-old capacity observations earn no
+capacity points. Capacity probes and health share the same thresholds: below
+80% earns ten points, 80% up to (but excluding) 90% earns five, and 90% or above
+is Critical and earns zero.
 If the job's latest backup chain is Broken, the freshness factor is zero with reason `chain_broken`; a new conventional full backup opens an active chain and restores full freshness evaluation.
 
 Scores of at least 80 are Healthy, 50–79 Degraded, and below 50 Critical.
@@ -318,7 +326,7 @@ Email notifications stay off until three things are set. `Notifications:PublicBa
 
 Platform administrators can list failed deliveries at `GET /api/platform/notifications/deliveries/failed` and retry one with `POST /api/platform/notifications/deliveries/{id}/retry`. Notification history retention is independent of audit retention; `GET` and `PUT /api/platform/notifications/history-retention` read or update `{ "retentionDays": 90 }` (1–36500 days, default 90). Pruning runs hourly and preserves events with pending or in-progress deliveries.
 
-User-addressed events are written with `UserNotificationWriter.RecordAsync` in the business transaction. The inbox infrastructure does not itself produce events; future business event producers must invoke the writer in their deciding transaction. Users list their inbox at `GET /api/notifications/in-app` and mark an item read with `POST /api/notifications/in-app/{id}/read`. The browser hub at `/hubs/notifications` uses PostgreSQL notifications as hints and reconciles against the database. External channel delivery remains at-least-once: a transport can accept a message before a worker crashes, so a retry can send it again. Lease fencing prevents stale database updates, but cannot stop an already-running external send after the lease expires.
+The `backup_stale` warning uses the same freshness rule as the panel: a scheduled job is stale once the first scheduled occurrence after its last successful backup, or after job creation when it has never succeeded, is more than 24 hours in the past. Queued, running, paused, failed and other non-successful runs do not clear it; only a later successful backup resolves the warning and sends the recovery notification. Editing the schedule's backup time reanchors its effective time, and editing or disabling the schedule retires the old warning silently without a recovery notification. User-addressed events are written with `UserNotificationWriter.RecordAsync` in the business transaction. The inbox infrastructure does not itself produce events; future business event producers must invoke the writer in their deciding transaction. Users list their inbox at `GET /api/notifications/in-app` and mark an item read with `POST /api/notifications/in-app/{id}/read`. The browser hub at `/hubs/notifications` uses PostgreSQL notifications as hints and reconciles against the database. External channel delivery remains at-least-once: a transport can accept a message before a worker crashes, so a retry can send it again. Lease fencing prevents stale database updates, but cannot stop an already-running external send after the lease expires.
 
 ### Feature flags
 

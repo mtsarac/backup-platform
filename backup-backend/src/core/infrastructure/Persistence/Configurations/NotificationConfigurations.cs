@@ -78,7 +78,6 @@ internal sealed class NotificationPolicyConfiguration : IEntityTypeConfiguration
         {
             table.HasCheckConstraint("ck_notification_policies_severity", $"\"MinimumSeverity\" IN ({NotificationMapping.Severities})");
             table.HasCheckConstraint("ck_notification_policies_thresholds",
-                $"\"StaleAfterHours\" BETWEEN {NotificationPolicy.MinimumStaleAfterHours} AND {NotificationPolicy.MaximumStaleAfterHours} AND " +
                 $"\"AgentOfflineAfterMinutes\" BETWEEN {NotificationPolicy.MinimumAgentOfflineMinutes} AND {NotificationPolicy.MaximumAgentOfflineMinutes} AND " +
                 $"\"ReminderIntervalHours\" BETWEEN 0 AND {NotificationPolicy.MaximumReminderIntervalHours} AND " +
                 $"\"MaxNotificationsPerHour\" BETWEEN {NotificationPolicy.MinimumPerHour} AND {NotificationPolicy.MaximumPerHour}");

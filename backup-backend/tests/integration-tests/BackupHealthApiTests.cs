@@ -55,29 +55,35 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
     }
 
     [Fact]
-    public async Task FreshnessDecaysLinearlyAndMissingReplicasAndFailedRestoreRemainVisible()
+    public async Task FreshnessIsFreshUntilTwentyFourHoursAfterTheFirstDueRunAndStaleLosesAllFreshnessPoints()
     {
-        await using var scenario = await CreateScenarioAsync();
+        await using var scenario = await CreateScenarioAsync(new MutableClock(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero)));
         var job = await scenario.CreateJobAsync();
         await ConfigureScheduleAsync(scenario, job, "0 * * * *");
         await scenario.StartRunAsync(job);
         await scenario.SucceedNextAsync();
         await AddEvidenceAsync(scenario, job, restorePassed: false);
-        scenario.Clock.Advance(TimeSpan.FromMinutes(90));
-        var stale = await HealthAsync(scenario, job);
-        Assert.Equal(20, stale.GetProperty("factors").GetProperty("freshness").GetProperty("score").GetInt32());
-        Assert.Equal(0, stale.GetProperty("factors").GetProperty("restoreVerification").GetProperty("score").GetInt32());
+        scenario.Clock.Advance(TimeSpan.FromHours(24).Add(TimeSpan.FromMinutes(59)));
+        await AddEvidenceAsync(scenario, job, restorePassed: false);
+        var fresh = await HealthAsync(scenario, job, await scenario.World.SignInAsync(scenario.Setup.Account));
+        var freshFactor = fresh.GetProperty("factors").GetProperty("freshness");
+        Assert.Equal((40, "Available", "backup_fresh"),
+            (freshFactor.GetProperty("score").GetInt32(), freshFactor.GetProperty("status").GetString(), freshFactor.GetProperty("reason").GetString()));
+        Assert.Equal(0, fresh.GetProperty("factors").GetProperty("restoreVerification").GetProperty("score").GetInt32());
         await using (var db = fixture.CreatePlatformContext())
         {
             var stored = await db.BackupJobs.SingleAsync(row => row.Id == job);
             stored.Reconfigure(stored.Configuration with { Destinations = [.. stored.Configuration.Destinations, new("sftp", Guid.NewGuid())], RequiredVerifiedReplicaCount = 2 });
             await db.SaveChangesAsync();
         }
-        var degraded = await HealthAsync(scenario, job);
-        Assert.Equal(15, degraded.GetProperty("factors").GetProperty("replication").GetProperty("score").GetInt32());
-        Assert.Equal("Critical", degraded.GetProperty("state").GetString());
-        scenario.Clock.Advance(TimeSpan.FromMinutes(30));
-        Assert.Equal(0, (await HealthAsync(scenario, job)).GetProperty("factors").GetProperty("freshness").GetProperty("score").GetInt32());
+        scenario.Clock.Advance(TimeSpan.FromMinutes(2));
+        await AddEvidenceAsync(scenario, job, restorePassed: false);
+        var stale = await HealthAsync(scenario, job, await scenario.World.SignInAsync(scenario.Setup.Account));
+        var staleFactor = stale.GetProperty("factors").GetProperty("freshness");
+        Assert.Equal((0, "Degraded", "backup_stale"),
+            (staleFactor.GetProperty("score").GetInt32(), staleFactor.GetProperty("status").GetString(), staleFactor.GetProperty("reason").GetString()));
+        Assert.Equal(15, stale.GetProperty("factors").GetProperty("replication").GetProperty("score").GetInt32());
+        Assert.Equal("Critical", stale.GetProperty("state").GetString());
     }
 
     [Theory]
@@ -218,21 +224,23 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
     }
 
     [Fact]
-    public async Task HealthClassificationUsesThePublishedEightyPointBoundary()
+    public async Task FreshnessIsBinarySoStaleDropsStateFromHealthyToDegraded()
     {
-        await using var scenario = await CreateScenarioAsync();
+        await using var scenario = await CreateScenarioAsync(new MutableClock(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero)));
         var job = await scenario.CreateJobAsync();
         await ConfigureScheduleAsync(scenario, job, "0 * * * *");
         await scenario.StartRunAsync(job);
         await scenario.SucceedNextAsync();
-        scenario.Clock.Advance(TimeSpan.FromMinutes(75));
-        var fresh = await HealthAsync(scenario, job);
-        Assert.Equal(80, fresh.GetProperty("score").GetInt32());
-        Assert.Equal("Healthy", fresh.GetProperty("state").GetString());
-        scenario.Clock.Advance(TimeSpan.FromMinutes(1.5));
-        var late = await HealthAsync(scenario, job);
-        Assert.Equal(79, late.GetProperty("score").GetInt32());
-        Assert.Equal("Degraded", late.GetProperty("state").GetString());
+        await AddEvidenceAsync(scenario, job, restorePassed: true);
+        scenario.Clock.Advance(TimeSpan.FromHours(24).Add(TimeSpan.FromMinutes(59)));
+        await AddEvidenceAsync(scenario, job, restorePassed: true);
+        var fresh = await HealthAsync(scenario, job, await scenario.World.SignInAsync(scenario.Setup.Account));
+        Assert.Equal((90, "Healthy"), (fresh.GetProperty("score").GetInt32(), fresh.GetProperty("state").GetString()));
+        scenario.Clock.Advance(TimeSpan.FromMinutes(2));
+        await AddEvidenceAsync(scenario, job, restorePassed: true);
+        var stale = await HealthAsync(scenario, job, await scenario.World.SignInAsync(scenario.Setup.Account));
+        Assert.Equal((50, "Degraded"), (stale.GetProperty("score").GetInt32(), stale.GetProperty("state").GetString()));
+        Assert.Equal("backup_stale", stale.GetProperty("factors").GetProperty("freshness").GetProperty("reason").GetString());
     }
 
     [Theory]
@@ -376,7 +384,14 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
         await scenario.StartRunAsync(job);
         await scenario.SucceedNextAsync();
         if (state == "Healthy") await AddEvidenceAsync(scenario, job, restorePassed: true);
-        else scenario.Clock.Advance(TimeSpan.FromMinutes(76.5));
+        else
+        {
+            await AddEvidenceAsync(scenario, job, restorePassed: false);
+            await using var db = fixture.CreatePlatformContext();
+            var stored = await db.BackupJobs.SingleAsync(row => row.Id == job);
+            stored.Reconfigure(stored.Configuration with { Destinations = [.. stored.Configuration.Destinations, new("sftp", Guid.NewGuid())], RequiredVerifiedReplicaCount = 2 });
+            await db.SaveChangesAsync();
+        }
         Assert.Equal(state, (await HealthAsync(scenario, job)).GetProperty("state").GetString());
         return job;
     }
@@ -388,9 +403,9 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
         return AgentWorld.ReadJson(response);
     }
 
-    private async Task<BackupApiScenario> CreateScenarioAsync()
+    private async Task<BackupApiScenario> CreateScenarioAsync(MutableClock? clock = null)
     {
-        var scenario = await BackupApiScenario.CreateAsync(fixture);
+        var scenario = await BackupApiScenario.CreateAsync(fixture, clock: clock);
         await scenario.World.Factory.Services.GetRequiredService<BackupPlatform.Api.Storage.StorageCapacityPeriodicProbeWorker>().StopAsync(CancellationToken.None);
         var capabilities = AgentWorld.CapabilitySnapshot(
             AgentWorld.CapabilityReport("mssql.backup.full"),
@@ -427,9 +442,9 @@ public sealed class BackupHealthApiTests(PostgreSqlFixture fixture) : IClassFixt
         await db.SaveChangesAsync();
     }
 
-    private static async Task<JsonElement> HealthAsync(BackupApiScenario scenario, Guid job)
+    private static async Task<JsonElement> HealthAsync(BackupApiScenario scenario, Guid job, BrowserSession? session = null)
     {
-        using var response = await scenario.Admin.GetAsync(scenario.Root + $"/backup-jobs/{job}/health");
+        using var response = await (session ?? scenario.Admin).GetAsync(scenario.Root + $"/backup-jobs/{job}/health");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return AgentWorld.ReadJson(response);
     }

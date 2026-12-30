@@ -231,7 +231,7 @@ public sealed class NotificationStoreIntegrationTests : IAsyncLifetime
         await using var context = fixture.CreatePlatformContext();
         var row = await context.NotificationPolicies.AsNoTracking().SingleAsync(policy => policy.TenantId == tenant);
         Assert.Equal(switchedOn, row.ActiveSince);
-        Assert.Equal((NotificationSeverity.Warning, 48, 15, 24, 30), (row.MinimumSeverity, row.StaleAfterHours, row.AgentOfflineAfterMinutes, row.ReminderIntervalHours, row.MaxNotificationsPerHour));
+        Assert.Equal((NotificationSeverity.Warning, 15, 24, 30), (row.MinimumSeverity, row.AgentOfflineAfterMinutes, row.ReminderIntervalHours, row.MaxNotificationsPerHour));
         Assert.Equal(NotificationEventTypes.Selectable, row.EventTypes);
         Assert.Equal([NotificationChannelKind.Email, NotificationChannelKind.Webhook, NotificationChannelKind.Sms], row.ChannelKinds);
     }

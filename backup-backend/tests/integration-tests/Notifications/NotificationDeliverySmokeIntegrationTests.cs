@@ -154,6 +154,29 @@ public sealed class NotificationDeliverySmokeIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Changed_quota_thresholds_decide_the_mail_and_reserved_space_counts()
+    {
+        await using var smtp = new TestSmtpServer();
+        var quota = _world.Quota;
+        var policyKey = await AdmissionTestKit.CreatePolicyAsync(quota, QuotaAccountingMode.LogicalArtifactBytes, warning: 50, critical: 70);
+        var agent = await quota.AgentAsync(limitBytes: 10 * QuotaWorld.Gb, policyKey: policyKey);
+        await _world.AddEmailAsync(agent.TenantId, "ops@example.com");
+        await _world.ConfigureSmtpAsync(smtp.Port);
+        await _world.EnableAsync(agent.TenantId);
+        await quota.Usage().GetQuotaStatusAsync(agent.TenantId, Now, default);
+
+        foreach (var (used, reserved) in new[] { (4 * QuotaWorld.Gb, QuotaWorld.Gb / 2), (4 * QuotaWorld.Gb, 1 * QuotaWorld.Gb), (6 * QuotaWorld.Gb, 1 * QuotaWorld.Gb) })
+        {
+            await quota.CorruptUsageAsync(agent.TenantId, used, reserved);
+            await _world.Engine().SweepAsync(default);
+            await _world.DeliverAsync();
+        }
+
+        Assert.Equal(["Depolama kotası uyarı: %50 kullanıldı", "Depolama kotası kritik: %70 kullanıldı"],
+            smtp.Messages.Select(raw => Subject(raw).Replace("[Backup Platform] ", "")).ToArray());
+    }
+
+    [Fact]
     public async Task Providers_that_are_down_end_as_failed_history_after_a_bounded_number_of_attempts_and_never_disturb_a_backup()
     {
         var smtp = new TestSmtpServer();

@@ -56,7 +56,7 @@ internal sealed class InMemorySecretStore : ISecretStore
     }
 }
 
-internal sealed class NotificationWorld(PostgreSqlFixture database)
+internal sealed class NotificationWorld(PostgreSqlFixture database, DateTimeOffset? clockStart = null)
 {
     public static readonly NotificationOptions Loopback = new()
     {
@@ -65,7 +65,7 @@ internal sealed class NotificationWorld(PostgreSqlFixture database)
     };
 
     public PostgreSqlFixture Database { get; } = database;
-    public MutableClock Clock { get; } = new();
+    public MutableClock Clock { get; } = new(clockStart);
     public InMemorySecretStore Secrets { get; } = new();
     public FakeRecipientTokens Tokens { get; } = new();
     public QuotaWorld Quota { get; } = new(database);

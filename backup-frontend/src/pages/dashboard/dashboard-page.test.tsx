@@ -279,11 +279,13 @@ describe('cards', () => {
     expect(within(card).getByRole('link', { name: 'Muhasebe' })).toHaveAttribute('href', '/tenants/tenant-a/backup-runs/run-last')
   })
 
-  it('draws the quota bar when the plan has a limit', async () => {
-    vi.mocked(getTenantStorageQuota).mockResolvedValue(quota({ limitBytes: 10_000_000_000, unlimited: false, usedBytes: 5_000_000_000, state: 'Normal' }))
+  it('draws the quota meter with reserved space when the plan has a limit', async () => {
+    vi.mocked(getTenantStorageQuota).mockResolvedValue(quota({ limitBytes: 10_000_000_000, unlimited: false, usedBytes: 5_000_000_000, reservedBytes: 2_000_000_000, state: 'Warning' }))
     mount()
     const card = (await screen.findByRole('heading', { name: 'Depolama' })).closest('section')!
-    expect(await within(card).findByRole('progressbar', { name: 'Kota kullanımı' })).toHaveAttribute('aria-valuenow', '50')
+    const meter = await within(card).findByRole('progressbar', { name: 'Kota kullanımı' })
+    expect(meter).toHaveAttribute('aria-valuenow', '70')
+    expect(meter).toHaveAttribute('aria-valuetext', '7 GB / 10 GB ayrılmış (%70)')
     expect(within(card).getByText('5 GB / 10 GB')).toBeVisible()
     expect(within(card).getByText('Plan: Standart')).toBeVisible()
     expect(within(card).getByRole('link', { name: 'Yönet' })).toHaveAttribute('href', '/tenants/tenant-a/storage')
