@@ -365,7 +365,7 @@ function BackupDetail({ id }: { id: string }) {
                         <Dialog.Backdrop className="fixed inset-0 z-40 bg-scrim" />
                         <DialogPopup aria-label={tx('Tüm yedeği indir')} className="max-w-5xl">
                           <DialogBody className="py-6 **:data-[slot=card]:max-w-none **:data-[slot=card]:border-0 **:data-[slot=card]:bg-transparent **:data-[slot=card]:p-0">
-                            <ArtifactDownload tenantId={tenantId} artifactId={artifact.id} eligible={artifact.state === 'Available'} hidden={!showWholeDownload} defaultDecrypt />
+                            <ArtifactDownload tenantId={tenantId} artifactId={artifact.id} eligible={artifact.state === 'Available'} hidden={!showWholeDownload} />
                           </DialogBody>
                           <DialogFooter><Dialog.Close render={<Button type="button" variant="outline" />}>{tx('Kapat')}</Dialog.Close></DialogFooter>
                         </DialogPopup>
