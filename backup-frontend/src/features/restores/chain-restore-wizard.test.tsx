@@ -16,7 +16,7 @@ import type { RestorePlanPrecheckView, RestorePointResolution, RestoreTargetsRes
 const tenancy = vi.hoisted(() => ({ tenantId: 'tenant-a' }))
 vi.mock('@/features/tenancy/use-tenant', () => ({ useTenant: () => tenancy }))
 vi.mock('./api', async (importOriginal) => ({ ...await importOriginal<typeof ChainApi>(), getRestorePoints: vi.fn(), precheckChainRestore: vi.fn(), startChainRestore: vi.fn(), startRestorePrecheck: vi.fn(), getRestoreTargets: vi.fn(), getRestore: vi.fn(), getRestores: vi.fn(), startRestoreDiscovery: vi.fn() }))
-import { resolveLocalTime, wallClock } from './chain-moment'
+import { formatInstant, resolveLocalTime, wallClock } from './chain-moment'
 import { formatDay } from '@/lib/format'
 
 const job: BackupJob = {
@@ -77,6 +77,8 @@ function mount(initialAt?: string, earliestAt?: string) {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-15T12:00:00Z'))
   setViewport(true)
   vi.mocked(ChainApi.getRestoreTargets).mockResolvedValue(targets)
   vi.mocked(ChainApi.getRestore).mockImplementation(async (_tenantId, id) => id === 'anchor-precheck-1' ? anchorPrecheckView : ({ id } as RestoreView))
@@ -91,7 +93,7 @@ beforeEach(() => {
   vi.mocked(ChainApi.startChainRestore).mockResolvedValue({ ...anchorPrecheckView, id: 'restore-1', purpose: 'Execution' })
 })
 
-afterEach(() => cleanup())
+afterEach(() => { cleanup(); vi.useRealTimers() })
 async function chooseLatest() {
   await screen.findByText(/17:35 \(UTC\+03:00\)/)
   fireEvent.click(screen.getByRole('radio', { name: /En son hal/ }))
@@ -454,15 +456,16 @@ describe('chain restore wizard month paging', () => {
   })
 
   it('keeps the latest moment from the latest query while paging', async () => {
-    mountMonthFixture()
+    const { fulls } = mountMonthFixture()
+    const latest = formatInstant(fulls[0]!.at, 'Europe/Istanbul')
     mount()
-    await screen.findByText(/10 Ara 2026 02:00/)
+    await screen.findByText(latest)
     fireEvent.click(screen.getByRole('radio', { name: /Belirli bir an/ }))
     const latestText = () => screen.getByRole('radio', { name: /En son hal/ }).closest('label')?.textContent ?? ''
-    expect(latestText()).toContain('10 Ara 2026 02:00')
+    expect(latestText()).toContain(latest)
     fireEvent.click(screen.getByRole('button', { name: 'Geri yükleme noktaları olan günler Önceki ay' }))
     await waitFor(() => expect(vi.mocked(ChainApi.getRestorePoints).mock.calls.some(call => !call[2].latest && !call[2].at)).toBe(true))
-    expect(latestText()).toContain('10 Ara 2026 02:00')
+    expect(latestText()).toContain(latest)
   })
 
   it('says when a month has no restore points, clears the old day and time, and disables Continue', async () => {

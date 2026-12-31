@@ -112,7 +112,7 @@ export function SetupPage() {
           </ul>
           <Facts columns={1}>
             <Fact label={tx('Kurtarma kodu')} hint={tx('Bu kod yalnızca bir kez gösterilir. Kaydettikten sonra tekrar görüntülenemez.')}>
-              <code className="break-all font-mono text-base">{attempt.code}</code>
+              <code className="font-mono text-base">{attempt.code}</code>
             </Fact>
           </Facts>
           <Button type="button" variant="outline" className="w-full" onClick={() => { downloadRecoveryFile(attempt.file); setDownloaded(true) }}>

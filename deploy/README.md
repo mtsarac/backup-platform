@@ -23,6 +23,7 @@ This is the single deployment and configuration guide. Run commands from the rep
 2. Set `DATA_DIR` and `$DC`, then create the host directories before the first start.
 
    * Example `DATA_DIR`: `/srv/backup-platform-data`. `$DC` selects the compose file; this guide uses the Traefik compose. For nginx use `DC="docker compose -f deploy/docker-compose.prod.yml --env-file .env.prod"`.
+   * `DATA_DIR` and the directories below belong to the Traefik compose. The nginx compose keeps PostgreSQL, Data Protection, agent CA and agent update data in named Docker volumes, so skip the `DATA_DIR` directories for nginx.
    * The API image runs as the non-root `app` user (UID 1654) and PostgreSQL as `postgres` (UID 70 in `postgres:18-alpine`).
    * Run steps 2 to 4 as root (`sudo -s`); the compose commands then use the same root-owned `.env`.
 
@@ -151,6 +152,13 @@ Host directories and mounts must already exist before this step.
 Areas live only in the database. A new workspace is placed on the healthy enabled area with the most allocatable bytes, then by name, then by identifier. Areas on the same physical volume share one allocatable budget. A tenant never sees or chooses an area. `Backups__Storage__Central__AllTenants` is true by default and gives each tenant its own scope under its assigned area; `Backups__Storage__Central__TenantScopes__<tenant-id-without-hyphens>` pins a specific scope and overrides the derived one. With AllTenants false, a tenant without a pinned scope has no central folder and its uploads fail until the platform administrator fixes the setting. The tenant ID in the environment variable omits hyphens.
 
 Moving a workspace between areas requires an explicit maintenance confirmation for that workspace. The move takes a durable fence, drains active streams for up to `Storage__Move__DrainTimeoutSeconds` (default 60), and refuses with `workspace_busy` if they do not drain. After a full SHA-256 verification of every copied file, one transaction switches the binding, then cleanup removes the source idempotently. A failed move leaves the workspace on its source; a restart restores the fence before serving work and resumes the move. `cleanup_failed` stays visible and can be retried from the UI while the workspace serves from the target.
+
+## First workspace and backup
+
+* Create a workspace under Workspaces (Çalışma alanları) and assign a plan on its Subscription (Abonelik) tab; plans are managed under Plans (Planlar). Without a subscription a backup run is refused with `subscription_required`.
+* Create a workspace administrator under Users (Kullanıcılar) with the `UserAdmin` role and a membership in that workspace; the user chooses a password at first sign-in.
+* Sign in as that user, open Backup computers (Yedekleme bilgisayarları) and create a single-use enrollment key, then install the agent as described in the [root README](../README.md#agents).
+* After the agent shows online, create a backup job with the source and the central storage destination, run it with Run now (Şimdi yedekle), then restore the copy and compare the restored files with the source.
 
 ## Mail
 
