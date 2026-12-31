@@ -42,6 +42,15 @@ describe('secure Backup download', () => {
     expect(anchor.download).toBe('backup.bak')
     expect(anchor.href).toContain('/api/tenants/tenant-a/backup-artifacts/artifact-a/downloads/session-a/content')
   })
+  it('downloads an unencrypted file backup without requesting decryption or offering the choice', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    vi.mocked(getDownloadAvailability).mockResolvedValue({ ...availability, engine: 'file-system' })
+    mount()
+    fireEvent.click(await screen.findByRole('button', { name: "Yedeklemeyi indir" }))
+    await waitFor(() => expect(click).toHaveBeenCalledOnce())
+    expect(prepareDownload).toHaveBeenCalledWith('tenant-a', 'artifact-a', undefined)
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+  })
   it('leaves automatic replica selection to the server and permits retry after exhausted fallback', async () => {
     vi.mocked(getDownloadAvailability).mockResolvedValue({ ...availability, replicas: [
       availability.replicas[0]!,
