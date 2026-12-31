@@ -1,7 +1,22 @@
 services:
+  postgres:
+    container_name: ${COMPOSE_PROJECT_NAME}-postgres
+    restart: "no"
+    ports: !override
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
   api:
+    container_name: ${COMPOSE_PROJECT_NAME}-api
+    restart: "no"
+    environment:
+      Storage__Areas__CatalogRefreshSeconds: 1
     volumes:
       - e2e_storage:/app/e2e-storage
+  frontend:
+    container_name: ${COMPOSE_PROJECT_NAME}-frontend
+    restart: "no"
+    ports: !override
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:443"
+      - "127.0.0.1:${FRONTEND_HTTP_PORT:-5174}:80"
 
 volumes:
   e2e_storage:

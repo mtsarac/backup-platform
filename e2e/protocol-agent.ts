@@ -84,3 +84,33 @@ export async function runOnce(t: S5Tenant, agent: ProtocolAgent, jobId: string, 
   })
   return backup.runId
 }
+
+export function serveFileBrowser(agent: ProtocolAgent, disks: { name: string; path: string }[]) {
+  let stopped = false
+  let failure: unknown = null
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+  const loop = (async () => {
+    while (!stopped) {
+      try {
+        const poll = await agent.ctx.get('/api/agent/tasks', { headers: agent.headers })
+        if (poll.ok()) {
+          const body = await poll.json()
+          for (const task of body.tasks ?? []) {
+            if (task.type !== 'file-browse' || !task.fileBrowse) continue
+            const request = task.fileBrowse
+            const entries = request.kind === 'roots'
+              ? disks.map((disk, index) => ({ name: disk.name, relativePath: `disk-${String.fromCharCode(97 + index)}`, isDirectory: true, isSymbolicLink: false, fullPath: disk.path, readyStoragePath: disk.path }))
+              : []
+            await agent.ctx.post(`/api/agent/file-browses/${task.id}/complete`, { headers: agent.headers, data: { succeeded: true, errorCode: null, entries, truncated: false } })
+          }
+        }
+      } catch (caught) { failure = caught; stopped = true }
+      for (let waited = 0; waited < 4000 && !stopped; waited += 200) await sleep(200)
+    }
+  })()
+  return async () => {
+    stopped = true
+    await loop
+    if (failure) throw failure
+  }
+}

@@ -38,18 +38,17 @@ printf '%s\n' 'POSTGRES_PASSWORD=postgres' 'POSTGRES_PORT=5443' 'PUBLIC_HOST=loc
 E2E_ENV_FILE=.env.e2e-s2default bash e2e/up.sh || failed=1
 for b in "${browsers[@]}"; do
   printf '\n=== S2 on %s ===\n' "$b"
-  if ! (cd e2e && env PUBLIC_HOST=localhost E2E_STATE_FILE=.state.json E2E_BASE_URL=https://localhost:7173 E2E_API_URL=https://localhost:7173 bunx playwright test --project="$b" tests/s2/pages.spec.ts tests/s2/platform.spec.ts tests/s2/settings.spec.ts tests/s2/storage.spec.ts); then
+  if ! (cd e2e && env PUBLIC_HOST=localhost E2E_STATE_FILE=.state.json E2E_BASE_URL=https://localhost:7173 E2E_API_URL=https://localhost:7173 bunx playwright test --project="$b" tests/s2/pages.spec.ts tests/s2/platform.spec.ts tests/s2/settings.spec.ts tests/s2/recovery-file.spec.ts); then
     printf 'FAILED: S2 on %s\n' "$b"
     failed=1
   fi
 done
 docker compose -p bpe2e --env-file .env.e2e-s2default down || true
 printf '\n=== starting S2-sinks stack ===\n'
-sudo -n ip address add 192.168.122.1/32 dev lo 2>/dev/null || true
 bash e2e/s2-stack.sh || failed=1
 for b in "${browsers[@]}"; do
   printf '\n=== S2-sinks on %s ===\n' "$b"
-  if ! (cd e2e && env PUBLIC_HOST=localhost E2E_STATE_FILE=.state-s2.json E2E_BASE_URL=https://localhost:7473 E2E_API_URL=https://localhost:7473 bunx playwright test --project="$b" tests/s2/s2-sinks.spec.ts); then
+  if ! (cd e2e && env PUBLIC_HOST=localhost E2E_STATE_FILE=.state-s2.json E2E_BASE_URL=https://localhost:7473 E2E_API_URL=https://localhost:7473 bunx playwright test --project="$b" tests/s2/s2-sinks.spec.ts tests/s2/storage.spec.ts); then
     printf 'FAILED: S2-sinks on %s\n' "$b"
     failed=1
   fi

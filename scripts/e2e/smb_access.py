@@ -21,10 +21,9 @@ SHARE_SECONDS = 60
 TITLE = "SMB credential issuance, refusal and residual access on a Windows share"
 CRITERIA = [
     ("A1", "Host readiness is verified before the run: VM running, SSH, SMB port, encrypted share reachable"),
-    ("A2", "A file backup to the Windows share succeeds with the smb flag on"),
+    ("A2", "A file backup to the Windows share succeeds"),
     ("A3", "Terminal run: the same request is issued while the attempt is live and refused once it is terminal"),
     ("A4", "Expired lease: the same request is issued before the lease ends and refused after it"),
-    ("A5", "SMB flag off: the same request is issued with the flag on and refused with it off, under a live lease"),
     ("A6", "Agent revocation: the same request is issued before the agent is revoked and refused after it, under a live lease"),
     ("A7", "Share expiry: an SMB artifact downloads through a share before it expires and is refused after"),
     ("A8", "Share revocation: an SMB artifact downloads through a share before it is revoked and is refused after"),
@@ -156,23 +155,6 @@ class Access:
         time.sleep(max(0, (max(attempt.expires for attempt in attempts) - now()).total_seconds()) + 2)
         outcomes = [self.refused(attempt, 409, "lease_conflict", "Expiry") for attempt in attempts]
         return f"issued, then the lease was left unrenewed until it ended: {', '.join(outcomes)}"
-
-    def flag_off(self):
-        attempts = self.attempts()
-        for attempt in attempts:
-            attempt.issued()
-        for attempt in attempts:
-            attempt.renew()
-        self.lab.set_flag(False)
-        for attempt in attempts:
-            attempt.renew()
-        outcomes = [self.refused(attempt, 404, "feature_disabled", "FeatureDisabled") for attempt in attempts]
-        self.lab.set_flag(True)
-        for attempt in attempts:
-            attempt.renew()
-            attempt.issued()
-            attempt.finish()
-        return f"issued with the flag on, refused with it off while lease renewal still answered 200: {', '.join(outcomes)}; issued again with the flag back on"
 
     def revoked(self):
         attempts = self.attempts()
@@ -341,7 +323,6 @@ def end_access(lab, auth, published):
 def scenario(lab, record):
     _, before = smb_vm.start_lab(lab, record, "A1")
     platform, tenant = smb_vm.create_tenant(lab)
-    lab.set_flag(True)
     if "smb" not in [item["providerType"] for item in lab.get("/storage-providers")["items"]]:
         for criterion, _ in CRITERIA[1:-1]:
             record.blocked(criterion, "the SMB access implementation is not available in this build")
@@ -365,7 +346,6 @@ def scenario(lab, record):
     access = Access(lab, platform, connection, artifact["id"], capabilities)
     record.result("A3", "PASS", access.terminal())
     record.result("A4", "PASS", access.expired())
-    record.result("A5", "PASS", access.flag_off())
     issued, evidence = access.revoked()
     record.result("A6", "PASS", evidence)
 
@@ -395,7 +375,6 @@ NOTES = [
     "| expired lease | the attempt lease ended; this is also the expiry of an issued credential | A4 |",
     "| expiry | expiry of a share (expired grant) | A7 |",
     "| revocation | revocation of a share (revoked grant) and of the agent that holds the lease | A8, A6 |",
-    "| SMB flag off | the smb feature flag is off | A5 |",
     "",
 ]
 

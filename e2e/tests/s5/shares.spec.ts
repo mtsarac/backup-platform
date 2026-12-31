@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 import { state } from '../../state'
 import { english, openFileOperations, signIn, tenantUrl, watch, world, type World } from './support'
@@ -136,10 +137,14 @@ test.describe('platform shares', () => {
 })
 
 test.describe('expired share', () => {
-  // A short real lifetime exercises expiry without changing the server clock.
   async function expiredShare(tag: string) {
-    const share = await w.populated.tenant.call('POST', `/api/tenants/${w.populated.tenantId}/backup-artifacts/${w.artifacts.share}/shares`, { duration: '00:00:03', reason: reason(tag) })
-    await expect.poll(async () => (await w.populated.tenant.call('GET', `/api/tenants/${w.populated.tenantId}/backup-shares/${share.id}`)).status, { timeout: 15_000 }).toBe('Expired')
+    const share = await w.populated.tenant.call('POST', `/api/tenants/${w.populated.tenantId}/backup-artifacts/${w.artifacts.share}/shares`, { durationHours: 1, reason: reason(tag) })
+    const id = String(share.id)
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error(`unexpected share id ${id}`)
+    const container = process.env.E2E_POSTGRES_CONTAINER
+    if (!container) throw new Error('E2E_POSTGRES_CONTAINER is required to expire a share')
+    execFileSync('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'backup_platform_dev', '-q', '-c', `UPDATE backup_shares SET "CreatedAtUtc" = now() - interval '2 hours', "ExpiresAtUtc" = now() - interval '1 second' WHERE "Id" = '${id}'`])
+    await expect.poll(async () => (await w.populated.tenant.call('GET', `/api/tenants/${w.populated.tenantId}/backup-shares/${id}`)).status, { timeout: 15_000 }).toBe('Expired')
     return share
   }
 

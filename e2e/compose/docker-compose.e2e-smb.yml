@@ -1,4 +1,0 @@
-services:
-  api:
-    environment:
-      - Features__smb=${E2E_FEATURE_SMB:-false}

@@ -1,4 +1,4 @@
-"""SMB scenario on the Windows VM share: backup, restore, the smb flag, account rights and unfinished-upload removal.
+"""SMB scenario on the Windows VM share: backup, restore, account rights and unfinished-upload removal.
 
 Needs: images built (docker compose -p bpe2e ... build api frontend), a published linux-x64 agent, .env.e2e,
 the win11 VM shut off, smbclient and ssh host alias virtual-win11. Run under the heavy lock:
@@ -44,15 +44,13 @@ SECONDS_HELD_OPEN = 100
 SECONDS_FOR_LATE_CLEANUP = 90
 TERMINAL = ("Succeeded", "Failed", "Cancelled", "AgentLost", "Skipped", "Paused")
 COMPOSE = ["docker", "compose", "-p", "bpe2e", "--env-file", ".env.e2e", "-f", "docker-compose.yml",
-           "-f", "e2e/compose/docker-compose.e2e-storage.yml", "-f", "e2e/compose/docker-compose.e2e-smb.yml"]
+           "-f", "e2e/compose/docker-compose.e2e-storage.yml"]
 TITLE = "SMB backup, restore and unfinished-upload removal on a Windows share"
 CRITERIA = [
     ("C1", "Host readiness is verified before the run: VM running, SSH, SMB port, encrypted share reachable"),
-    ("C2", "With the smb flag off the provider is not offered and an SMB connection is refused"),
     ("C3", "The SMB account is in no group and reaches the one share only"),
     ("C4", "A file backup to the Windows share succeeds"),
     ("C5", "The restored files have the same SHA-256 hashes as the source"),
-    ("C6", "Turning the flag off again fails closed: no new backup and no restore through the existing connection"),
     ("C7", "A killed agent leaves an unfinished upload that is removed once the paused run is cancelled and the agent is back"),
     ("C8", "After a killed agent, the run resumes, succeeds and adds only its final file to the share, with the default retry policy"),
     ("C9", "While the server still holds the earlier upload open the resumed run pauses without a second name, and succeeds once it is released"),
@@ -158,14 +156,8 @@ class Lab:
             raise RuntimeError(f"listing the share failed: {done.stdout[-300:]}")
         return parse_listing(done.stdout)
 
-    def compose(self, *arguments, smb=False):
-        return run(COMPOSE + list(arguments), env={**os.environ, "E2E_FEATURE_SMB": str(smb).lower()})
-
-    def set_flag(self, on):
-        self.compose("up", "-d", "--no-build", "api", smb=on)
-        run(["docker", "restart", "bp-frontend"])
-        api.wait_ready(180)
-        wait_for("the smb flag", lambda: requests.get(f"{api.BASE}/api/features", verify=False, timeout=10).json().get("smb") is on, 120)
+    def compose(self, *arguments):
+        return run(COMPOSE + list(arguments))
 
     def call(self, method, path, body=None, expect=(200, 201, 202, 204)):
         response = self.session.request(method, self.base + path, json=body, timeout=120,
@@ -348,14 +340,7 @@ def scenario(lab, record):
 
     connection_body = connection_request(lab)
     offered = lambda: [item["providerType"] for item in lab.get("/storage-providers")["items"]]
-    assert "smb" not in offered(), "the provider list offers smb while the flag is off"
-    refused = lab.call("POST", "/storage-connections", connection_body, expect=())
-    assert refused.status_code == 404 and refused.json()["error"] == "feature_disabled", \
-        f"an SMB connection was answered with {refused.status_code} while the flag is off"
-    record.result("C2", "PASS", "provider absent from the list and connection creation answered 404")
-
-    lab.set_flag(True)
-    assert "smb" in offered(), "the provider list does not offer smb while the flag is on"
+    assert "smb" in offered(), "the provider list does not offer smb"
     assert provisioned["groups"] in ([], None), f"the account is in groups: {provisioned['groups']}"
     assert provisioned["shareAccess"] == [f"{ACCOUNT}:Allow:Change"], f"share access is {provisioned['shareAccess']}"
     assert {"C$", "ADMIN$"} <= set(provisioned["otherShares"]), "the administrative shares were not probed"
@@ -389,28 +374,6 @@ def scenario(lab, record):
     assert got == wanted, f"restored tree differs: missing {sorted(set(wanted) - set(got))}, extra {sorted(set(got) - set(wanted))}"
     record.result("C5", "PASS", f"{len(wanted)} of {len(wanted)} restored files match by SHA-256")
 
-    lab.set_flag(False)
-    on_share = lab.listing()
-    started = lab.call("POST", f"/backup-jobs/{small}/runs", {}, expect=())
-    if started.ok:
-        ended = lab.finished(f"/backup-runs/{started.json()['id']}")
-        assert ended["status"] == "Failed", f"a backup to SMB ended {ended['status']} while the flag is off"
-        backup_outcome = f"run ended {ended['status']}"
-    else:
-        assert started.status_code == 409, f"the run request answered {started.status_code}"
-        backup_outcome = f"run request answered {started.status_code}"
-    retried = lab.call("POST", f"/backup-artifacts/{artifact['id']}/restore", lab.restore_request(agent, "refused"), expect=())
-    if retried.ok:
-        ended = lab.finished(f"/restores/{restore_id(retried)}")
-        assert ended["status"] == "Failed", f"a restore from SMB ended {ended['status']} while the flag is off"
-        restore_outcome = f"restore ended {ended['status']}"
-    else:
-        restore_outcome = f"restore request answered {retried.status_code}"
-    assert not (source / "refused").exists() or not tree(source / "refused"), "files were restored while the flag is off"
-    assert lab.listing() == on_share, "the share changed while the flag is off"
-    record.result("C6", "PASS", f"{backup_outcome}, {restore_outcome}, no file added, removed or resized on the share")
-
-    lab.set_flag(True)
     lab.call("PUT", "/upload-bandwidth/tenant", {"bytesPerSecond": THROTTLE_BYTES_PER_SECOND})
     published = lab.listing()
     cancelled_job = lab.job("smb-cancelled", ["big"], connection, agent, retry={"maxAttempts": 1})

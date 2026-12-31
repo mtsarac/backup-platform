@@ -9,11 +9,11 @@ export S5_NETWORK_PREFIX="${S5_NETWORK_PREFIX:-10.$((64 + (worktree_id / 256) % 
 export PUBLIC_HOST=localhost POSTGRES_PASSWORD=postgres
 export E2E_STATE_FILE=.state-s5.json E2E_BASE_URL="https://localhost:$FRONTEND_PORT" E2E_API_URL="https://localhost:$FRONTEND_PORT"
 export E2E_MINIO_CONTAINER="$COMPOSE_PROJECT_NAME-minio" E2E_POSTGRES_CONTAINER="$COMPOSE_PROJECT_NAME-postgres"
-DC=(docker compose -f docker-compose.yml -f e2e/compose/docker-compose.e2e-s5.yml -f e2e/compose/docker-compose.e2e-storage.yml)
+DC=(docker compose -f docker-compose.yml -f e2e/compose/docker-compose.e2e-storage.yml -f e2e/compose/docker-compose.e2e-s5.yml)
 
 case "${1:-up}" in
   env)
-    printf '%s\n' "PUBLIC_HOST=$PUBLIC_HOST" "E2E_STATE_FILE=$E2E_STATE_FILE" "E2E_BASE_URL=$E2E_BASE_URL" "E2E_API_URL=$E2E_API_URL" "E2E_MINIO_CONTAINER=$E2E_MINIO_CONTAINER" "E2E_POSTGRES_CONTAINER=$E2E_POSTGRES_CONTAINER"
+    printf '%s\n' "COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME" "PUBLIC_HOST=$PUBLIC_HOST" "FRONTEND_PORT=$FRONTEND_PORT" "FRONTEND_HTTP_PORT=$FRONTEND_HTTP_PORT" "POSTGRES_PORT=$POSTGRES_PORT" "S5_NETWORK_PREFIX=$S5_NETWORK_PREFIX" "E2E_STATE_FILE=$E2E_STATE_FILE" "E2E_BASE_URL=$E2E_BASE_URL" "E2E_API_URL=$E2E_API_URL" "E2E_MINIO_CONTAINER=$E2E_MINIO_CONTAINER" "E2E_POSTGRES_CONTAINER=$E2E_POSTGRES_CONTAINER"
     exit
     ;;
   down) exec "${DC[@]}" down -v ;;

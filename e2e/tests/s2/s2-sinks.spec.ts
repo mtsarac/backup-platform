@@ -2,7 +2,7 @@
 // - S3 BackendReadAccess against bps2-minio (wrong secret -> "Bilgileri düzelt" -> "Bağlantı çalışıyor" + re-test + edit + secret rotation)
 // - SFTP BackendRoundTrip against bps2-sftp ("Bağlantı çalışıyor")
 // - Central BackendRoundTrip probe on /platform/storage/connections ("Çalışıyor")
-// - SMB behind Features__smb=true
+// - SMB -> samba
 // - SMTP -> bps2-mailpit (recipient confirmation link, verified test email, unsubscribe link)
 // - HTTPS Webhook -> bps2-webhook (HMAC X-Backup-Signature, permanent 404 failure -> platform retry -> Sent)
 // - SMS behind Features__sms=true -> bps2-webhook/sms (validation, Bearer token secret set/clear, live delivery)
@@ -14,7 +14,6 @@ import {
   hasS2Stack,
   mailpitMessageBody,
   mailpitMessages,
-  S2_SINK_HOST,
   s2State,
   seedIsolatedTenant,
   setWebhookFailMode,
@@ -28,10 +27,11 @@ import {
 
 test.skip(!hasS2Stack(), 'Requires isolated bps2 stack; run `bash e2e/s2-stack.sh`.')
 
-const minioHost = process.env.S2_MINIO_HOST ?? 'bps2-minio'
-const sftpHost = process.env.S2_SFTP_HOST ?? 'bps2-sftp'
-const mailpitHost = process.env.S2_MAILPIT_HOST ?? 'bps2-mailpit'
-const webhookHost = process.env.S2_WEBHOOK_HOST ?? 'bps2-webhook'
+const minioHost = process.env.S2_MINIO_HOST ?? 'minio'
+const sftpHost = process.env.S2_SFTP_HOST ?? 'sftp'
+const mailpitHost = process.env.S2_MAILPIT_HOST ?? 'mailpit'
+const webhookHost = process.env.S2_WEBHOOK_HOST ?? 'webhook'
+const smbHost = process.env.S2_SMB_HOST ?? 'samba'
 const s2 = hasS2Stack() ? s2State() : null!
 let t: IsolatedTenant
 
@@ -163,7 +163,7 @@ test.describe('bps2 real storage round-trips (S3, SFTP, Central, SMB)', () => {
     expect(problems).toEqual([])
   })
 
-  test('SMB provider (behind smb feature flag): wizard validation, create, edit, rotate secret, disable/enable, delete', async ({ page }) => {
+  test('SMB provider: wizard validation, create, edit, rotate secret, disable/enable, delete', async ({ page }) => {
     test.setTimeout(60_000)
     await signTenant(page)
     const problems = watch(page)
@@ -175,7 +175,7 @@ test.describe('bps2 real storage round-trips (S3, SFTP, Central, SMB)', () => {
     await page.getByRole('button', { name: 'İleri' }).click()
     await expect(page.getByRole('button', { name: 'İleri' })).toBeDisabled()
 
-    await page.getByLabel('NAS sunucusu').fill(S2_SINK_HOST)
+    await page.getByLabel('NAS sunucusu').fill(smbHost)
     await page.getByLabel('Paylaşım adı').fill('Data')
     await page.getByLabel('Kullanıcı adı').fill('bpe2e')
     await page.getByLabel('Parola').fill('S2-smb-pass1')
@@ -183,7 +183,7 @@ test.describe('bps2 real storage round-trips (S3, SFTP, Central, SMB)', () => {
     await page.getByRole('button', { name: 'Adı değiştir' }).click()
     await page.getByRole('textbox', { name: 'Ad', exact: true }).fill(name)
     await page.getByRole('button', { name: 'Bağlantıyı oluştur ve test et' }).click()
-    await expect(page.getByText('Bağlantı kaydedildi')).toBeVisible()
+    await expect(page.getByText('Bağlantı çalışıyor')).toBeVisible()
     await page.getByRole('link', { name: 'Depolamaya dön' }).click()
 
     await page.getByRole('link', { name }).click()
@@ -195,8 +195,7 @@ test.describe('bps2 real storage round-trips (S3, SFTP, Central, SMB)', () => {
 
     await page.getByRole('tab', { name: 'Kimlik bilgisi' }).click()
     await page.getByRole('button', { name: `Kimlik bilgisini yenile - ${renamed}` }).click()
-    await page.getByRole('dialog').getByLabel('Kullanıcı adı').fill('bpe2e')
-    await page.getByRole('dialog').getByLabel('Parola').fill('S2-smb-pass2')
+    await page.getByRole('dialog').getByLabel('Parola', { exact: true }).fill('S2-smb-pass2')
     await page.getByRole('dialog').getByRole('button', { name: 'Kaydet' }).click()
     await expect(page.getByRole('dialog')).toBeHidden()
 
@@ -349,7 +348,11 @@ test.describe('bps2 real notification sinks (Mailpit SMTP, HTTPS Webhook + retry
     await page.goto(url('/platform/failed-deliveries'))
     await page.getByRole('searchbox', { name: 'Gönderim ara' }).fill(failName)
     const failedCard = page.getByRole('row').filter({ hasText: failName }).first()
-    await expect(failedCard).toContainText('http_404')
+    await expect(failedCard).toContainText('Bildirim hedefi bulunamadı')
+    await failedCard.getByRole('button', { name: /^İşlemler - / }).click()
+    await page.getByRole('menuitem', { name: 'Teknik ayrıntılar' }).click()
+    await expect(page.getByRole('dialog')).toContainText('http_404')
+    await page.keyboard.press('Escape')
 
     await setWebhookFailMode(false)
     await expect(async () => {
