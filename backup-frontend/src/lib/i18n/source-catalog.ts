@@ -1324,7 +1324,6 @@ export const sourceCatalog: Record<string, { tr: string; en: string }> = {
   "Özet ve test": {"tr":"Özet ve test","en":"Summary and test"},
   "Sunucu adresi, kullanıcı adı, sunucu anahtarı parmak izi (SHA256) ve parola ya da özel anahtar.": {"tr":"Sunucu adresi, kullanıcı adı, sunucu anahtarı parmak izi (SHA256) ve parola ya da özel anahtar.","en":"Server address, username, host key fingerprint (SHA256), and password or private key."},
   "Yedeklerin saklanacağı Google hesabı. Hesap izni açılan Google penceresinde verilir; parola burada girilmez.": {"tr":"Yedeklemelerin saklanacağı Google hesabı. Hesap izni açılan Google penceresinde verilir; parola burada girilmez.","en":"The Google account where backups will be stored. Account access is granted in the Google window that opens; you do not enter your password here."},
-  "Platform tarafından işletilir.": {"tr":"Platform tarafından işletilir.","en":"Operated by the platform."},
   "Bağlantı ekle": {"tr":"Bağlantı ekle","en":"Add connection"},
   "Bağlantı testi": {"tr":"Bağlantı testi","en":"Connection test"},
   "Google yetkilendirmesi başlatılamadı": {"tr":"Google yetkilendirmesi başlatılamadı","en":"Could not start Google authorization"},

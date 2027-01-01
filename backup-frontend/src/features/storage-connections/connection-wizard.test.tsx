@@ -95,15 +95,15 @@ beforeEach(() => {
 })
 
 describe('Storage connection wizard: providers and steps', () => {
-  it('lists Google Drive, SFTP and Yerel disk first, S3, SMB and FTP under "Diğer depolama", and central as a passive card', async () => {
+  it('lists Google Drive, SFTP and Yerel disk first and S3, SMB and FTP under "Diğer depolama", without the platform-managed central card', async () => {
     mount()
     await screen.findByRole('radio', { name: /Google Drive/ })
     const radios = screen.getAllByRole('radio').map((radio) => radio.closest('label')?.textContent ?? '')
-    expect(radios.map((label) => /Google Drive|SFTP|Yerel disk|S3|SMB|FTP|Merkezi/.exec(label)?.[0])).toEqual(['Google Drive', 'SFTP', 'Yerel disk', 'S3', 'SMB', 'FTP', 'Merkezi'])
+    expect(radios.map((label) => /Google Drive|SFTP|Yerel disk|S3|SMB|FTP|Merkezi/.exec(label)?.[0])).toEqual(['Google Drive', 'SFTP', 'Yerel disk', 'S3', 'SMB', 'FTP'])
     const other = screen.getByRole('heading', { name: 'Diğer depolama' })
     expect(other.compareDocumentPosition(screen.getByRole('radio', { name: /S3/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(other.compareDocumentPosition(screen.getByRole('radio', { name: /Yerel disk/ })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
-    expect(screen.getByRole('radio', { name: /Merkezi/ })).toBeDisabled()
+    expect(screen.queryByRole('radio', { name: /Merkezi/ })).not.toBeInTheDocument()
   })
 
   it('opens the details step when a ?provider= deep link loads on a cold cache, and Geri still returns to the picker', async () => {

@@ -40,7 +40,6 @@ const prerequisites: Record<string, string> = {
   get sftp() { return tx("Sunucu adresi, kullanıcı adı, sunucu anahtarı parmak izi (SHA256) ve parola ya da özel anahtar.") },
   get 'google-drive'() { return tx("Yedeklerin saklanacağı Google hesabı. Hesap izni açılan Google penceresinde verilir; parola burada girilmez.") },
   get local() { return tx("Yedekleme bilgisayarının diski.") },
-  get central() { return tx("Platform tarafından işletilir.") },
   get s3() { return tx("Uç nokta, bucket, bölge, erişim anahtarı ve gizli anahtar.") },
   get smb() { return tx("NAS adı, paylaşım adı, klasör, kullanıcı ve parola. Yedek klasörüne yazma izni olan ayrı bir hesap önerilir.") },
   get ftp() { return tx("Sunucu adresi, bağlantı noktası, kullanıcı, parola, klasör ve şifreleme. FTPS varsayılandır.") },
@@ -63,15 +62,15 @@ function ProviderCard({ provider, connections, value, onChange }: { provider: Pr
 function ProviderStep({ providers, connections, value, onChange }: { providers: readonly ProviderDescriptor[]; connections: readonly ConnectionView[]; value: string; onChange: (providerType: string) => void }) {
   useLanguage()
   const main = mainProviders.flatMap((type) => providers.filter((provider) => provider.providerType === type))
-  const other = [...otherProviders, ...providers.map((provider) => provider.providerType).filter((type) => !mainProviders.includes(type) && !otherProviders.includes(type) && type !== 'central'), 'central']
+  const other = [...otherProviders, ...providers.map((provider) => provider.providerType).filter((type) => !mainProviders.includes(type) && !otherProviders.includes(type) && type !== 'central')]
     .flatMap((type) => providers.filter((provider) => provider.providerType === type))
   const card = (provider: ProviderDescriptor) => <ProviderCard key={provider.providerType} provider={provider} connections={connections} value={value} onChange={onChange} />
   return <fieldset className="space-y-4">
     <legend className="sr-only">{tx("Depolama sağlayıcısı")}</legend>
-    <ul className="grid gap-3 md:grid-cols-2">{main.map(card)}</ul>
+    <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{main.map(card)}</ul>
     {other.length > 0 && <div className="space-y-3">
       <h3 className="text-sm font-semibold text-foreground">{tx("Diğer depolama")}</h3>
-      <ul className="grid gap-3 md:grid-cols-2">{other.map(card)}</ul>
+      <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{other.map(card)}</ul>
     </div>}
   </fieldset>
 }
@@ -223,7 +222,7 @@ function ConnectionWizardForm() {
     <form onSubmit={submit} noValidate className="space-y-5">
       <Stepper steps={stepLabels(Boolean(google))} current={stepIndex} />
       <Section title={title} headingRef={headingRef}>
-        <div className="max-w-2xl space-y-5">
+        <div className={step === 'provider' ? 'max-w-2xl space-y-5 xl:max-w-[960px]' : 'max-w-2xl space-y-5'}>
           <QueryState isPending={providers.isPending || connections.isPending} error={providers.error ?? connections.error}>
             {step === 'provider' && <ProviderStep providers={creatable} connections={connections.data?.items ?? []} value={chosen} onChange={choose} />}
             {step === 'details' && provider && (google

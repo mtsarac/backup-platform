@@ -63,7 +63,7 @@ test.describe('storage wizard validation & feature flags', () => {
     await page.goto(`${base}/connections/new`)
     await expect(page.getByRole('button', { name: 'İleri' })).toBeDisabled()
     await expect(page.getByRole('radio', { name: /SMB/i })).toHaveCount(0)
-    await expect(page.getByRole('radio', { name: /Merkezi depolama/ })).toBeDisabled()
+    await expect(page.getByRole('radio', { name: /Merkezi depolama/ })).toHaveCount(0)
     await page.getByRole('link', { name: 'Vazgeç' }).click()
     await expect(page).toHaveURL(new RegExp(`${base}$`))
     expect(problems).toEqual([])
