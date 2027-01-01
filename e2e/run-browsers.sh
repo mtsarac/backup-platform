@@ -20,6 +20,19 @@ for b in "${browsers[@]}"; do
 done
 cd ..
 failed=0
+printf '\n=== starting Setup stack ===\n'
+for b in "${browsers[@]}"; do
+  if bash e2e/setup-stack.sh; then
+    printf '\n=== Setup on %s ===\n' "$b"
+    if ! (cd e2e && env PUBLIC_HOST=localhost E2E_STATE_FILE=.state-setup.json E2E_BASE_URL=https://localhost:6373 E2E_API_URL=https://localhost:6373 bunx playwright test --project="$b" tests/setup); then
+      printf 'FAILED: Setup on %s\n' "$b"
+      failed=1
+    fi
+    bash e2e/setup-stack.sh down || failed=1
+  else
+    failed=1
+  fi
+done
 printf '\n=== starting S1 stack ===\n'
 bash e2e/auth-stack.sh || failed=1
 if [[ $failed -eq 0 ]]; then

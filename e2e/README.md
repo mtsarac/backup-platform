@@ -12,7 +12,7 @@ Playwright browser tests never run automatically in GitHub Actions. Run them loc
 bash e2e/run-browsers.sh
 ```
 
-With no arguments the command runs every slice that CI used to run (S1 auth stack, S2 stack, S2-sinks stack, S5 stack) on all three browser projects: `chromium`, `firefox`, `webkit`. Stacks come up and down one at a time; results are printed per slice and browser, and the command exits nonzero if any run fails. Prerequisites: Docker, Bun, and a system Chromium at `/usr/bin/chromium` (override with `CHROMIUM_PATH`); Firefox and WebKit builds are downloaded by the script on first use.
+With no arguments the command runs every slice that CI used to run (Setup stack, S1 auth stack, S2 stack, S2-sinks stack, S5 stack) on all three browser projects: `chromium`, `firefox`, `webkit`. Stacks come up and down one at a time; results are printed per slice and browser, and the command exits nonzero if any run fails. Prerequisites: Docker, Bun, and a system Chromium at `/usr/bin/chromium` (override with `CHROMIUM_PATH`); Firefox and WebKit builds are downloaded by the script on first use.
 
 Pick one browser by passing it as an argument:
 

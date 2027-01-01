@@ -82,6 +82,7 @@ jobs:
         working-directory: e2e
         run: bun run test --project=chromium tests/s2/pages.spec.ts tests/s2/platform.spec.ts tests/s2/settings.spec.ts tests/s2/recovery-file.spec.ts
       - name: Playwright S2 sinks
+        if: matrix.slice == 'S2-sinks'
         working-directory: e2e
         run: bun run test --project=chromium tests/s2/s2-sinks.spec.ts tests/s2/storage.spec.ts
       - name: Playwright S5
