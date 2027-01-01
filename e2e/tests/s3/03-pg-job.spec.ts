@@ -70,7 +70,7 @@ test('job wizard creates a PostgreSQL job from discovery', async ({ page }) => {
   await page.goto(tenantPath(tenantId, 'agents/databases'))
   await page.getByRole('link', { name: /PostgreSQL/ }).first().click()
   await page.getByRole('searchbox', { name: 'Veritabanı ara' }).fill(sourceDb)
-  await expect(page.getByText('Tarama sürüyor')).toHaveCount(0, { timeout: 90_000 })
+  await expect.poll(async () => (await tenant.call('GET', `/api/tenants/${tenantId}/discovery/agents`)).items.every((item: { scanState: string }) => item.scanState === 'Idle') && await page.getByText('Tarama sürüyor').count() === 0, { timeout: 90_000, intervals: [500] }).toBe(true)
   const dbRow = page.getByRole('row', { name: new RegExp(`^${sourceDb}\\b`) })
   await expect(dbRow.getByRole('checkbox')).toBeEnabled({ timeout: 60_000 })
   await dbRow.getByRole('checkbox').check()

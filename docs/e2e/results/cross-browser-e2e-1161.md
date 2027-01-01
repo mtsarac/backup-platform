@@ -28,9 +28,9 @@
 | C2 | PASS | All stacks were built from 14fb4ff65; each browser used a fresh project with empty volumes in order Chromium, Firefox, WebKit. |
 | C3 | PASS | All slices ran to completion in all three browsers with zero retries; counts and durations are in the matrix below. |
 | C4 | PASS | S4 mobile screens and the file restore detail passed in Chromium, Firefox and WebKit on 14fb4ff65; no horizontal overflow. |
-| C5 | PASS | Failures are classified below; spec fixes were limited to timing waits, download save paths for remote browsers and explicit browser-bound skips with reasons; no product code changed. |
+| C5 | PASS | Failures are classified below; spec fixes were limited to timing waits, download save paths for remote browsers and explicit browser-bound annotations or skips with reasons; no product code changed. |
 | C6 | FAIL | Chromium 53 passed, 1 failed in 11.5m and WebKit 53 passed, 1 failed in 11.9m on `with one replica missing the other still serves a bit-identical download`; the browser showed DirectPathUnavailable. Firefox passed 54 of 54 in 10.8m. See Product faults below. |
-| C7 | PASS | Skip reasons are listed below: passkey virtual authenticator in Firefox and WebKit, Google Drive OAuth environment, lab WebRTC direct path, and the Firefox axe-core content crash. |
+| C7 | PASS | Skip reasons are listed below: passkey virtual authenticator in Firefox and WebKit, Google Drive OAuth environment, and the lab WebRTC direct path. Firefox axe-core checks are omitted per check with a browser-bound annotation, not as silently skipped tests. |
 | C8 | PASS | Both VMs shut off; no `bp1161*` containers, volumes, networks or images, no SSH tunnels, agent services and run folders removed on both VMs. |
 | C9 | PASS | This record passes the lab record validator and is committed with the run changes. |
 
@@ -51,7 +51,7 @@
 | Firefox | S2 sinks | 17 | 0 | 1 (same Google Drive OAuth skip) | 1.5m |
 | WebKit | S2 sinks | 17 | 0 | 1 (same Google Drive OAuth skip) | 1.8m |
 | Chromium | S3 | 37 | 0 | 1 (WebRTC direct lab path #277) | 11.2m |
-| Firefox | S3 | 36 | 0 | 2 (WebRTC direct lab path #277; axe-core Firefox crash on pending enrollment page) | 11.9m |
+| Firefox | S3 | 37 | 0 | 1 (WebRTC direct lab path #277) | 11.9m |
 | WebKit | S3 | 37 | 0 | 1 (WebRTC direct lab path #277) | 11.7m |
 | Chromium | S4 | 18 | 0 | 1 (S4_DIRECT_DOWNLOAD WebRTC direct path #277) | 9.7m |
 | Firefox | S4 | 18 | 0 | 1 (same S4_DIRECT_DOWNLOAD skip) | 11.0m |
@@ -65,11 +65,17 @@
 | Kind | Failure | Evidence |
 |------|---------|----------|
 | Product fault | S5 `with one replica missing the other still serves a bit-identical download` fails in Chromium and WebKit with DirectPathUnavailable; Firefox passes. | Repeated in Chromium and WebKit on fresh stacks; 53 passed and 1 failed each; Firefox 54 passed. |
-| Test timing | S3 discovery database checkbox clicked while the auto rescan status spinner was active; the click landed during the table re-render and was lost by the action, not by product selection state. | With a wait for the scan status to disappear (no retry, no force), Chromium, Firefox and WebKit pass the complete S3 slice. |
-| Browser-bound spec | S1 TOTP and S3 pending enrollment axe checks crash the Playwright Firefox content process; the TOTP screen flow works in Firefox when those axe calls are omitted. | Firefox S1 passes 101 tests with the two TOTP axe calls omitted; the TOTP screen steps all pass; S3 07 pending enrollment axe test skipped for Firefox with reason. |
+| Test timing | S3 discovery database checkbox clicked while the auto rescan status spinner was active; the click landed during the table re-render and was lost by the action, not by product selection state. | With a wait for the backend discovery scan state to be Idle and the scan status text to be absent (no retry, no force), Chromium 03-pg-job passes 9 of 9 and the complete S3 slice passes in Chromium, Firefox and WebKit. |
+| Browser-bound spec | S1 TOTP and S3 pending enrollment axe checks crash the Playwright Firefox content process; the TOTP screen flow works in Firefox when those axe calls are omitted. | Firefox S1 passes 101 tests with the two TOTP axe calls omitted; S3 pending enrollment keeps navigation and Revoke button visibility checks in Firefox and omits only the axe call with the browser-bound annotation; Firefox S3 counts corrected to 37 passed, 1 skipped. |
 | Browser-bound spec | 11 S1 passkey tests in Firefox and WebKit need the Chromium-only virtual WebAuthn authenticator. | `passkeys.spec.ts` 9 tests and `z-throttle.spec.ts` 2 tests skip with `virtual authenticator requires Chromium`. |
 | Environment | S2 sinks Google Drive OAuth test and the WebRTC direct lab tests (#277) are environment-gated; no product change. | 1 skip in S2 sinks and 1 skip in S3/S4 per browser. |
 | Support fix | S4 Chromium run before the tree checkbox locator fix failed with a strict mode violation on duplicate checkboxes; fixed to select the single matching tree checkbox without `first()`. | S4 passes 18 tests in all three browsers on the fixed locator. |
+
+## Review follow-up targeted reruns
+
+- `e2e/tests/s1/z-throttle.spec.ts` in Chromium on a fresh auth stack: 9 passed, including both in-page login loops asserting five 401 failed-login statuses and the passkey step-up asserting the temporary-lockout message.
+- `e2e/tests/s3/07-screens-checklist.spec.ts` pending-token test in Firefox on a fresh S3 stack: 1 passed with navigation and Revoke button visible, axe call omitted by annotation.
+- `e2e/tests/s3/03-pg-job.spec.ts` in Chromium on a fresh S3 stack: 9 passed with the certain backend-idle and UI scan-status wait.
 
 ## Product faults
 

@@ -11,6 +11,7 @@ test.afterAll(() => {
 
 const LOCKOUT_TEXT = /Çok fazla başarısız deneme/
 const RETRY_TEXT = /\d+ saniye sonra tekrar deneyin/
+const TEMPORARY_LOCKOUT_TEXT = 'Çok fazla başarısız deneme; bu işlem geçici olarak kilitlendi. Biraz bekleyip yeniden deneyin.'
 
 test('password sign-in throttle (#243): 5 failures lock with Retry-After, ignore client X-Forwarded-For spoofing, and unlock after window', async ({ page, browser }) => {
   test.setTimeout(60_000)
@@ -189,16 +190,20 @@ test('security dialog explains an active login IP limit (#267)', async ({ page }
   await signIn(page, user.login, user.password)
   await page.waitForURL(/\/tenants\//)
 
-  await page.evaluate(async () => {
+  const loginStatuses = await page.evaluate(async () => {
+    const statuses: number[] = []
     for (let i = 0; i < 5; i++) {
       const csrf = await (await fetch('/api/auth/antiforgery')).json()
-      await fetch('/api/auth/login', {
+      const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', [csrf.headerName]: csrf.requestToken },
         body: JSON.stringify({ loginIdentifier: `other-${i}`, password: 'definitely-wrong-password' }),
       })
+      statuses.push(response.status)
     }
+    return statuses
   })
+  expect(loginStatuses).toEqual([401, 401, 401, 401, 401])
 
   await page.goto('/account/security')
   await page.getByRole('button', { name: 'TOTP Etkinleştir' }).click()
@@ -219,21 +224,26 @@ test('passkey step-up under an active login throttle reports temporary lockout i
   await page.waitForURL(/\/tenants\//)
 
   // Trip the per-IP login throttle from another anonymous session
-  await page.evaluate(async () => {
+  const loginStatuses = await page.evaluate(async () => {
+    const statuses: number[] = []
     for (let i = 0; i < 5; i++) {
       const csrf = await (await fetch('/api/auth/antiforgery')).json()
-      await fetch('/api/auth/login', {
+      const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', [csrf.headerName]: csrf.requestToken },
         body: JSON.stringify({ loginIdentifier: `other-${i}`, password: 'definitely-wrong-password' }),
       })
+      statuses.push(response.status)
     }
+    return statuses
   })
+  expect(loginStatuses).toEqual([401, 401, 401, 401, 401])
 
   await page.goto('/account/passkeys')
   await page.getByRole('button', { name: 'Geçiş anahtarı ekle' }).click()
   await page.getByLabel('Geçiş anahtarı adı').fill('Throttled key')
   await page.getByLabel('Mevcut şifreniz').fill(u.password)
   await page.getByRole('button', { name: 'Kaydet' }).click()
+  await expect(page.locator('form').getByRole('alert')).toContainText(TEMPORARY_LOCKOUT_TEXT)
   await expect(page.locator('form').getByRole('alert')).not.toContainText('Parola geçersiz')
 })
