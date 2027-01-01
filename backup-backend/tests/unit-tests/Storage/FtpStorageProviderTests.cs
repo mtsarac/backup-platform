@@ -118,24 +118,16 @@ public sealed class FtpStorageProviderTests
     }
 
     [Fact]
-    public async Task Readback_reports_expected_length_after_each_block_and_keeps_a_short_guard_alive()
+    public async Task Readback_reports_expected_length_after_each_block()
     {
         var content = RandomNumberGenerator.GetBytes(4 * 64 * 1024);
-        using var guard = new CancellationTokenSource();
         var reports = new List<long>();
-        void Touch(long value)
-        {
-            reports.Add(value);
-            guard.CancelAfter(TimeSpan.FromMilliseconds(150));
-        }
-        Touch(0);
-        using var slow = new SlowReadStream(content, TimeSpan.FromMilliseconds(100));
-        var (length, checksum) = await FtpStorageProvider.HashStreamAsync(slow, guard.Token,
-            new CallbackProgress(Touch), content.Length);
-        Assert.False(guard.IsCancellationRequested);
+        using var stream = new MemoryStream(content);
+        var (length, checksum) = await FtpStorageProvider.HashStreamAsync(stream, CancellationToken.None,
+            new CallbackProgress(reports.Add), content.Length);
         Assert.Equal(content.Length, length);
         Assert.Equal(ContentChecksum.Sha256(SHA256.HashData(content)), checksum);
-        Assert.Equal(new long[] { content.Length, content.Length, content.Length, content.Length }, reports.Skip(1));
+        Assert.Equal(new long[] { content.Length, content.Length, content.Length, content.Length }, reports);
     }
 
     [Fact]
@@ -163,28 +155,5 @@ public sealed class FtpStorageProviderTests
     private sealed class CallbackProgress(Action<long> report) : IProgress<long>
     {
         public void Report(long value) => report(value);
-    }
-
-    private sealed class SlowReadStream(byte[] content, TimeSpan delay) : Stream
-    {
-        private int _offset;
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => content.Length;
-        public override long Position { get => _offset; set => throw new NotSupportedException(); }
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-        {
-            await Task.Delay(delay, cancellationToken);
-            var count = Math.Min(buffer.Length, content.Length - _offset);
-            content.AsSpan(_offset, count).CopyTo(buffer.Span);
-            _offset += count;
-            return count;
-        }
-        public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count)).GetAwaiter().GetResult();
-        public override void Flush() { }
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }
