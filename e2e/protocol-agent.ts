@@ -41,6 +41,16 @@ export async function enrollAgent(t: S5Tenant, hostName: string): Promise<Protoc
   return { agentId: e.agentId, hostName, ctx, headers }
 }
 
+export async function heartbeatAgent(agent: ProtocolAgent): Promise<void> {
+  const canonical = CAPS.map((c) => `${c.length}:${c};9:Supported;0;\n`).join('')
+  const capabilityRevision = 'c1-' + createHash('sha256').update(canonical).digest('hex').slice(0, 48)
+  const response = await agent.ctx.post('/api/agent/heartbeat', {
+    headers: agent.headers,
+    data: { agentVersion: '1.2.3', platform: 'linux', capabilityRevision },
+  })
+  if (!response.ok()) throw new Error(`heartbeat -> ${response.status()} ${await response.text()}`)
+}
+
 export async function createJob(t: S5Tenant, agent: ProtocolAgent, name: string): Promise<string> {
   const { id: storageConnectionId } = await t.tenant.call('POST', `/api/tenants/${t.tenantId}/storage-connections`, {
     providerType: 'local', name, ownership: 'TenantManaged', configuration: { volume: LOCAL_VOLUME, agentId: agent.agentId },

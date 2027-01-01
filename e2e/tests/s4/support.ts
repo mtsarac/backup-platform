@@ -239,8 +239,7 @@ export async function createFileJobViaWizard(page: Page, active: Active, name: s
   await page.getByRole('button', { name: 'Aç: s4-source klasörü' }).click()
   const tree = page.getByRole('tree', { name: 'Dosya ve klasörler' })
   for (const item of typeof file === 'string' ? [file] : file) {
-    const row = tree.getByRole('treeitem').filter({ has: page.getByText(item, { exact: true }) })
-    await row.locator('input[type="checkbox"]:not([aria-label])').check({ timeout: 60_000 })
+    await tree.getByRole('checkbox', { name: item, exact: true }).and(tree.locator('input[type="checkbox"]:not([aria-label])')).check({ timeout: 60_000 })
   }
   for (let i = 0; i < 8 && !(await page.getByRole('heading', { name: /Adım 4 \/ 4/ }).isVisible()); i++) {
     await page.getByRole('button', { name: 'İleri' }).click()

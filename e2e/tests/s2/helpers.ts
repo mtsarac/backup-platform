@@ -13,7 +13,10 @@ export const uniq = (what: string) => `e2e-s2-${what}-${rand()}`
 
 const s2StateUrl = new URL('../../.state-s2.json', import.meta.url)
 export const hasS2Stack = () => existsSync(s2StateUrl)
-export const s2State = (): State => JSON.parse(readFileSync(s2StateUrl, 'utf8'))
+export const s2State = (): State => {
+  const value = JSON.parse(readFileSync(s2StateUrl, 'utf8')) as State
+  return process.env.E2E_BROWSER_BASE_URL ? { ...value, baseUrl: process.env.E2E_BROWSER_BASE_URL } : value
+}
 
 type Cookies = Parameters<BrowserContext['addCookies']>[0]
 const sessions = new Map<string, Promise<Cookies>>()
@@ -41,7 +44,11 @@ function sessionCookies(account: Account, targetApiUrl = apiUrl) {
 }
 
 export async function signInAs(page: Page, account: Account, opts: { baseUrl?: string; apiUrl?: string } = {}) {
-  await page.context().addCookies(await sessionCookies(account, opts.apiUrl ?? apiUrl))
+  const cookies = await sessionCookies(account, opts.apiUrl ?? apiUrl)
+  const browserBase = process.env.E2E_BROWSER_BASE_URL
+  await page.context().addCookies(browserBase
+    ? cookies.map(cookie => ({ name: cookie.name, value: cookie.value, secure: cookie.secure, httpOnly: cookie.httpOnly, sameSite: cookie.sameSite, expires: cookie.expires, url: browserBase }))
+    : cookies)
   await page.goto(opts.baseUrl ? `${opts.baseUrl}/` : '/')
 }
 

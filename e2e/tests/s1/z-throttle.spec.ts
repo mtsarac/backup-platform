@@ -1,5 +1,4 @@
-import { expect, request, test } from '@playwright/test'
-import { apiUrl } from '../../api'
+import { expect, test } from '@playwright/test'
 import { axeViolations, isIsolatedStack, ISOLATED_SKIP, mailTo, newTotpUser, newUser, platformApi, resetIsolatedThrottle, s, signIn, totp, virtualAuthenticator } from './helpers'
 
 test.beforeEach(() => {
@@ -190,15 +189,16 @@ test('security dialog explains an active login IP limit (#267)', async ({ page }
   await signIn(page, user.login, user.password)
   await page.waitForURL(/\/tenants\//)
 
-  const anon = await request.newContext({ baseURL: apiUrl, ignoreHTTPSErrors: true })
-  for (let i = 0; i < 5; i++) {
-    const csrf = await (await anon.get('/api/auth/antiforgery')).json()
-    await anon.post('/api/auth/login', {
-      headers: { [csrf.headerName]: csrf.requestToken },
-      data: { loginIdentifier: `other-${i}`, password: 'definitely-wrong-password' },
-    })
-  }
-  await anon.dispose()
+  await page.evaluate(async () => {
+    for (let i = 0; i < 5; i++) {
+      const csrf = await (await fetch('/api/auth/antiforgery')).json()
+      await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', [csrf.headerName]: csrf.requestToken },
+        body: JSON.stringify({ loginIdentifier: `other-${i}`, password: 'definitely-wrong-password' }),
+      })
+    }
+  })
 
   await page.goto('/account/security')
   await page.getByRole('button', { name: 'TOTP Etkinleştir' }).click()
@@ -219,15 +219,16 @@ test('passkey step-up under an active login throttle reports temporary lockout i
   await page.waitForURL(/\/tenants\//)
 
   // Trip the per-IP login throttle from another anonymous session
-  const anon = await request.newContext({ baseURL: apiUrl, ignoreHTTPSErrors: true })
-  for (let i = 0; i < 5; i++) {
-    const csrf = await (await anon.get('/api/auth/antiforgery')).json()
-    await anon.post('/api/auth/login', {
-      headers: { [csrf.headerName]: csrf.requestToken },
-      data: { loginIdentifier: `other-${i}`, password: 'definitely-wrong-password' },
-    })
-  }
-  await anon.dispose()
+  await page.evaluate(async () => {
+    for (let i = 0; i < 5; i++) {
+      const csrf = await (await fetch('/api/auth/antiforgery')).json()
+      await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', [csrf.headerName]: csrf.requestToken },
+        body: JSON.stringify({ loginIdentifier: `other-${i}`, password: 'definitely-wrong-password' }),
+      })
+    }
+  })
 
   await page.goto('/account/passkeys')
   await page.getByRole('button', { name: 'Geçiş anahtarı ekle' }).click()
