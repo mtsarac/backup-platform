@@ -19,7 +19,7 @@ class FakePeer {
   createDataChannel() { return this.channel }
   async createOffer() { return { type: 'offer', sdp: 'offer' } }
   async setLocalDescription() {}
-  async setRemoteDescription() {}
+  setRemoteDescription = vi.fn(async (_answer: RTCSessionDescriptionInit) => {})
   close = vi.fn()
 }
 const bytes = new Uint8Array([1, 2, 3, 4])
@@ -59,6 +59,30 @@ describe('direct browser disk publication', () => {
     expect(writer.abort).not.toHaveBeenCalled()
     expect(FakePeer.current.config.iceServers?.every(server => !JSON.stringify(server).includes('turn:'))).toBe(true)
     expect(vi.mocked(apiRequest).mock.calls.every(([, options]) => !JSON.stringify(options).includes('AQIDBA=='))).toBe(true)
+  })
+
+  it('saves from the replacement copy even when its answer takes two agent polls', async () => {
+    vi.useFakeTimers()
+    try {
+      const startedAt = Date.now()
+      vi.mocked(apiRequest).mockImplementation(async () => ({ sdp: Date.now() - startedAt < 55_000 ? null : 'replacement answer' }))
+      const writer = { write: vi.fn(async () => {}), close: vi.fn(async () => {}), abort: vi.fn(async () => {}) }
+      const run = receiveDirectDownload(session, { createWritable: async () => writer as unknown as FileSystemWritableFileStream }, new AbortController().signal)
+      void run.catch(() => {})
+      await vi.advanceTimersByTimeAsync(55_000)
+      const peer = FakePeer.current
+      expect(peer.setRemoteDescription).toHaveBeenCalledWith({ type: 'answer', sdp: 'replacement answer' })
+      peer.channel.onmessage!({ data: JSON.stringify({ sizeBytes: bytes.length, checksum: session.checksum }) })
+      peer.channel.onmessage!({ data: bytes.buffer })
+      peer.channel.onmessage!({ data: 'done' })
+      await vi.advanceTimersByTimeAsync(0)
+      peer.channel.onclose!()
+      await run
+      expect(writer.close).toHaveBeenCalledOnce()
+      expect(writer.abort).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('stays successful when the agent closes the peer right after the saved acknowledgement (error event, then close)', async () => {

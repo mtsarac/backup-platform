@@ -179,9 +179,9 @@ public static class DownloadEndpoints
             var session = await service.GetOwnedAsync(tenant.TenantId!, artifactId, sessionId, user.UserId!.Value, cancellationToken);
             if (session is null) return Results.NotFound();
             if (session.AgentId is not null) return await signals.BrowserAsync(http, session);
-            if (!HttpMethods.IsGet(http.Request.Method)) return Results.BadRequest();
             if (http.Request.Headers.ContainsKey("X-Download-Signal"))
                 return Results.Ok(new DownloadSignal(null));
+            if (!HttpMethods.IsGet(http.Request.Method)) return Results.BadRequest();
             if (session.State != DownloadState.Ready) return Results.Conflict(new { error = session.FailureCode ?? "download_not_ready" });
             return new NativeDownloadResult(session, streamer);
         }
