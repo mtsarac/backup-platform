@@ -1932,7 +1932,8 @@ describe('ready restore folder result', () => {
 
   it('shows the folder and the Linux copy line in Turkish and English without a warning tone', async () => {
     const { container } = renderWithClient(detail, detailUrl)
-    expect(await screen.findByText(`Dosyalar şu klasörde: ${folder}`)).toBeInTheDocument()
+    const folderNotice = await screen.findByText(`Dosyalar şu klasörde: ${folder}`)
+    expect(folderNotice).toHaveClass('wrap-anywhere')
     expect(screen.getByText(`sudo cp -r --preserve=timestamps "${folder}/." "<target>"`)).toBeInTheDocument()
     expect(screen.getByText('Kopyalanan dosyaların sahibi root olur; gerekirse sahibini değiştirin.')).toBeInTheDocument()
     expect(screen.queryByText(/Geri yükleme sırasında uyarılar bildirildi/)).not.toBeInTheDocument()
