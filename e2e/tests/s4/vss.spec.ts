@@ -1,6 +1,5 @@
-import { spawn } from 'node:child_process'
 import { expect, test } from '@playwright/test'
-import { activeAgent, createFileJobViaWizard, quote, readyRestoreFolder, signIn, sourceDirectory, watchErrors, windows } from './support'
+import { activeAgent, createFileJobViaWizard, expectRestoreSucceeded, fileHash, lockRemoteFile, quote, readyRestoreFolder, signIn, sourceDirectory, watchErrors, windows } from './support'
 
 test('VSS backs up and restores an exclusively locked Windows file', async ({ page }) => {
   test.setTimeout(240_000)
@@ -14,15 +13,9 @@ test('VSS backs up and restores an exclusively locked Windows file', async ({ pa
     if (-not (Get-LocalGroupMember 'Backup Operators' | Where-Object Name -eq 'NT SERVICE\\BackupAgent')) { Add-LocalGroupMember 'Backup Operators' 'NT SERVICE\\BackupAgent' }
     Restart-Service BackupAgent
     [IO.File]::WriteAllText(${quote(path)}, 'VSS locked file fixture')`)
-  const pidPath = `${path}.pid`
-  const locker = `$f=[IO.File]::Open(${quote(path)},'Open','ReadWrite','None'); try { [IO.File]::WriteAllText(${quote(pidPath)}, "$PID"); Start-Sleep -Seconds 600 } finally { $f.Dispose() }`
-  const process = spawn('ssh', ['-o', 'BatchMode=yes', 'virtual-win11', 'powershell', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(locker, 'utf16le').toString('base64')], { stdio: 'ignore' })
   let readyFolder = ''
+  const lock = await lockRemoteFile(path)
   try {
-    await expect(async () => {
-      const locked = await windows(`if (-not (Test-Path ${quote(pidPath)})) { throw 'Locker not ready' }; try { $f=[IO.File]::Open(${quote(path)},'Open','ReadWrite','None'); $f.Dispose(); 'unlocked' } catch { 'locked' }`)
-      expect(locked.trim()).toBe('locked')
-    }).toPass({ timeout: 15_000 })
     await signIn(page, active)
     const errors = watchErrors(page)
     const name = `e2e-s4-vss-${Date.now()}`
@@ -36,16 +29,15 @@ test('VSS backs up and restores an exclusively locked Windows file', async ({ pa
     await page.getByRole('button', { name: 'Devam et →' }).click()
     await page.getByRole('button', { name: 'Devam et →' }).click()
     await page.getByRole('button', { name: 'Dosyaları geri yükle' }).click({ timeout: 90_000 })
-    await expect(page.getByText('Başarılı', { exact: true }).first()).toBeVisible({ timeout: 90_000 })
+    await expectRestoreSucceeded(page, 90_000)
     readyFolder = await readyRestoreFolder(page)
     expect(errors).toEqual([])
   } finally {
-    await windows(`if (Test-Path ${quote(pidPath)}) { Stop-Process -Id ([int](Get-Content ${quote(pidPath)})); Remove-Item ${quote(pidPath)} }`)
-    process.kill()
+    await lock.release()
   }
   await expect(async () => {
     const unlocked = await windows(`$f=[IO.File]::Open(${quote(path)},'Open','ReadWrite','None'); $f.Dispose(); 'unlocked'`)
     expect(unlocked.trim()).toBe('unlocked')
   }).toPass({ timeout: 15_000 })
-  await windows(`$a=Get-FileHash ${quote(path)} -Algorithm SHA256; $b=Get-FileHash ${quote(`${readyFolder}\\${file}`)} -Algorithm SHA256; if ($a.Hash -ne $b.Hash) { throw 'SHA-256 mismatch' }`)
+  expect(await fileHash(`${readyFolder}\\${file}`)).toBe(await fileHash(path))
 })

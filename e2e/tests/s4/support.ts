@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { promisify } from 'node:util'
@@ -16,7 +16,7 @@ export type DbCredential = { user: string; password: string; port: number }
 /** Runs PowerShell on the Windows VM; never echoes the script, which may carry credentials. */
 export async function windows(script: string): Promise<string> {
   try {
-    const { stdout } = await run('ssh', ['-o', 'BatchMode=yes', 'virtual-win11', 'powershell', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(`$ErrorActionPreference='Stop'; ${script}`, 'utf16le').toString('base64')], { timeout: 90_000 })
+    const { stdout } = await run('ssh', ['-o', 'BatchMode=yes', 'virtual-win11', 'powershell', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(`$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; ${script}`, 'utf16le').toString('base64')], { timeout: 90_000 })
     return stdout
   } catch { throw new Error('Windows VM command failed; inspect the VM without exposing credentials') }
 }
@@ -54,10 +54,47 @@ export async function dbCredential(engine: 'postgresql' | 'mssql'): Promise<DbCr
   return { user: value.user, password: value.password, port: value.port }
 }
 
+export async function expectRestoreSucceeded(page: Page, timeout = 180_000): Promise<void> {
+  await expect(page.locator('header [data-slot="page-meta"]')).toContainText('Başarılı', { timeout })
+}
+
 export async function readyRestoreFolder(page: Page): Promise<string> {
   const notice = page.getByText(/^Dosyalar şu klasörde: /)
   await expect(notice).toBeVisible({ timeout: 30_000 })
-  return (await notice.textContent())!.replace('Dosyalar şu klasörde: ', '').trim()
+  const match = (await notice.textContent())?.match(/^Dosyalar şu klasörde: (.+)$/)
+  if (!match) throw new Error('Ready restore folder notice is missing a path')
+  return match[1]!.trim()
+}
+
+export async function fileHash(path: string): Promise<string> {
+  const output = await windows(`(Get-FileHash ${quote(path)} -Algorithm SHA256).Hash`)
+  const hash = output.split(/\s+/).find(part => /^[0-9A-Fa-f]{64}$/.test(part))
+  if (!hash) throw new Error(`No SHA-256 hash returned for ${path}`)
+  return hash.toUpperCase()
+}
+
+export async function lockRemoteFile(path: string): Promise<{ release: () => Promise<void> }> {
+  const pidPath = `${path}.pid`
+  const locker = `$f=[IO.File]::Open(${quote(path)},'Open','ReadWrite','None'); try { [IO.File]::WriteAllText(${quote(pidPath)}, "$PID"); Start-Sleep -Seconds 600 } finally { $f.Dispose() }`
+  const process = spawn('ssh', ['-o', 'BatchMode=yes', 'virtual-win11', 'powershell', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(locker, 'utf16le').toString('base64')], { stdio: 'ignore' })
+  try {
+    await expect(async () => {
+      const state = await windows(`if (-not (Test-Path ${quote(pidPath)})) { throw 'Locker not ready' }; try { $f=[IO.File]::Open(${quote(path)},'Open','ReadWrite','None'); $f.Dispose(); 'unlocked' } catch { 'locked' }`)
+      expect(state.trim()).toBe('locked')
+    }).toPass({ timeout: 15_000 })
+  } catch (error) {
+    process.kill()
+    throw error
+  }
+  return {
+    async release() {
+      try {
+        await windows(`if (Test-Path ${quote(pidPath)}) { Stop-Process -Id ([int](Get-Content ${quote(pidPath)})); Remove-Item ${quote(pidPath)} }`)
+      } finally {
+        process.kill()
+      }
+    },
+  }
 }
 
 export async function signIn(page: Page, active: Active) {

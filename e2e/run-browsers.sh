@@ -20,7 +20,11 @@ for b in "${browsers[@]}"; do
 done
 cd ..
 failed=0
-mapfile -t setup_env < <(bash e2e/setup-stack.sh env)
+if ! setup_env_output=$(bash e2e/setup-stack.sh env); then
+  printf 'setup-stack.sh env failed\n' >&2
+  exit 1
+fi
+mapfile -t setup_env <<< "$setup_env_output"
 printf '\n=== starting Setup stack ===\n'
 for b in "${browsers[@]}"; do
   if bash e2e/setup-stack.sh; then

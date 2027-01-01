@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { activeAgent, createFixtureDatabase, dbCredential, discoverConfigureAndRun, dropDatabase, signIn, sql, watchErrors } from './support'
+import { activeAgent, createFixtureDatabase, dbCredential, discoverConfigureAndRun, dropDatabase, expectRestoreSucceeded, signIn, sql, watchErrors } from './support'
 
 const engines = ['postgresql', 'mssql'] as const
 const checksum = (engine: (typeof engines)[number]) => engine === 'postgresql'
@@ -26,7 +26,7 @@ for (const engine of engines) {
       await page.getByRole('button', { name: 'Devam et →' }).click()
       await page.getByRole('button', { name: 'Geri yüklemeyi başlat' }).click({ timeout: 120_000 })
       await expect(page).toHaveURL(/\/restores\//)
-      await expect(page.getByText('Başarılı', { exact: true }).first()).toBeVisible({ timeout: 180_000 })
+      await expectRestoreSucceeded(page)
       expect(await sql(engine, credential, restored, checksum(engine))).toBe(await sql(engine, credential, database, checksum(engine)))
       expect(errors).toEqual([])
     } finally {
