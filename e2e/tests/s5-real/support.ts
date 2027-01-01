@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { Api, createEnrollmentToken, ensureTenant, ensureTenantUser, ensureUnlimitedPlan } from '../../api'
 import { state } from '../../state'
@@ -12,7 +13,8 @@ export type RealAgent = { agentId: string; hostName: string }
 export type RealWorld = { t: { tenantId: string; tenantName: string; account: { login: string; password: string }; tenant: Api; platform: Api }; agent: RealAgent; dests: [S3Dest, S3Dest]; jobId: string; mk: () => Promise<{ runId: string; artifactId: string; checksum: string; key: string; payload: Buffer }> }
 
 const project = process.env.COMPOSE_PROJECT_NAME
-const composeFiles = ['-f', '../docker-compose.yml', '-f', 'compose/docker-compose.e2e-s5.yml', '-f', 'compose/docker-compose.e2e-storage.yml']
+const repoRoot = resolve(import.meta.dirname, '../../..')
+const composeFiles = ['-f', resolve(repoRoot, 'docker-compose.yml'), '-f', resolve(repoRoot, 'e2e/compose/docker-compose.e2e-s5.yml'), '-f', resolve(repoRoot, 'e2e/compose/docker-compose.e2e-storage.yml')]
 
 function docker(args: string[], input?: Buffer, extraEnv: Record<string, string> = {}) {
   const result = spawnSync('docker', args, { input, env: { ...process.env, ...extraEnv }, maxBuffer: 64 << 20 })
@@ -63,7 +65,7 @@ export function realWorld(): Promise<RealWorld> {
     const jobId = job.id as string
     const mk = async () => {
       const payload = randomBytes(2_097_152)
-      docker(['exec', '-i', `${project}-s5-agent`, 'tee', '/tmp/s5-agent/data/s5-real-payload.bin'], payload)
+      docker(['exec', '-i', `${project}-s5-agent`, 'tee', '/var/lib/s5-agent/data/s5-real-payload.bin'], payload)
       const started = await tenant.call('POST', `/api/tenants/${tenantId}/backup-jobs/${jobId}/runs`, {}, [200, 201, 202], { 'Idempotency-Key': randomUUID() })
       const runDeadline = Date.now() + 120_000
       while (Date.now() < runDeadline) {

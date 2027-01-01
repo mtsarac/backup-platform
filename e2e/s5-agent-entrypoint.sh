@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-AGENT_HOME=/tmp/s5-agent
+AGENT_HOME=/var/lib/s5-agent
 mkdir -p "$AGENT_HOME/store" "$AGENT_HOME/data" "$AGENT_HOME/staging"
 chmod 700 "$AGENT_HOME/store"
 if [ ! -f "$AGENT_HOME/bin/BackupPlatform.Agent.Host" ]; then
