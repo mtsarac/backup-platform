@@ -256,7 +256,7 @@ function RestoreDetail({ id }: { id: string }) {
               </span>} />
             </RestoreStatusCard>
             {readyFolder && <Notice tone="info">
-              <p>{tx('Dosyalar şu klasörde: {0}', { '0': readyFolder })}</p>
+              <p className="wrap-anywhere">{tx('Dosyalar şu klasörde: {0}', { '0': readyFolder })}</p>
               {agent?.platform?.toLowerCase() === 'linux' && <>
                 <code className="mt-2 block break-all rounded-md bg-background px-3 py-2 font-mono text-xs text-foreground">{`sudo cp -r --preserve=timestamps "${readyFolder}/." "<target>"`}</code>
                 <p className="mt-2 text-sm text-muted-foreground">{tx('Kopyalanan dosyaların sahibi root olur; gerekirse sahibini değiştirin.')}</p>
