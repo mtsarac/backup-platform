@@ -3,11 +3,11 @@
 #   bash e2e/auth-stack.sh   # up + setup + seed; prints the E2E_* variables to run the specs against it
 services:
   postgres:
-    container_name: bps1-postgres
+    container_name: ${COMPOSE_PROJECT_NAME}-postgres
     ports: !override
       - "127.0.0.1:5434:5432"
   api:
-    container_name: bps1-api
+    container_name: ${COMPOSE_PROJECT_NAME}-api
     environment:
       Authentication__TrustedProxies: 172.30.0.10
       # WebAuthn rejects IP addresses as relying-party id; localhost is the one hostname Chromium's virtual authenticator accepts without DNS.
@@ -16,17 +16,17 @@ services:
       Notifications__PublicBaseUrl: https://localhost:6273
       Notifications__AllowedPrivateNetworks__0: 172.30.0.0/24
   frontend:
-    container_name: bps1-frontend
+    container_name: ${COMPOSE_PROJECT_NAME}-frontend
     ports: !override
-      - "6273:443"
-      - "6274:80"
+      - "127.0.0.1:6273:443"
+      - "127.0.0.1:6274:80"
     networks:
       default:
         ipv4_address: 172.30.0.10
   mailpit:
     image: axllent/mailpit:latest
-    container_name: bps1-mailpit
-    restart: unless-stopped
+    container_name: ${COMPOSE_PROJECT_NAME}-mailpit
+    restart: "no"
     ports:
       - "127.0.0.1:8026:8025"
 

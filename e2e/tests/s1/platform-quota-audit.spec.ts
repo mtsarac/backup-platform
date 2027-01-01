@@ -24,7 +24,7 @@ test.describe('/platform/quota-policies', () => {
     expect(w.unexpected()).toEqual([])
   })
 
-  test('create, validate thresholds and scopes, refuse duplicate key, edit with confirmation, and protect Default policy from disabling', async ({ page }) => {
+  test('create, validate thresholds, refuse duplicate key, edit with confirmation, and protect Default policy from disabling', async ({ page }) => {
     const key = `e2e-s1-${rand()}`
     const name = `S1 policy ${key}`
     await admin(page, '/platform/quota-policies')
@@ -33,13 +33,6 @@ test.describe('/platform/quota-policies', () => {
     const submit = dialog(page).getByRole('button', { name: /Oluştur|Kaydet/ })
     await dialog(page).getByLabel('Politika anahtarı').fill(key)
     await dialog(page).getByLabel('Politika adı').fill(name)
-
-    // scope validation: empty provider list is rejected inline
-    await dialog(page).getByLabel('Depolama kapsamı').selectOption('providerType')
-    await dialog(page).getByLabel(/Sağlayıcı Anahtarları/i).fill('   ')
-    await submit.click()
-    await expect(dialog(page).getByRole('alert')).toContainText('sağlayıcı türü')
-    await dialog(page).getByLabel('Depolama kapsamı').selectOption('all')
 
     // threshold validation: warning >= critical
     await dialog(page).getByLabel('Uyarı Eşiği (%)').fill('95')

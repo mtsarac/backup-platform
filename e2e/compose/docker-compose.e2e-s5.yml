@@ -10,7 +10,6 @@ services:
       Authentication__TrustedProxies: ${S5_NETWORK_PREFIX}.10
       SSL_CERT_FILE: /etc/ssl/s5-minio.crt
       Backups__S3__AllowedPrivateNetworks__0: ${S5_NETWORK_PREFIX}.0/24
-      Features__smb: "true"
     volumes:
       - api_dp_keys:/app/dp-keys
       - ./e2e/.s5-certs/public.crt:/etc/ssl/s5-minio.crt:ro
@@ -27,7 +26,7 @@ services:
   minio:
     image: bitnamilegacy/minio:latest
     container_name: ${COMPOSE_PROJECT_NAME}-minio
-    restart: unless-stopped
+    restart: "no"
     entrypoint: ["/opt/bitnami/minio/bin/minio"]
     command: ["server", "/bitnami/minio/data", "--address", ":9000", "--certs-dir", "/certs"]
     environment:
@@ -44,11 +43,11 @@ services:
     environment:
       S5_AGENT_TOKEN: ${S5_AGENT_TOKEN:-}
       S5_AGENT_NAME: ${S5_AGENT_NAME:-s5-real-agent}
-      Agent__Backup__LocalStorage__RootDirectory: /tmp/s5-agent/data
-      Agent__Backup__Staging__AgentDirectory: /tmp/s5-agent/staging
+      Agent__Backup__LocalStorage__RootDirectory: /var/lib/s5-agent/data
+      Agent__Backup__Staging__AgentDirectory: /var/lib/s5-agent/staging
       Agent__Backup__Staging__Mapping: SameHost
-      Agent__Backup__FileSources__s5__RootDirectory: /tmp/s5-agent/data
-      Agent__Backup__LocalStorage__Volumes__s5: /tmp/s5-agent/data
+      Agent__Backup__FileSources__s5__RootDirectory: /var/lib/s5-agent/data
+      Agent__Backup__LocalStorage__Volumes__s5: /var/lib/s5-agent/data
     volumes:
       - frontend_certs:/etc/nginx/certs:ro
       - ./e2e/.s5-certs/public.crt:/etc/ssl/s5-minio.crt:ro

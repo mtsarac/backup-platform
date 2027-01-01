@@ -18,6 +18,9 @@ jobs:
           - slice: S1
             state: .state-auth.json
             frontend: 6273
+          - slice: Setup
+            state: .state-setup.json
+            frontend: 6373
           - slice: S2
             state: .state.json
             frontend: 5173
@@ -45,6 +48,9 @@ jobs:
           bun install --frozen-lockfile
           bunx playwright install chromium --with-deps
           echo "CHROMIUM_PATH=$(bun -e "import { chromium } from '@playwright/test'; console.log(chromium.executablePath())")" >> "$GITHUB_ENV"
+      - name: Start Setup stack
+        if: matrix.slice == 'Setup'
+        run: bash e2e/setup-stack.sh
       - name: Start S1 stack
         if: matrix.slice == 'S1'
         run: bash e2e/auth-stack.sh
@@ -55,16 +61,16 @@ jobs:
           bash e2e/up.sh
       - name: Start S2 sink stack
         if: matrix.slice == 'S2-sinks'
-        env:
-          S2_SINK_HOST: 192.168.122.1
-        run: |
-          sudo ip address add 192.168.122.1/32 dev lo
-          bash e2e/s2-stack.sh
+        run: bash e2e/s2-stack.sh
       - name: Start S5 stack
         if: matrix.slice == 'S5'
         run: |
           bash e2e/s5-stack.sh
           bash e2e/s5-stack.sh env >> "$GITHUB_ENV"
+      - name: Playwright Setup
+        if: matrix.slice == 'Setup'
+        working-directory: e2e
+        run: bun run test --project=chromium tests/setup
       - name: Playwright S1
         if: matrix.slice == 'S1'
         working-directory: e2e
@@ -74,11 +80,11 @@ jobs:
       - name: Playwright S2
         if: matrix.slice == 'S2'
         working-directory: e2e
-        run: bun run test --project=chromium tests/s2/pages.spec.ts tests/s2/platform.spec.ts tests/s2/settings.spec.ts tests/s2/storage.spec.ts
+        run: bun run test --project=chromium tests/s2/pages.spec.ts tests/s2/platform.spec.ts tests/s2/settings.spec.ts tests/s2/recovery-file.spec.ts
       - name: Playwright S2 sinks
-        env:
-          S2_SINK_HOST: 192.168.122.1
-        run: bun run test --project=chromium tests/s2/s2-sinks.spec.ts
+        if: matrix.slice == 'S2-sinks'
+        working-directory: e2e
+        run: bun run test --project=chromium tests/s2/s2-sinks.spec.ts tests/s2/storage.spec.ts
       - name: Playwright S5
         if: matrix.slice == 'S5'
         working-directory: e2e

@@ -2,6 +2,8 @@ import { expect, test, type Page } from '@playwright/test'
 import {
   axeViolations,
   cleanConnections,
+  platformApi,
+  rand,
   S2_S3_HOST,
   S2_S3_PORT,
   S2_SFTP_HOST,
@@ -15,6 +17,7 @@ import {
   watch,
   type IsolatedTenant,
 } from './helpers'
+import { enrollAgent, seedTenant, serveFileBrowser } from '../../protocol-agent'
 
 const base = `/tenants/${s.tenantId}/storage`
 const hasGoogleDriveCreds = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)
@@ -57,12 +60,12 @@ async function rename(page: Page, name: string) {
 }
 
 test.describe('storage wizard validation & feature flags', () => {
-  test('provider step: next is blocked until chosen; cancel returns to list; SMB is hidden when smb flag is off', async ({ page }) => {
+  test('provider step: next is blocked until chosen; cancel returns to list; SMB is offered', async ({ page }) => {
     await signInTenant(page)
     const problems = watch(page)
     await page.goto(`${base}/connections/new`)
     await expect(page.getByRole('button', { name: 'İleri' })).toBeDisabled()
-    await expect(page.getByRole('radio', { name: /SMB/i })).toHaveCount(0)
+    await expect(page.getByRole('radio', { name: /SMB/i })).toHaveCount(1)
     await expect(page.getByRole('radio', { name: /Merkezi depolama/ })).toHaveCount(0)
     await page.getByRole('link', { name: 'Vazgeç' }).click()
     await expect(page).toHaveURL(new RegExp(`${base}$`))
@@ -130,55 +133,81 @@ test.describe('storage wizard validation & feature flags', () => {
     await page.goto(`${base}/connections/new?provider=s3`)
     await expect(page.getByLabel('HTTPS uç noktası')).toBeVisible()
     await page.goto(`${base}/connections/new?provider=local`)
-    await expect(page.getByLabel('Disk adı veya klasör yolu')).toBeVisible()
+    await expect(page.getByRole('combobox', { name: 'Bilgisayar' })).toBeVisible()
   })
 })
 
 test.describe('Local provider lifecycle', () => {
   test('create, detail, edit volume & name, reload persistence, disable/enable, delete', async ({ page }) => {
-    test.setTimeout(45_000)
+    test.setTimeout(90_000)
+    const platform = await platformApi()
+    const world = await seedTenant(platform, `local-${rand()}`)
+    const hostName = `s2-local-${rand()}`
+    const agent = await enrollAgent(world, hostName)
+    const stopBrowser = serveFileBrowser(agent, [
+      { name: 'Disk A', path: '/tmp/e2e-local-disk-a' },
+      { name: 'Disk B', path: '/tmp/e2e-local-disk-b' },
+    ])
+    const tenantBase = `/tenants/${world.tenantId}/storage`
     const name = uniq('local')
     const renamed = `${name}-r`
-    await signInTenant(page)
-    const problems = watch(page)
+    try {
+      await signInAs(page, world.account)
+      const problems = watch(page)
 
-    await startWizard(page, /^Yerel disk/)
-    await page.getByLabel('Disk adı veya klasör yolu').fill('backup-vol-1')
-    await page.getByRole('button', { name: 'İleri' }).click()
-    await rename(page, name)
-    await page.getByRole('button', { name: 'Bağlantıyı oluştur ve test et' }).click()
-    await expect(page.getByText('Bağlantı kaydedildi')).toBeVisible()
-    await page.getByRole('link', { name: 'Depolamaya dön' }).click()
-    await expect(page.getByRole('link', { name })).toBeVisible()
+      await startWizard(page, /^Yerel disk/, tenantBase)
+      await page.getByRole('combobox', { name: 'Bilgisayar' }).click()
+      await page.getByRole('option', { name: hostName }).click()
+      const disk = page.getByRole('combobox', { name: 'Disk' })
+      await expect(disk).toBeEnabled({ timeout: 20_000 })
+      await disk.click()
+      await page.getByRole('option', { name: 'Disk A' }).click()
+      await expect(page.getByText('/tmp/e2e-local-disk-a')).toBeVisible()
+      await page.getByRole('button', { name: 'İleri' }).click()
+      await rename(page, name)
+      await page.getByRole('button', { name: 'Bağlantıyı oluştur ve test et' }).click()
+      await expect(page.getByText('Bağlantı kaydedildi')).toBeVisible()
+      await page.getByRole('link', { name: 'Depolamaya dön' }).click()
+      await expect(page.getByRole('link', { name })).toBeVisible()
 
-    await page.getByRole('link', { name }).click()
-    await page.getByRole('tab', { name: 'Yapılandırma' }).click()
-    await expect(page.getByText('backup-vol-1')).toBeVisible()
-    await page.getByRole('button', { name: `Düzenle - ${name}` }).click()
-    const edit = page.getByRole('dialog')
-    await edit.getByLabel('Ad', { exact: true }).fill(renamed)
-    await edit.getByLabel('Disk adı').fill('backup-vol-2')
-    await edit.getByRole('button', { name: 'Kaydet' }).click()
-    await expect(edit).toBeHidden()
-    await page.reload()
-    await page.getByRole('tab', { name: 'Yapılandırma' }).click()
-    await expect(page.getByRole('heading', { name: renamed })).toBeVisible()
-    await expect(page.getByText('backup-vol-2')).toBeVisible()
+      await page.getByRole('link', { name }).click()
+      await page.getByRole('tab', { name: 'Yapılandırma' }).click()
+      await expect(page.getByText('/tmp/e2e-local-disk-a')).toBeVisible()
+      await page.getByRole('button', { name: `Düzenle - ${name}` }).click()
+      const edit = page.getByRole('dialog')
+      await edit.getByLabel('Ad', { exact: true }).fill(renamed)
+      const editDisk = edit.getByRole('combobox', { name: 'Disk' })
+      await expect(editDisk).toBeEnabled({ timeout: 20_000 })
+      await editDisk.click()
+      await page.getByRole('option', { name: 'Disk B' }).click()
+      await expect(edit.getByText('/tmp/e2e-local-disk-b')).toBeVisible()
+      await edit.getByRole('button', { name: 'Kaydet' }).click()
+      await expect(edit).toBeHidden()
+      await page.reload()
+      await page.getByRole('tab', { name: 'Yapılandırma' }).click()
+      await expect(page.getByRole('heading', { name: renamed })).toBeVisible()
+      await expect(page.getByText('/tmp/e2e-local-disk-b')).toBeVisible()
 
-    await page.getByRole('tab', { name: 'Yönetim' }).click()
-    await page.getByRole('button', { name: `Devre dışı bırak - ${renamed}` }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Devre dışı bırak' }).click()
-    await expect(page.getByText(/devre dışı/i).first()).toBeVisible()
-    await page.getByRole('button', { name: `Etkinleştir - ${renamed}` }).click()
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Etkinleştir' }).click()
-    await expect(page.getByRole('button', { name: `Devre dışı bırak - ${renamed}` })).toBeVisible()
+      await page.getByRole('tab', { name: 'Yönetim' }).click()
+      await page.getByRole('button', { name: `Devre dışı bırak - ${renamed}` }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Devre dışı bırak' }).click()
+      await expect(page.getByText(/devre dışı/i).first()).toBeVisible()
+      await page.getByRole('button', { name: `Etkinleştir - ${renamed}` }).click()
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Etkinleştir' }).click()
+      await expect(page.getByRole('button', { name: `Devre dışı bırak - ${renamed}` })).toBeVisible()
 
-    await page.getByRole('button', { name: `Sil - ${renamed}` }).click()
-    await page.getByRole('alertdialog').getByRole('textbox').fill(renamed)
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Bağlantıyı sil' }).click()
-    await expect(page).toHaveURL(new RegExp(`${base}$`))
-    await expect(page.getByText(renamed)).toHaveCount(0)
-    expect(problems).toEqual([])
+      await page.getByRole('button', { name: `Sil - ${renamed}` }).click()
+      await page.getByRole('alertdialog').getByRole('textbox').fill(renamed)
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Bağlantıyı sil' }).click()
+      await expect(page).toHaveURL(new RegExp(`${tenantBase}$`))
+      await expect(page.getByText(renamed)).toHaveCount(0)
+      expect(problems).toEqual([])
+    } finally {
+      await stopBrowser()
+      await agent.ctx.dispose()
+      await world.tenant.dispose()
+      await platform.dispose()
+    }
   })
 })
 
@@ -195,7 +224,7 @@ test.describe('SFTP connection lifecycle (sftp target on :2222)', () => {
     await page.getByRole('button', { name: 'İleri' }).click()
     await rename(page, name)
     await page.getByRole('button', { name: 'Bağlantıyı oluştur ve test et' }).click()
-    await expect(page.getByText(/Bağlantı kaydedildi|Bağlantı çalışıyor/).first()).toBeVisible()
+    await expect(page.getByText('Bağlantı çalışıyor')).toBeVisible()
     await page.getByRole('link', { name: 'Depolamaya dön' }).click()
     await expect(page.getByRole('link', { name })).toBeVisible()
 
@@ -257,7 +286,7 @@ test.describe('S3 connection lifecycle (MinIO target on :9100)', () => {
     await page.getByRole('button', { name: 'İleri' }).click()
     await rename(page, name)
     await page.getByRole('button', { name: 'Bağlantıyı oluştur ve test et' }).click()
-    await expect(page.getByText(/Bağlantı kaydedildi|Bağlantı çalışıyor/).first()).toBeVisible()
+    await expect(page.getByText('Bağlantı çalışıyor')).toBeVisible()
     await page.getByRole('link', { name: 'Depolamaya dön' }).click()
     await expect(page.getByRole('link', { name })).toBeVisible()
 

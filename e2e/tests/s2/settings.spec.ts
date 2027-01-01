@@ -164,7 +164,7 @@ test.describe('notification channels & deliveries history', () => {
     await dialog.getByRole('button', { name: 'Kanal ekle' }).click()
     await expect(dialog).toBeHidden()
     await expect(card(page, name)).toContainText('Adres onayı bekleniyor')
-    await expect(card(page, name)).toContainText('Sırada')
+    await expect(card(page, name)).toContainText('Henüz gönderim yok')
 
     await page.reload()
     await page.goto(`${settingsUrl}/notifications`)

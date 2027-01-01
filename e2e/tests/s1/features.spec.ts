@@ -7,17 +7,17 @@ test('GET /api/features is public and returns every flag as a boolean', async ()
   const r = await ctx.get('/api/features')
   expect(r.status()).toBe(200)
   const flags = (await r.json()) as Record<string, unknown>
-  for (const k of ['sms', 'smb', 'windowsVss', 'replicaRepair']) {
+  for (const k of ['sms', 'windowsVss', 'replicaRepair']) {
     expect(typeof flags[k], k).toBe('boolean')
   }
   await ctx.dispose()
 })
 
-test('disabled flags hide gated UI on both platform and tenant screens', async ({ page, browser }) => {
+test('disabled flags hide gated UI on platform screens', async ({ page }) => {
   const ctx = await request.newContext({ baseURL: apiUrl, ignoreHTTPSErrors: true })
   const flags = (await (await ctx.get('/api/features')).json()) as Record<string, boolean>
   await ctx.dispose()
-  test.skip(flags.sms && flags.smb, 'both sms and smb flags are on in this stack')
+  test.skip(flags.sms, 'sms flag is on in this stack')
 
   const w = watch(page)
   if (!flags.sms) {
@@ -28,17 +28,4 @@ test('disabled flags hide gated UI on both platform and tenant screens', async (
     await expect(page.locator('main')).not.toContainText(/SMS/)
   }
   expect(w.unexpected()).toEqual([])
-
-  if (!flags.smb) {
-    const tCtx = await browser.newContext({ ignoreHTTPSErrors: true })
-    const tPage = await tCtx.newPage()
-    const tw = watch(tPage)
-    await signInAs(tPage, s.accounts.userAdmin)
-    await tPage.waitForURL(/\/tenants\//)
-    await tPage.goto(`/tenants/${s.tenantId}/storage/connections/new`)
-    await expect(tPage.getByRole('heading', { level: 1 })).toBeVisible()
-    await expect(tPage.locator('main')).not.toContainText(/SMB|Samba/i)
-    expect(tw.unexpected()).toEqual([])
-    await tCtx.close()
-  }
 })
