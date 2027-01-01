@@ -20,24 +20,29 @@ for b in "${browsers[@]}"; do
 done
 cd ..
 failed=0
-if ! setup_env_output=$(bash e2e/setup-stack.sh env); then
-  printf 'setup-stack.sh env failed\n' >&2
-  exit 1
+setup_env_ok=1
+if setup_env_output=$(bash e2e/setup-stack.sh env); then
+  mapfile -t setup_env <<< "$setup_env_output"
+else
+  printf 'FAILED: setup-stack.sh env failed\n' >&2
+  failed=1
+  setup_env_ok=0
 fi
-mapfile -t setup_env <<< "$setup_env_output"
-printf '\n=== starting Setup stack ===\n'
-for b in "${browsers[@]}"; do
-  if bash e2e/setup-stack.sh; then
-    printf '\n=== Setup on %s ===\n' "$b"
-    if ! (cd e2e && env "${setup_env[@]}" bunx playwright test --project="$b" tests/setup); then
-      printf 'FAILED: Setup on %s\n' "$b"
+if [[ $setup_env_ok -eq 1 ]]; then
+  printf '\n=== starting Setup stack ===\n'
+  for b in "${browsers[@]}"; do
+    if bash e2e/setup-stack.sh; then
+      printf '\n=== Setup on %s ===\n' "$b"
+      if ! (cd e2e && env "${setup_env[@]}" bunx playwright test --project="$b" tests/setup); then
+        printf 'FAILED: Setup on %s\n' "$b"
+        failed=1
+      fi
+      bash e2e/setup-stack.sh down || failed=1
+    else
       failed=1
     fi
-    bash e2e/setup-stack.sh down || failed=1
-  else
-    failed=1
-  fi
-done
+  done
+fi
 printf '\n=== starting S1 stack ===\n'
 if bash e2e/auth-stack.sh; then
   (cd e2e && E2E_MAILPIT_URL=http://127.0.0.1:8026 PUBLIC_HOST=localhost E2E_STATE_FILE=.state-auth.json E2E_BASE_URL=https://localhost:6273 E2E_API_URL=https://localhost:6273 bun -e "import { Api } from './api'; const p = await Api.signIn({ login: 'admin', password: 'PlatformAdmin123!' }); await p.call('PUT', '/api/platform/notification-transports/email', { enabled: true, host: 'bps1-mailpit', port: 1025, security: 'none', fromAddress: 'platform@e2e.test', fromName: 'E2E Platform' }); await p.dispose()") || true

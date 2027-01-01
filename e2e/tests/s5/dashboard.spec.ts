@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { heartbeatAgent } from '../../protocol-agent'
 import { english, signIn, tenantUrl, watch, world, type World } from './support'
 
 let w: World
@@ -8,6 +9,7 @@ test.beforeEach(async ({ context }) => { await english(context) })
 test.describe('dashboard, populated', () => {
   test('shows summary, protected data, storage and the latest successful backup', async ({ page }) => {
     const health = watch(page)
+    await heartbeatAgent(w.agent)
     await signIn(page, w.populated.account)
     await page.goto(tenantUrl(w.populated))
     await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible()

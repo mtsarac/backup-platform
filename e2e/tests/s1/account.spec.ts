@@ -29,6 +29,16 @@ test.describe('/account', () => {
         await page.goto(path)
         await expect(page.getByRole('heading', { name: heading, exact: true }).first()).toBeVisible()
         await expect(page.getByRole('navigation', { name: 'Hesap ayarları' })).toBeVisible()
+        if (path === '/account/sessions') {
+          const endAll = page.getByRole('button', { name: 'Tüm oturumları sonlandır' })
+          await expect(endAll).toBeEnabled()
+          await expect(endAll).toHaveCSS('opacity', '1')
+        }
+        if (path === '/account' && vp.width === DESKTOP.width) {
+          const deleteAccount = page.getByRole('button', { name: 'Hesabımı sil' })
+          await expect(deleteAccount).toBeEnabled()
+          await expect(deleteAccount).toHaveCSS('opacity', '1')
+        }
         await expectNoHorizontalScroll(page)
         expect(await axeViolations(page), `${path} @${vp.width}`).toEqual([])
       }

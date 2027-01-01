@@ -73,6 +73,14 @@ export async function fileHash(path: string): Promise<string> {
   return hash.toUpperCase()
 }
 
+async function removeRemotePid(pidPath: string): Promise<void> {
+  try {
+    await windows(`if (Test-Path ${quote(pidPath)}) { Remove-Item ${quote(pidPath)} -Force }`)
+  } catch {
+    return
+  }
+}
+
 export async function lockRemoteFile(path: string): Promise<{ release: () => Promise<void> }> {
   const pidPath = `${path}.pid`
   const locker = `$f=[IO.File]::Open(${quote(path)},'Open','ReadWrite','None'); try { [IO.File]::WriteAllText(${quote(pidPath)}, "$PID"); Start-Sleep -Seconds 600 } finally { $f.Dispose() }`
@@ -83,13 +91,14 @@ export async function lockRemoteFile(path: string): Promise<{ release: () => Pro
       expect(state.trim()).toBe('locked')
     }).toPass({ timeout: 15_000 })
   } catch (error) {
+    await removeRemotePid(pidPath)
     process.kill()
     throw error
   }
   return {
     async release() {
       try {
-        await windows(`if (Test-Path ${quote(pidPath)}) { Stop-Process -Id ([int](Get-Content ${quote(pidPath)})); Remove-Item ${quote(pidPath)} }`)
+        await windows(`if (Test-Path ${quote(pidPath)}) { $lockerPid = [int](Get-Content ${quote(pidPath)} -ErrorAction SilentlyContinue); if (Get-Process -Id $lockerPid -ErrorAction SilentlyContinue) { Stop-Process -Id $lockerPid -ErrorAction SilentlyContinue }; Remove-Item ${quote(pidPath)} -Force -ErrorAction SilentlyContinue }`)
       } finally {
         process.kill()
       }
@@ -228,8 +237,9 @@ export async function createFileJobViaWizard(page: Page, active: Active, name: s
   const rootOptions = page.getByRole('option', { name: /s4-source/ })
   await (await rootOptions.count() > 1 ? rootOptions.filter({ hasText: reference }).first() : rootOptions.first()).click()
   await page.getByRole('button', { name: 'Aç: s4-source klasörü' }).click()
+  const tree = page.getByRole('tree', { name: 'Dosya ve klasörler' })
   for (const item of typeof file === 'string' ? [file] : file) {
-    await page.getByRole('tree', { name: 'Dosya ve klasörler' }).getByRole('checkbox', { name: item, exact: true }).first().check({ timeout: 60_000 })
+    await tree.getByRole('checkbox', { name: item, exact: true }).and(tree.locator('input[type="checkbox"]:not([aria-label])')).check({ timeout: 60_000 })
   }
   for (let i = 0; i < 8 && !(await page.getByRole('heading', { name: /Adım 4 \/ 4/ }).isVisible()); i++) {
     await page.getByRole('button', { name: 'İleri' }).click()

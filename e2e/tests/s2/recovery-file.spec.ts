@@ -5,7 +5,7 @@ import { s, signInPlatform, watch } from './helpers'
 const PEM_HEADER = ['-----BEGIN', 'ENCRYPTED', 'PRIVATE KEY-----'].join(' ')
 const CODE = /^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){7}$/
 
-test('renews the platform recovery file and downloads the new PEM', async ({ page }) => {
+test('renews the platform recovery file and downloads the new PEM', async ({ page }, testInfo) => {
   const problems = watch(page)
   await signInPlatform(page)
   await page.goto('/platform/recovery-file')
@@ -19,7 +19,9 @@ test('renews the platform recovery file and downloads the new PEM', async ({ pag
   await page.getByRole('button', { name: 'Kurtarma dosyasını indir' }).click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toBe('backup-recovery-file.pem')
-  const pem = readFileSync((await download.path())!, 'utf8')
+  const pemPath = testInfo.outputPath('backup-recovery-file.pem')
+  await download.saveAs(pemPath)
+  const pem = readFileSync(pemPath, 'utf8')
   expect(pem.startsWith(PEM_HEADER)).toBe(true)
   expect(pem).toContain('-----END ENCRYPTED PRIVATE KEY-----')
   expect(problems).toEqual([])
