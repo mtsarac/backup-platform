@@ -12,9 +12,10 @@ export function chooseDownloadFile(filename: string): Promise<DownloadFile> {
   return picker.call(window, { suggestedName: filename })
 }
 
-export async function receiveDirectDownload(session: PreparedDownload, file: DownloadFile, signal: AbortSignal): Promise<void> {
+export async function receiveDirectDownload(session: PreparedDownload, file: DownloadFile, lifetime: AbortSignal): Promise<void> {
   if (!/^\/api\/[a-zA-Z0-9/-]+\/content$/.test(session.downloadUrl)) throw new Error('DirectPathUnavailable')
   const path = session.downloadUrl.slice('/api/'.length)
+  const signal = AbortSignal.any([lifetime, AbortSignal.timeout(15 * 60_000)])
   const peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }], iceTransportPolicy: 'all' })
   const channel = peer.createDataChannel('backup-download-v1', { ordered: true })
   channel.binaryType = 'arraybuffer'
@@ -26,7 +27,6 @@ export async function receiveDirectDownload(session: PreparedDownload, file: Dow
   let published = false
   const { promise: saved, resolve, reject } = Promise.withResolvers<void>()
   const abort = () => reject(new Error('DirectPathUnavailable'))
-  const deadline = window.setTimeout(abort, 15 * 60_000)
   signal.addEventListener('abort', abort, { once: true })
     let pending = Promise.resolve()
     channel.onmessage = event => {
@@ -68,23 +68,30 @@ export async function receiveDirectDownload(session: PreparedDownload, file: Dow
     if (peer.iceGatheringState === 'complete') gathering.resolve()
     const gatherTimeout = window.setTimeout(() => /^a=candidate:/m.test(peer.localDescription?.sdp ?? '') ? gathering.resolve() : gathering.reject(new Error('DirectPathUnavailable')), 15_000)
     try { await gathering.promise } finally { window.clearTimeout(gatherTimeout) }
-    await apiRequest(path, { method: 'POST', json: { sdp: peer.localDescription!.sdp }, signal })
-    const until = Date.now() + 45_000
-    let answer: string | null = null
-    while (!answer && Date.now() < until) {
-      const response = await apiRequest<DownloadSignal>(path, { signal, headers: { 'X-Download-Signal': '1' } })
-      answer = response.sdp
-      if (!answer) {
-        const delay = Promise.withResolvers<void>()
-        window.setTimeout(delay.resolve, 500)
-        await delay.promise
-      }
+    const headers = { 'X-Download-Signal': '1' }
+    await apiRequest(path, { method: 'POST', json: { sdp: peer.localDescription!.sdp }, signal, headers })
+    const answerDeadline = new AbortController()
+    const answerTimeout = window.setTimeout(() => answerDeadline.abort(new Error('DirectPathUnavailable')), 120_000)
+    const answerSignal = AbortSignal.any([signal, answerDeadline.signal])
+    let answer: string | null
+    try {
+      do {
+        answerSignal.throwIfAborted()
+        const response = await apiRequest<DownloadSignal>(path, { signal: answerSignal, headers })
+        answer = response.sdp
+        if (!answer) {
+          const delay = Promise.withResolvers<void>()
+          window.setTimeout(delay.resolve, 500)
+          await delay.promise
+        }
+      } while (!answer)
+    } finally {
+      window.clearTimeout(answerTimeout)
     }
-    if (!answer || answer.includes(' typ relay')) throw new Error('DirectPathUnavailable')
+    if (answer.includes(' typ relay')) throw new Error('DirectPathUnavailable')
     await peer.setRemoteDescription({ type: 'answer', sdp: answer })
     await saved
   } finally {
-    window.clearTimeout(deadline)
     signal.removeEventListener('abort', abort)
     peer.close()
     if (!published) await writer.abort().catch(() => {})

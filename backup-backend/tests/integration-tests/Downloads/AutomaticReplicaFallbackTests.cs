@@ -53,9 +53,10 @@ public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : I
             scenario.Backup.Agent.CredentialId, scenario.Backup.Agent.Secret, body: body);
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AutomaticDownloadSwitchesToHealthyCopyWhenAgentReportsMissingObject(bool agentOwnedSecond)
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task AutomaticDownloadSwitchesToHealthyCopyWhenAgentReportsMissingObject(bool agentOwnedSecond, bool offerBeforeFailure)
     {
         await using var scenario = await DownloadApiScenario.CreateAsync(fixture);
         var (firstId, secondId) = await TwoDirectReplicasAsync(scenario, agentOwnedSecond);
@@ -65,8 +66,11 @@ public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : I
         Assert.True(created.GetProperty("direct").GetBoolean());
         var sessionId = created.GetProperty("sessionId").GetGuid();
         var url = created.GetProperty("downloadUrl").GetString()!;
-        using var offer = await scenario.Admin.SendAsync(HttpMethod.Post, url, new { sdp = Sdp });
-        Assert.Equal(HttpStatusCode.OK, offer.StatusCode);
+        if (offerBeforeFailure)
+        {
+            using var offer = await scenario.Admin.SendAsync(HttpMethod.Post, url, new { sdp = Sdp });
+            Assert.Equal(HttpStatusCode.OK, offer.StatusCode);
+        }
 
         var firstTask = await DownloadAgentApiTests.ClaimAsync(scenario);
         Assert.Equal("automatic-a", firstTask.GetProperty("storageKey").GetString());
@@ -101,8 +105,16 @@ public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : I
         Assert.Equal("automatic-b", secondTask.GetProperty("storageKey").GetString());
         var secondLease = secondTask.GetProperty("leaseToken").GetGuid();
         Assert.NotEqual(firstLease, secondLease);
+        if (!offerBeforeFailure)
+        {
+            using var offer = await scenario.Admin.SendAsync(HttpMethod.Post, url, new { sdp = Sdp });
+            Assert.Equal(HttpStatusCode.OK, offer.StatusCode);
+        }
         using var answer = await AgentAsync(scenario, sessionId, "signal", new { leaseToken = secondLease, sdp = Sdp });
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
+        using var browserAnswer = await scenario.Admin.GetAsync(url);
+        Assert.Equal(HttpStatusCode.OK, browserAnswer.StatusCode);
+        Assert.Equal(Sdp, AgentWorld.ReadJson(browserAnswer).GetProperty("sdp").GetString());
         using var completed = await AgentAsync(scenario, sessionId, "complete", new
         {
             leaseToken = secondLease, status = "Completed", transferredBytes = scenario.Bytes.Length, checksum = scenario.Checksum
@@ -241,6 +253,9 @@ public sealed class AutomaticReplicaFallbackTests(PostgreSqlFixture fixture) : I
         Assert.Equal(DownloadState.Ready, session.State);
         Assert.Null(session.AgentId);
         Assert.Equal(scenario.ReplicaId, session.ReplicaId);
+        using var lateOffer = await scenario.Admin.SendAsync(HttpMethod.Post, url, new { sdp = Sdp }, headers: [new("X-Download-Signal", "1")]);
+        Assert.Equal(HttpStatusCode.OK, lateOffer.StatusCode);
+        Assert.Null(AgentWorld.ReadJson(lateOffer).GetProperty("sdp").GetString());
         using var poll = await scenario.Admin.SendAsync(HttpMethod.Get, url, headers: [new("X-Download-Signal", "1")]);
         Assert.Equal(HttpStatusCode.OK, poll.StatusCode);
         Assert.Null(AgentWorld.ReadJson(poll).GetProperty("sdp").GetString());

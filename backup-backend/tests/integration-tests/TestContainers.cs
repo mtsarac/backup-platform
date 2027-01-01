@@ -18,9 +18,9 @@ internal static class TestContainers
     private const string PostgresImage = "postgres:18-alpine";
     private const string MsSqlImage = "mcr.microsoft.com/mssql/server:2025-latest";
     private const string SftpImage = "atmoz/sftp:alpine";
-    private const string SmbImage = "dockurr/samba:latest";
-    private const string FtpImage = "fauria/vsftpd:latest";
-    private const string S3Image = "chrislusf/seaweedfs:latest";
+    private const string SmbImage = "dockurr/samba:4.25.4";
+    private const string FtpImage = "fauria/vsftpd@sha256:6d71d7c7f1b0ab2844ec7dc7999a30aef6d758b6d8179cf5967513f87c79c177";
+    private const string S3Image = "chrislusf/seaweedfs:4.59";
     private const string S3AccessKey = "minioadmin";
     private const string S3SecretKey = "minioadmin";
     private const string SftpUser = "testuser";
