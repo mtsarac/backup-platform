@@ -85,6 +85,22 @@ describe('direct browser disk publication', () => {
     }
   })
 
+  it('fails after two minutes when the agent never answers', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(apiRequest).mockResolvedValue({ sdp: null })
+      const writer = { abort: vi.fn(async () => {}) }
+      const run = receiveDirectDownload(session, { createWritable: async () => writer as unknown as FileSystemWritableFileStream }, new AbortController().signal)
+      const failed = vi.fn()
+      void run.catch(failed)
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(failed).toHaveBeenCalledWith(new Error('DirectPathUnavailable'))
+      expect(writer.abort).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('stays successful when the agent closes the peer right after the saved acknowledgement (error event, then close)', async () => {
     const writer = { write: vi.fn(async () => {}), close: vi.fn(async () => {}), abort: vi.fn(async () => {}) }
     const run = receiveDirectDownload(session, { createWritable: async () => writer as unknown as FileSystemWritableFileStream }, new AbortController().signal)

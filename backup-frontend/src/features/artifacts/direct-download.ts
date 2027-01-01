@@ -70,17 +70,24 @@ export async function receiveDirectDownload(session: PreparedDownload, file: Dow
     try { await gathering.promise } finally { window.clearTimeout(gatherTimeout) }
     const headers = { 'X-Download-Signal': '1' }
     await apiRequest(path, { method: 'POST', json: { sdp: peer.localDescription!.sdp }, signal, headers })
+    const answerDeadline = new AbortController()
+    const answerTimeout = window.setTimeout(() => answerDeadline.abort(new Error('DirectPathUnavailable')), 120_000)
+    const answerSignal = AbortSignal.any([signal, answerDeadline.signal])
     let answer: string | null
-    do {
-      signal.throwIfAborted()
-      const response = await apiRequest<DownloadSignal>(path, { signal, headers })
-      answer = response.sdp
-      if (!answer) {
-        const delay = Promise.withResolvers<void>()
-        window.setTimeout(delay.resolve, 500)
-        await delay.promise
-      }
-    } while (!answer)
+    try {
+      do {
+        answerSignal.throwIfAborted()
+        const response = await apiRequest<DownloadSignal>(path, { signal: answerSignal, headers })
+        answer = response.sdp
+        if (!answer) {
+          const delay = Promise.withResolvers<void>()
+          window.setTimeout(delay.resolve, 500)
+          await delay.promise
+        }
+      } while (!answer)
+    } finally {
+      window.clearTimeout(answerTimeout)
+    }
     if (answer.includes(' typ relay')) throw new Error('DirectPathUnavailable')
     await peer.setRemoteDescription({ type: 'answer', sdp: answer })
     await saved
