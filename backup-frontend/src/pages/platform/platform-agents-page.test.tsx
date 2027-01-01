@@ -40,7 +40,7 @@ describe('platform global agents list', () => {
     expect(within(first).getByRole('link', { name: 'Acme A.Ş.' })).toHaveAttribute('href', '/platform/tenants/tenant-a')
     expect(screen.getByRole('link', { name: 'SQL-01' })).toHaveAttribute('href', '/platform/tenants/tenant-a/agents/agent-a')
     expect(within(first).getByText('Çevrimiçi')).toBeInTheDocument()
-    expect(within(first).getByText('3 saat önce')).toHaveAttribute('title', expect.stringContaining('2026'))
+    expect(within(first).getByText('3 saat önce')).toHaveAttribute('title', expect.stringContaining(String(new Date(threeHoursAgo).getFullYear())))
     for (const hidden of ['Windows', 'Windows Server 2025', '1.4.0', 'agent-a', /yetenek/i]) expect(within(first).queryByText(hidden)).not.toBeInTheDocument()
 
     const second = screen.getByRole('link', { name: 'SQL-02' }).closest('tr')!

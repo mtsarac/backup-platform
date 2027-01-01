@@ -91,7 +91,7 @@ describe('Backup computers list', () => {
     expect(link).toHaveAttribute('href', '/tenants/tenant-a/agents/agent-a')
     const row = link.closest('tr')!
     expect(within(row).getByText('Çevrimiçi')).toBeInTheDocument()
-    expect(within(row).getByText('3 saat önce')).toHaveAttribute('title', expect.stringContaining('2026'))
+    expect(within(row).getByText('3 saat önce')).toHaveAttribute('title', expect.stringContaining(String(new Date(threeHoursAgo).getFullYear())))
     expect(within(row).queryByText('Windows')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Sütunlar' }))
     await userEvent.click(screen.getByRole('checkbox', { name: 'Platform' }))
