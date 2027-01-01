@@ -143,7 +143,7 @@ test.describe('expired share', () => {
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error(`unexpected share id ${id}`)
     const container = process.env.E2E_POSTGRES_CONTAINER
     if (!container) throw new Error('E2E_POSTGRES_CONTAINER is required to expire a share')
-    execFileSync('docker', ['exec', container, 'psql', '-U', 'postgres', '-d', 'backup_platform_dev', '-q', '-c', `UPDATE backup_shares SET "CreatedAtUtc" = now() - interval '2 hours', "ExpiresAtUtc" = now() - interval '1 second' WHERE "Id" = '${id}'`])
+    execFileSync('docker', ['exec', '-i', container, 'psql', '-U', 'postgres', '-d', 'backup_platform_dev', '-q', '-v', `share_id=${id}`], { input: `UPDATE backup_shares SET "CreatedAtUtc" = now() - interval '2 hours', "ExpiresAtUtc" = now() - interval '1 second' WHERE "Id" = :'share_id';\n` })
     await expect.poll(async () => (await w.populated.tenant.call('GET', `/api/tenants/${w.populated.tenantId}/backup-shares/${id}`)).status, { timeout: 15_000 }).toBe('Expired')
     return share
   }

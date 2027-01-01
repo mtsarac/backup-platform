@@ -96,7 +96,7 @@ test.describe('download integrity', () => {
     await openFileOperations(page)
     await page.getByRole('tabpanel', { name: 'Backup actions' }).getByRole('button', { name: 'Download', exact: true }).click()
     await page.getByRole('button', { name: 'Download backup' }).click()
-    await expect(page.getByText(/Download unavailable: no healthy copy can be reached\./)).toBeVisible({ timeout: 90_000 })
+    await expect(page.getByText('Download unavailable: no healthy copy can be reached. The replica is currently unavailable for download.', { exact: true })).toBeVisible({ timeout: 90_000 })
     expect(await savedBytes(page)).toBeNull()
   })
 })

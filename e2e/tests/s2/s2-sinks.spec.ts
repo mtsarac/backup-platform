@@ -1,11 +1,3 @@
-// Real backend round-trip & sink verification on the isolated bps2 stack (bash e2e/s2-stack.sh):
-// - S3 BackendReadAccess against bps2-minio (wrong secret -> "Bilgileri düzelt" -> "Bağlantı çalışıyor" + re-test + edit + secret rotation)
-// - SFTP BackendRoundTrip against bps2-sftp ("Bağlantı çalışıyor")
-// - Central BackendRoundTrip probe on /platform/storage/connections ("Çalışıyor")
-// - SMB -> samba
-// - SMTP -> bps2-mailpit (recipient confirmation link, verified test email, unsubscribe link)
-// - HTTPS Webhook -> bps2-webhook (HMAC X-Backup-Signature, permanent 404 failure -> platform retry -> Sent)
-// - SMS behind Features__sms=true -> bps2-webhook/sms (validation, Bearer token secret set/clear, live delivery)
 import { createHmac } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
 import { Api } from '../../api'
