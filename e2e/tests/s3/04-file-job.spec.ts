@@ -28,7 +28,7 @@ test.beforeAll(async () => {
     providerType: 'local',
     name: secondConnName,
     ownership: 'TenantManaged',
-    configuration: { volume: REPLICA_VOLUME },
+    configuration: { agentId, volume: REPLICA_VOLUME },
   })
   secondConnId = conn.id
 })
@@ -70,15 +70,19 @@ test('job wizard creates a file job, Run now backs up the directory, and file re
   await page.getByRole('link', { name: 'Denemeyi aç' }).click()
   await expect(page.getByText('Kopyalar sağlam')).toBeVisible({ timeout: 90_000 })
   await page.getByRole('link', { name: 'Geri yükle', exact: true }).click()
-  for (let i = 0; i < 2 && !(await page.getByRole('radio', { name: 'Alternatif konum' }).isVisible()); i++) {
+  for (let i = 0; i < 3 && !(await page.getByText(/^Hazır klasör:/).isVisible().catch(() => false)); i++) {
     await page.getByRole('button', { name: 'Devam et →' }).click()
   }
-  await page.getByRole('radio', { name: 'Alternatif konum' }).check()
+  await expect(page.getByText(/^Hazır klasör:/)).toBeVisible({ timeout: 30_000 })
   await page.getByRole('button', { name: 'Devam et →' }).click()
   await expect(page.getByText('Tüm ön kontroller başarıyla tamamlandı.')).toBeVisible({ timeout: 60_000 })
   await page.getByRole('button', { name: 'Dosyaları geri yükle' }).click()
   await expect(page.getByText('Tamamlandı · %100')).toBeVisible({ timeout: 90_000 })
-  expect(treeHashes(`${SOURCE_ROOT}/restored/docs`)).toBe(treeHashes(`${SOURCE_ROOT}/docs`))
+  const folderNotice = page.getByText(/^Dosyalar şu klasörde: /)
+  await expect(folderNotice).toBeVisible({ timeout: 30_000 })
+  const readyFolder = (await folderNotice.textContent())!.replace('Dosyalar şu klasörde: ', '').trim()
+  expect(readyFolder).toMatch(/^\/var\/lib\/backup-platform-agent\/restored\//)
+  expect(treeHashes(`${readyFolder}/docs`)).toBe(treeHashes(`${SOURCE_ROOT}/docs`))
   w.expectClean()
 })
 
@@ -150,7 +154,7 @@ test('job detail configures multi-destination replication and retention, verifie
   // Edit retention period in UI
   await page.getByRole('button', { name: 'Değiştir: Saklama ve şifreleme' }).click()
   await page.getByLabel('Saklama süresi').selectOption('604800')
-  await expect(page.getByText(/Yeni süre yalnızca bundan sonraki yedeklere uygulanır/)).toBeVisible()
+  await expect(page.getByText(/Yeni süre mevcut yedeklere de uygulanır/)).toBeVisible()
   await page.getByRole('button', { name: 'Kaydet' }).click()
   await expect(page.getByText('7 gün')).toBeVisible()
 

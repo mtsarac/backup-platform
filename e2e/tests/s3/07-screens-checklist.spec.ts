@@ -167,6 +167,7 @@ test('wizard and form validations explain missing or invalid fields clearly', as
   await page.getByRole('button', { name: 'İleri' }).click()
   await expect(page.getByText('Geçerli bir dosya kaynağı referansı girin.')).toBeVisible()
   await page.getByRole('radiogroup', { name: 'Yedek türü' }).getByRole('radio', { name: /^Veritabanı/ }).check()
+  await page.getByRole('button', { name: 'Elle yapılandır' }).click({ timeout: 30_000 })
   await page.getByRole('radio', { name: 'PostgreSQL', exact: true }).check()
   await page.getByRole('button', { name: 'İleri' }).click()
   await expect(page.getByText('Veritabanı sunucusunun ana bilgisayar adını girin.')).toBeVisible()

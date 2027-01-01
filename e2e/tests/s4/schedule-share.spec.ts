@@ -109,6 +109,9 @@ test('share lifecycle works end-to-end and the direct download matches SHA-256 w
   await page.getByPlaceholder('Paylaşım gerekçesini yazın').fill(reason)
   await page.getByRole('dialog').getByRole('button', { name: 'Paylaşım oluştur' }).click()
   await expect(page.getByRole('cell', { name: reason })).toBeVisible()
+  await page.goto(`/tenants/${active.tenantId}/backup-shares`)
+  const tenantRow = page.getByRole('row', { name: new RegExp(reason) })
+  await expect(tenantRow).toContainText('Aktif')
 
   const admin = await browser.newContext({ ignoreHTTPSErrors: true })
   const adminPage = await admin.newPage()
@@ -121,13 +124,16 @@ test('share lifecycle works end-to-end and the direct download matches SHA-256 w
     await adminPage.goto('/platform/shares')
     await expect(adminPage.getByRole('cell', { name: reason })).toBeVisible()
 
-    await page.getByRole('button', { name: 'Süreyi uzat' }).click()
+    await tenantRow.getByRole('button', { name: /^İşlemler/ }).click()
+    await page.getByRole('menuitem', { name: 'Süreyi uzat' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Süreyi uzat' }).click()
     await expect(page.getByText('Paylaşım başarıyla uzatıldı.')).toBeVisible()
 
-    await page.getByRole('button', { name: 'İptal et', exact: true }).first().click()
+    await tenantRow.getByRole('button', { name: /^İşlemler/ }).click()
+    await page.getByRole('menuitem', { name: 'İptal et' }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'İptal et' }).click()
     await expect(page.getByText('Paylaşım başarıyla iptal edildi.')).toBeVisible()
+    await expect(tenantRow).toContainText('İptal edildi')
 
     await adminPage.reload()
     const shareRow = adminPage.getByRole('row').filter({ hasText: reason })
