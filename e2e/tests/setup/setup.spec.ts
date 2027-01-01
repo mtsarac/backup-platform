@@ -7,7 +7,7 @@ const CODE = /^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){7}$/
 
 test.skip(process.env.E2E_STATE_FILE !== '.state-setup.json', 'Requires a fresh stack with setup pending; run e2e/setup-stack.sh and use its environment.')
 
-test('first setup creates the PlatformAdmin through the screen, downloads the recovery file, then signs in', async ({ page }) => {
+test('first setup creates the PlatformAdmin through the screen, downloads the recovery file, then signs in', async ({ page }, testInfo) => {
   await page.goto('/')
   await expect(page).toHaveURL(/\/setup$/)
   await expect(page.getByRole('heading', { level: 1, name: 'İlk kurulum' })).toBeVisible()
@@ -22,7 +22,9 @@ test('first setup creates the PlatformAdmin through the screen, downloads the re
   await page.getByRole('button', { name: 'Kurtarma dosyasını indir' }).click()
   const download = await downloadPromise
   expect(download.suggestedFilename()).toBe('backup-recovery-file.pem')
-  const pem = readFileSync((await download.path())!, 'utf8')
+  const pemPath = testInfo.outputPath('backup-recovery-file.pem')
+  await download.saveAs(pemPath)
+  const pem = readFileSync(pemPath, 'utf8')
   expect(pem.startsWith(PEM_HEADER)).toBe(true)
   await page.getByRole('checkbox', { name: 'Kurtarma dosyasını indirdim ve kodu kaydettim.' }).check()
   await page.getByRole('button', { name: 'Kurulumu tamamla' }).click()

@@ -91,7 +91,7 @@ test.afterAll(async () => {
   await tenant?.dispose()
 })
 
-test('real Fedora agent logs are displayed, filtered by level/text/date, live-tailed, downloaded, and scoped on job and run pages (#230)', async ({ page }) => {
+test('real Fedora agent logs are displayed, filtered by level/text/date, live-tailed, downloaded, and scoped on job and run pages (#230)', async ({ page }, testInfo) => {
   test.skip(!logsSupported, 'Target stack predates #246 (/agent-logs 404); run against rebuilt stack or E2E_BASE_URL=https://192.168.122.1:6173 E2E_API_URL=https://192.168.122.1:6252')
 
   const w = watch(page)
@@ -142,7 +142,9 @@ test('real Fedora agent logs are displayed, filtered by level/text/date, live-ta
     logs.getByRole('button', { name: 'İndir' }).click(),
   ])
   expect(download.suggestedFilename()).toBe('agent-logs.json')
-  const exported = JSON.parse(await readFile((await download.path())!, 'utf8'))
+  const exportedPath = testInfo.outputPath('agent-logs.json')
+  await download.saveAs(exportedPath)
+  const exported = JSON.parse(await readFile(exportedPath, 'utf8'))
   expect(Array.isArray(exported)).toBe(true)
   expect(exported.length).toBeGreaterThan(0)
   expect(exported.every((e: any) => e.agentId === logAgentId)).toBe(true)

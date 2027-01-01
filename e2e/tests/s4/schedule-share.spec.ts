@@ -148,7 +148,7 @@ test('share lifecycle works end-to-end and the direct download matches SHA-256 w
   expect(errors).toEqual([])
 })
 
-test('PlatformAdmin downloading a shared Windows agent-local artifact receives the verified archive', async ({ page, browser }) => {
+test('PlatformAdmin downloading a shared Windows agent-local artifact receives the verified archive', async ({ page, browser }, testInfo) => {
   test.skip(process.env.S4_DIRECT_DOWNLOAD !== '1', 'Agent-local downloads use the WebRTC direct channel, which this lab cannot establish (#277); set S4_DIRECT_DOWNLOAD=1 where it can.')
   test.setTimeout(240_000)
   const active = await activeAgent()
@@ -187,9 +187,9 @@ test('PlatformAdmin downloading a shared Windows agent-local artifact receives t
       adminPage.waitForEvent('download', { timeout: 30_000 }),
       row.getByRole('button', { name: 'İndir' }).click(),
     ])
-    const downloadedPath = await download.path()
-    expect(downloadedPath).toBeTruthy()
-    const body = await readFile(downloadedPath!)
+    const downloadedPath = testInfo.outputPath('shared-windows-artifact')
+    await download.saveAs(downloadedPath)
+    const body = await readFile(downloadedPath)
     expect(createHash('sha256').update(body).digest('hex')).toBe(checksum)
   } finally {
     await admin.close()
