@@ -20,11 +20,12 @@ for b in "${browsers[@]}"; do
 done
 cd ..
 failed=0
+mapfile -t setup_env < <(bash e2e/setup-stack.sh env)
 printf '\n=== starting Setup stack ===\n'
 for b in "${browsers[@]}"; do
   if bash e2e/setup-stack.sh; then
     printf '\n=== Setup on %s ===\n' "$b"
-    if ! (cd e2e && env PUBLIC_HOST=localhost E2E_STATE_FILE=.state-setup.json E2E_BASE_URL=https://localhost:6373 E2E_API_URL=https://localhost:6373 bunx playwright test --project="$b" tests/setup); then
+    if ! (cd e2e && env "${setup_env[@]}" bunx playwright test --project="$b" tests/setup); then
       printf 'FAILED: Setup on %s\n' "$b"
       failed=1
     fi
@@ -34,8 +35,7 @@ for b in "${browsers[@]}"; do
   fi
 done
 printf '\n=== starting S1 stack ===\n'
-bash e2e/auth-stack.sh || failed=1
-if [[ $failed -eq 0 ]]; then
+if bash e2e/auth-stack.sh; then
   (cd e2e && E2E_MAILPIT_URL=http://127.0.0.1:8026 PUBLIC_HOST=localhost E2E_STATE_FILE=.state-auth.json E2E_BASE_URL=https://localhost:6273 E2E_API_URL=https://localhost:6273 bun -e "import { Api } from './api'; const p = await Api.signIn({ login: 'admin', password: 'PlatformAdmin123!' }); await p.call('PUT', '/api/platform/notification-transports/email', { enabled: true, host: 'bps1-mailpit', port: 1025, security: 'none', fromAddress: 'platform@e2e.test', fromName: 'E2E Platform' }); await p.dispose()") || true
   for b in "${browsers[@]}"; do
     printf '\n=== S1 on %s ===\n' "$b"
@@ -44,6 +44,8 @@ if [[ $failed -eq 0 ]]; then
       failed=1
     fi
   done
+else
+  failed=1
 fi
 docker compose -p bps1 -f docker-compose.yml -f e2e/compose/docker-compose.e2e-auth.yml down || true
 printf '\n=== starting S2 stack ===\n'

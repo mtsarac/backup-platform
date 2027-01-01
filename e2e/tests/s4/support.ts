@@ -54,6 +54,12 @@ export async function dbCredential(engine: 'postgresql' | 'mssql'): Promise<DbCr
   return { user: value.user, password: value.password, port: value.port }
 }
 
+export async function readyRestoreFolder(page: Page): Promise<string> {
+  const notice = page.getByText(/^Dosyalar şu klasörde: /)
+  await expect(notice).toBeVisible({ timeout: 30_000 })
+  return (await notice.textContent())!.replace('Dosyalar şu klasörde: ', '').trim()
+}
+
 export async function signIn(page: Page, active: Active) {
   await page.goto('/login')
   await page.locator('input[autocomplete="username"], input[type="text"]').first().fill(active.login)
@@ -175,7 +181,7 @@ export async function discoverConfigureAndRun(page: Page, active: Active, engine
   await expect(page.getByRole('link', { name: 'Geri yükle', exact: true })).toBeVisible({ timeout: 120_000 })
 }
 
-export async function createFileJobViaWizard(page: Page, active: Active, name: string, reference: 's4files' | 's4vss', file: string) {
+export async function createFileJobViaWizard(page: Page, active: Active, name: string, reference: 's4files' | 's4vss', file: string | readonly string[]) {
   await page.goto(`/tenants/${active.tenantId}/backup-jobs/new`)
   await page.getByRole('radio', { name: /Dosya ve klasörler/ }).check()
   await page.getByLabel('İş adı').fill(name)
@@ -185,7 +191,9 @@ export async function createFileJobViaWizard(page: Page, active: Active, name: s
   const rootOptions = page.getByRole('option', { name: /s4-source/ })
   await (await rootOptions.count() > 1 ? rootOptions.filter({ hasText: reference }).first() : rootOptions.first()).click()
   await page.getByRole('button', { name: 'Aç: s4-source klasörü' }).click()
-  await page.getByRole('tree', { name: 'Dosya ve klasörler' }).getByRole('checkbox', { name: file, exact: true }).check({ timeout: 60_000 })
+  for (const item of typeof file === 'string' ? [file] : file) {
+    await page.getByRole('tree', { name: 'Dosya ve klasörler' }).getByRole('checkbox', { name: item, exact: true }).first().check({ timeout: 60_000 })
+  }
   for (let i = 0; i < 8 && !(await page.getByRole('heading', { name: /Adım 4 \/ 4/ }).isVisible()); i++) {
     await page.getByRole('button', { name: 'İleri' }).click()
   }
@@ -206,7 +214,7 @@ export async function seedFileJob(active: Active, name: string, path: string, cr
   } finally { await api.dispose() }
 }
 
-export const sourceDirectory = 'C:\\ProgramData\\BackupAgentData\\s4-source'
+export const sourceDirectory = 'C:\\bp-work\\1161\\s4-source'
 export async function writeSourceFile(file: string, content: string) {
   await windows(`[IO.File]::WriteAllText(${quote(`${sourceDirectory}\\${file}`)}, ${quote(content)})`)
 }
