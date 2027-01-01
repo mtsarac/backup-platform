@@ -16,7 +16,7 @@ case "${1:-up}" in
     printf '%s\n' "COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME" "PUBLIC_HOST=$PUBLIC_HOST" "FRONTEND_PORT=$FRONTEND_PORT" "FRONTEND_HTTP_PORT=$FRONTEND_HTTP_PORT" "POSTGRES_PORT=$POSTGRES_PORT" "S5_NETWORK_PREFIX=$S5_NETWORK_PREFIX" "E2E_STATE_FILE=$E2E_STATE_FILE" "E2E_BASE_URL=$E2E_BASE_URL" "E2E_API_URL=$E2E_API_URL" "E2E_MINIO_CONTAINER=$E2E_MINIO_CONTAINER" "E2E_POSTGRES_CONTAINER=$E2E_POSTGRES_CONTAINER"
     exit
     ;;
-  down) exec "${DC[@]}" down -v ;;
+  down) exec "${DC[@]}" --profile agent down -v --rmi local --remove-orphans ;;
   up) ;;
   *) printf 'Usage: %s [up|env|down]\n' "$0" >&2; exit 2 ;;
 esac
