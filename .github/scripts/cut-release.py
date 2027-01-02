@@ -182,10 +182,10 @@ def plan(args):
     output('version', version)
     output('previous-tag', previous or '')
     output('reason', reason)
-    print('Rehearse before cutting: gh workflow enable release.yml; gh workflow run release.yml --ref main -f publish=false; gh workflow disable release.yml; enable release.yml again for the cut')
 
 
 def preflight(args):
+    print('Rehearse before cutting: gh workflow enable release.yml; gh workflow run release.yml --ref main -f publish=false; gh workflow disable release.yml; enable release.yml again for the cut')
     repo = repository()
     for name in ('release.yml', 'nightly.yml'):
         state = gh('api', f'repos/{repo}/actions/workflows/{name}', '--jq', '.state').strip()

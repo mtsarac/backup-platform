@@ -113,7 +113,6 @@ info=$(python3 "$cut" plan --sha "$(git rev-parse HEAD)" --bump auto --require-m
 grep -Fq 'previous-tag: v0.4.1' <<<"$info"
 grep -Fq 'version: 0.5.0' <<<"$info"
 grep -Fq '## [0.5.0]' <<<"$info"
-grep -Fq 'gh workflow run release.yml --ref main -f publish=false' <<<"$info"
 before=$(git rev-parse HEAD)
 tags_before=$(git tag --list | wc -l)
 python3 "$cut" plan --sha "$(git rev-parse HEAD)" --bump auto --require-main-head >/dev/null
@@ -422,6 +421,7 @@ unset GITHUB_OUTPUT
 
 scenario preflight
 expect_ok python3 "$cut" preflight
+grep -Fq 'gh workflow run release.yml --ref main -f publish=false' out
 expect_fail env FAKE_RELEASE_WORKFLOW=disabled_manually python3 "$cut" preflight
 grep -Fq 'gh workflow enable release.yml' err
 expect_fail env FAKE_NIGHTLY_WORKFLOW=disabled_manually python3 "$cut" preflight
