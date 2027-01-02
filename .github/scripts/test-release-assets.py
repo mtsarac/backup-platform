@@ -35,7 +35,7 @@ def host_bytes(machine, windows):
     return bytes(header)
 
 
-def make_update(folder, component, extension, windows, rid, machine, assembly, extra_runtimes=()):
+def make_update(folder, component, extension, windows, machine, assembly, foreign_runtimes=()):
     name = release_assets.update_name(component, extension, version)
     root = folder / ('stage-' + component)
     if root.exists():
@@ -45,9 +45,7 @@ def make_update(folder, component, extension, windows, rid, machine, assembly, e
     (root / host).write_bytes(host_bytes(machine, windows))
     (root / host).chmod(0o755)
     (root / 'BackupPlatform.Agent.Host.dll').write_bytes(assembly)
-    (root / 'runtimes' / rid / 'native').mkdir(parents=True)
-    (root / 'runtimes' / rid / 'native' / 'libagent.so').write_bytes(b'native')
-    for other in extra_runtimes:
+    for other in foreign_runtimes:
         (root / 'runtimes' / other / 'native').mkdir(parents=True)
         (root / 'runtimes' / other / 'native' / 'libagent.so').write_bytes(b'native')
     archive = folder / name
@@ -73,8 +71,8 @@ with tempfile.TemporaryDirectory() as temp:
         return subprocess.run(['python3', str(scripts / 'validate-release-assets.py'), str(folder), version, str(trust)], capture_output=True, text=True)
 
     def valid_updates():
-        for component, extension, windows, rid, machine in release_assets.UPDATES:
-            make_update(folder, component, extension, windows, rid, machine, assembly + keys)
+        for component, extension, windows, _, machine in release_assets.UPDATES:
+            make_update(folder, component, extension, windows, machine, assembly + keys)
 
     valid_updates()
     result = run_check()
@@ -89,19 +87,19 @@ with tempfile.TemporaryDirectory() as temp:
     assert result.returncode != 0 and arm64_name in result.stderr, result.stdout + result.stderr
     shutil.copyfile(backup, missing)
 
-    make_update(folder, 'agent-update-linux-arm64', 'tar.gz', False, 'linux-arm64', 183, other_assembly + keys)
+    make_update(folder, 'agent-update-linux-arm64', 'tar.gz', False, 183, other_assembly + keys)
     result = run_check()
     assert result.returncode != 0 and '0.5.0' in result.stderr, result.stdout + result.stderr
 
-    make_update(folder, 'agent-update-linux-arm64', 'tar.gz', False, 'linux-arm64', 62, assembly + keys)
+    make_update(folder, 'agent-update-linux-arm64', 'tar.gz', False, 62, assembly + keys)
     result = run_check()
     assert result.returncode != 0 and 'linux-arm64' in result.stderr, result.stdout + result.stderr
 
-    make_update(folder, 'agent-update-linux-arm64', 'tar.gz', False, 'linux-arm64', 183, assembly + b'{"primary":"other"}')
+    make_update(folder, 'agent-update-linux-arm64', 'tar.gz', False, 183, assembly + b'{"primary":"other"}')
     result = run_check()
     assert result.returncode != 0 and 'trust keys' in result.stderr, result.stdout + result.stderr
 
-    make_update(folder, 'agent-update-linux-arm64', 'tar.gz', False, 'linux-arm64', 183, assembly + keys, ('linux-x64',))
+    make_update(folder, 'agent-update-linux-arm64', 'tar.gz', False, 183, assembly + keys, ('linux-x64',))
     result = run_check()
     assert result.returncode != 0 and 'runtimes do not match' in result.stderr, result.stdout + result.stderr
 

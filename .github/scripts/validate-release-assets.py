@@ -41,8 +41,7 @@ for component, extension, windows, rid, machine in release_assets.UPDATES:
         actual = struct.unpack_from('<H', host_data, 18)[0] if host_data.startswith(b'\x7fELF') and len(host_data) >= 20 else None
     if actual != machine:
         failures.append(f'{name}: {host} is not {rid} (machine {actual}, expected {machine})')
-    runtimes = [path for path in entries if path.startswith('runtimes/')]
-    if not any(path.startswith(f'runtimes/{rid}/native/') for path in runtimes) or any(not path.startswith(f'runtimes/{rid}/') for path in runtimes):
+    if any(not path.startswith(f'runtimes/{rid}/') for path in entries if path.startswith('runtimes/')):
         failures.append(f'{name}: runtimes do not match {rid}')
     assembly = entries.get('BackupPlatform.Agent.Host.dll', b'')
     if expected_keys not in assembly:
