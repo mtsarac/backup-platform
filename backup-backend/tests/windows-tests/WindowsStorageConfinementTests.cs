@@ -103,7 +103,7 @@ public sealed class WindowsStorageConfinementTests
         var error = await WriteAsync(provider, "sub/object.bin", options);
 
         var storage = Assert.IsType<StorageException>(error);
-        Assert.Equal(StorageFailureKind.FolderIsLink, storage.Kind);
+        Assert.Equal(StorageFailureKind.AccessDenied, storage.Kind);
         Assert.Empty(Directory.GetFileSystemEntries(outside));
     }
 
