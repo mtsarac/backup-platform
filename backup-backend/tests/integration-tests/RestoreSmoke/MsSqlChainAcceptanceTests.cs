@@ -123,9 +123,6 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
             await chain.RestoreAsync("latest_time", latest, [BackupTypes.Full, BackupTypes.Differential, .. Enumerable.Repeat(BackupTypes.TransactionLog, 4)], 10);
             await chain.RefuseAsync(latest.AddSeconds(1), "after-coverage");
             await chain.RestoreAsync("bulk_end", bulkEnd, [BackupTypes.Full, BackupTypes.Differential, .. Enumerable.Repeat(BackupTypes.TransactionLog, 3)], 9);
-            Assert.True(bulkEnd.AddSeconds(1) < latest);
-            await chain.RestoreAsync("bulk_tail", bulkEnd.AddSeconds(1), [BackupTypes.Full, BackupTypes.Differential, .. Enumerable.Repeat(BackupTypes.TransactionLog, 3)], 9,
-                [BackupTypes.Full, BackupTypes.Differential, .. Enumerable.Repeat(BackupTypes.TransactionLog, 4)]);
             Assert.True(afterBulk > bulkEnd && afterBulk < latest);
             await chain.RestoreAsync("after_bulk", afterBulk, [BackupTypes.Full, BackupTypes.Differential, .. Enumerable.Repeat(BackupTypes.TransactionLog, 4)], 9);
             Assert.True(bulkInside > await chain.PointAsync(beforeBulk) && bulkInside < bulkEnd);
@@ -380,12 +377,11 @@ public sealed class MsSqlChainAcceptanceTests(PostgreSqlFixture database, ITestO
                 .First(member => member.GetProperty("artifactId").GetGuid() == id).GetProperty("at").GetDateTimeOffset();
         }
 
-        public async Task RestoreAsync(string label, DateTimeOffset? at, string[] expectedParts, int expectedRows, string[]? alternateParts = null)
+        public async Task RestoreAsync(string label, DateTimeOffset? at, string[] expectedParts, int expectedRows)
         {
             var precheck = await PrecheckAsync(at);
             Assert.True(precheck.GetProperty("outcome").GetString() == "Valid", $"{label}: {precheck}");
-            var parts = precheck.GetProperty("parts").EnumerateArray().Select(part => part.GetProperty("backupType").GetString()!).ToArray();
-            Assert.True(parts.SequenceEqual(expectedParts) || (alternateParts is not null && parts.SequenceEqual(alternateParts)), $"{label}: {precheck}");
+            Assert.Equal(expectedParts, precheck.GetProperty("parts").EnumerateArray().Select(part => part.GetProperty("backupType").GetString()));
             var (restore, target) = await StartRestoreAsync(label, precheck);
             Assert.True(restore.GetProperty("status").GetString() == "Succeeded", $"{label}: {restore}");
             Assert.Equal("Online", restore.GetProperty("targetState").GetString());

@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -97,7 +96,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         Assert.Equal(1, registry.Count);
         Assert.True(registry.ContainsSession(sessionId));
 
-        var sw = Stopwatch.StartNew();
         using var revoke = await scenario.Admin.SendAsync(
             HttpMethod.Post,
             $"{scenario.Root}/backup-shares/{shareId}/revoke",
@@ -105,9 +103,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         Assert.Equal(HttpStatusCode.OK, revoke.StatusCode);
 
         await streamTask.WaitAsync(TimeSpan.FromSeconds(3));
-        sw.Stop();
-
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(3), $"Expected stream to stop within 3s signalled bound, took {sw.Elapsed}.");
         await WaitForRegistryAsync(registry, () => registry.Count == 0 && !registry.ContainsSession(sessionId), $"session {sessionId} to leave the registry after the revoked stream ended");
 
         var persisted = await WaitForSessionAsync(scenario, sessionId, session => session.State == DownloadState.Cancelled, "the revoked download to be recorded as cancelled");
@@ -219,7 +214,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         Assert.Equal(1, hostARegistry.Count);
         Assert.Equal(0, hostBRegistry.Count);
 
-        var sw = Stopwatch.StartNew();
         using var revokeOnHostB = await adminOnHostB.SendAsync(
             HttpMethod.Post,
             $"{hostAScenario.Root}/backup-shares/{shareId}/revoke",
@@ -227,10 +221,7 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         Assert.Equal(HttpStatusCode.OK, revokeOnHostB.StatusCode);
 
         await streamTask.WaitAsync(TimeSpan.FromSeconds(3));
-        sw.Stop();
-
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(3), $"Expected cross-node LISTEN/NOTIFY cancellation within 3s, took {sw.Elapsed}.");
-        Assert.Equal(0, hostARegistry.Count);
+        await WaitForRegistryAsync(hostARegistry, () => hostARegistry.Count == 0, "host A registry to release the cancelled session");
 
         var persisted = (await hostAScenario.Store().GetAsync(hostAScenario.Backup.Backup.Setup.Tenant.Id, sessionId, default))!;
         Assert.Equal(DownloadState.Cancelled, persisted.State);
@@ -283,7 +274,6 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         await gate.FirstChunkTransferred.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(1, hostARegistry.Count);
 
-        var sw = Stopwatch.StartNew();
         var revokedAt = hostAScenario.Backup.Clock.GetUtcNow();
         await using (var db = fixture.CreatePlatformContext())
         {
@@ -295,10 +285,7 @@ public sealed class ShareRevocationCancellationIntegrationTests(PostgreSqlFixtur
         }
 
         await streamTask.WaitAsync(TimeSpan.FromSeconds(2));
-        sw.Stop();
-
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"Expected reconciliation to cancel stream within bound, took {sw.Elapsed}.");
-        Assert.Equal(0, hostARegistry.Count);
+        await WaitForRegistryAsync(hostARegistry, () => hostARegistry.Count == 0, "host A registry to release the reconciled session");
 
         var persisted = (await hostAScenario.Store().GetAsync(hostAScenario.Backup.Backup.Setup.Tenant.Id, sessionId, default))!;
         Assert.Equal(DownloadState.Cancelled, persisted.State);

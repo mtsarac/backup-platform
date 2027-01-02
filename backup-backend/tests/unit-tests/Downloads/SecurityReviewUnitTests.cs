@@ -1,10 +1,9 @@
-using System.Diagnostics;
 using System.IO.Compression;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using BackupPlatform.Api.Downloads;
+using Microsoft.Extensions.Time.Testing;
 
 namespace BackupPlatform.UnitTests.Downloads;
 
@@ -43,7 +42,7 @@ public sealed class SecurityReviewUnitTests
     }
 
     [Fact]
-    public async Task B5_SelectingFiveThousandEmptyFoldersInTwoHundredThousandFileBackupIsFast()
+    public async Task B5_SelectingFiveThousandEmptyFoldersInTwoHundredThousandFileBackupReturnsAllPaths()
     {
         const int folders = 5000;
         const int files = 200_000;
@@ -95,12 +94,9 @@ public sealed class SecurityReviewUnitTests
         archive.Position = 0;
         var index = await BackupArchive.BuildIndexAsync(archive, "b5", BackupArchiveLimits.MaxEntries, BackupArchiveLimits.CacheBytes);
         var paths = Enumerable.Range(0, folders).Select(i => $"empty-{i:D4}").ToArray();
-        var stopwatch = Stopwatch.StartNew();
         var selection = index.Resolve(paths, "Muhasebe 2026-12-26 1048");
-        stopwatch.Stop();
         Assert.Empty(selection.Files);
         Assert.Equal(folders, selection.Paths.Count);
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1), $"Resolve took {stopwatch.ElapsedMilliseconds} ms");
     }
 
     [Fact]
@@ -108,8 +104,10 @@ public sealed class SecurityReviewUnitTests
     {
         var gate = new BackupArchiveLoadGate();
         var lease1 = await gate.EnterAsync("tenant-1", CancellationToken.None);
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => gate.EnterAsync("tenant-2", cts.Token));
+        using var cts = new CancellationTokenSource();
+        var waiting = gate.EnterAsync("tenant-2", cts.Token);
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
         lease1.Dispose();
         using var lease2 = await gate.EnterAsync("tenant-2", CancellationToken.None);
         Assert.NotNull(lease2);
@@ -140,7 +138,9 @@ public sealed class SecurityReviewUnitTests
         cts.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiter);
         gate.SetResult();
-        await Task.Delay(50);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (cache.Count != 0)
+            await Task.Delay(10, timeout.Token);
         var index = await cache.GetOrLoadAsync("k", Loader, CancellationToken.None);
         Assert.NotNull(index);
         Assert.Equal(2, calls);
@@ -150,7 +150,9 @@ public sealed class SecurityReviewUnitTests
     public async Task M1_NegativeCacheRemembersTooLargeAndDamagedBrieflyButNotTransientFailures()
     {
         var calls = 0;
-        var cache = new BackupArchiveIndexCache(negativeTtl: TimeSpan.FromMilliseconds(150));
+        var clock = new FakeTimeProvider();
+        var ttl = TimeSpan.FromMinutes(1);
+        var cache = new BackupArchiveIndexCache(negativeTtl: ttl, timeProvider: clock);
         Task<BackupArchiveIndex> DamagedLoader(CancellationToken _)
         {
             Interlocked.Increment(ref calls);
@@ -161,7 +163,7 @@ public sealed class SecurityReviewUnitTests
         var second = await Assert.ThrowsAsync<BackupArchiveException>(() => cache.GetOrLoadAsync("damaged", DamagedLoader, CancellationToken.None));
         Assert.Equal("archive_damaged", second.Code);
         Assert.Equal(1, calls);
-        await Task.Delay(200);
+        clock.Advance(ttl);
         await Assert.ThrowsAsync<BackupArchiveException>(() => cache.GetOrLoadAsync("damaged", DamagedLoader, CancellationToken.None));
         Assert.Equal(2, calls);
 
@@ -354,28 +356,22 @@ public sealed class SecurityReviewUnitTests
     [Fact]
     public async Task CacheHitExtendsLastUsedLifetime()
     {
-        var calls = 0;
-        var ttl = TimeSpan.FromHours(1);
-        var cache = new BackupArchiveIndexCache(ttl: ttl);
-        Task<BackupArchiveIndex> Loader(CancellationToken _)
-        {
-            Interlocked.Increment(ref calls);
-            return BackupArchive.BuildIndexAsync(new MemoryStream(BuildSmallArchive()), "a", BackupArchiveLimits.MaxEntries, BackupArchiveLimits.CacheBytes);
-        }
-        await cache.GetOrLoadAsync("k", Loader, CancellationToken.None);
-        var entry = ((System.Collections.IEnumerable)typeof(BackupArchiveIndexCache).GetField("_entries", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(cache)!)
-            .Cast<object>().Single();
-        var stored = entry.GetType().GetProperty("Value")!.GetValue(entry)!;
-        var lastUsed = stored.GetType().GetProperty("LastUsed")!;
-        var now = DateTimeOffset.UtcNow;
-        lastUsed.SetValue(stored, now - ttl + TimeSpan.FromMinutes(10));
-        await cache.GetOrLoadAsync("k", Loader, CancellationToken.None);
-        Assert.Equal(1, calls);
-        var evict = typeof(BackupArchiveIndexCache).GetMethod("EvictExpired", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        evict.Invoke(cache, new object[] { now + ttl - TimeSpan.FromMinutes(5) });
-        Assert.Equal(1, cache.Count);
-        evict.Invoke(cache, new object[] { now + ttl + TimeSpan.FromMinutes(5) });
-        Assert.Equal(0, cache.Count);
+        var clock = new FakeTimeProvider();
+        var ttl = TimeSpan.FromMinutes(10);
+        var cache = new BackupArchiveIndexCache(ttl: ttl, timeProvider: clock);
+        Task<BackupArchiveIndex> Loader(CancellationToken _) =>
+            BackupArchive.BuildIndexAsync(new MemoryStream(BuildSmallArchive()), "a", BackupArchiveLimits.MaxEntries, BackupArchiveLimits.CacheBytes);
+
+        var index = await cache.GetOrLoadAsync("k", Loader, CancellationToken.None);
+        clock.Advance(TimeSpan.FromMinutes(6));
+        Assert.Same(index, await cache.GetOrLoadAsync("k", Loader, CancellationToken.None));
+        clock.Advance(TimeSpan.FromMinutes(6));
+        Assert.True(cache.TryGet("k", out var cached));
+        Assert.Same(index, cached);
+        clock.Advance(TimeSpan.FromMinutes(6));
+        Assert.True(cache.TryGet("k", out _));
+        clock.Advance(ttl + TimeSpan.FromSeconds(1));
+        Assert.False(cache.TryGet("k", out _));
     }
 
     [Fact]

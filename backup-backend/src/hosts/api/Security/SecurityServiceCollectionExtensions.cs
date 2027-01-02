@@ -192,7 +192,8 @@ public static class SecurityServiceCollectionExtensions
         services.AddScoped<IDownloadPlatformStore, PostgreSqlDownloadPlatformStore>();
         services.AddScoped<DownloadService>();
         services.AddScoped<DownloadStreamer>();
-        services.TryAddSingleton(_ => new BackupPlatform.Api.Downloads.BackupArchiveIndexCache());
+        services.TryAddSingleton(provider => new BackupPlatform.Api.Downloads.BackupArchiveIndexCache(
+            timeProvider: provider.GetRequiredService<TimeProvider>()));
         services.TryAddSingleton<BackupPlatform.Api.Downloads.BackupArchiveLoadGate>();
         services.TryAddSingleton(provider => new BackupPlatform.Api.Downloads.BackupArchiveIndexService(
             provider.GetRequiredService<BackupPlatform.Api.Downloads.BackupArchiveIndexCache>(),

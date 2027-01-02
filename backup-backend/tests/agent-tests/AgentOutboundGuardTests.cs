@@ -67,17 +67,12 @@ public sealed class AgentOutboundGuardTests
         Assert.True(OutboundAddressPolicy.IsPermitted(apiAnswer, []));
         Assert.False(OutboundAddressPolicy.IsPermitted(agentAnswer, []));
 
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var accepted = listener.AcceptTcpClientAsync();
-        var guard = new AgentOutboundGuard((_, _) => Task.FromResult<IPAddress[]>([agentAnswer]), Connect);
+        var guard = new AgentOutboundGuard((_, _) => Task.FromResult<IPAddress[]>([agentAnswer]),
+            connect: (_, _) => throw new InvalidOperationException("The denied address reached the connector."));
         using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, ConnectCallback = guard.ConnectAsync };
         using var http = new HttpClient(handler);
 
-        await ExpectDenied(() => http.GetAsync($"http://{host}:{((IPEndPoint)listener.LocalEndpoint).Port}/", HttpCompletionOption.ResponseHeadersRead, default));
-
-        await Task.Delay(300);
-        Assert.False(accepted.IsCompleted, "a connection reached the listener");
+        await ExpectDenied(() => http.GetAsync($"http://{host}/", HttpCompletionOption.ResponseHeadersRead, default));
     }
 
     [Fact]

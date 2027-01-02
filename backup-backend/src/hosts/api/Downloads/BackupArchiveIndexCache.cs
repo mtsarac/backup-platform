@@ -2,8 +2,9 @@ using System.Collections.Concurrent;
 
 namespace BackupPlatform.Api.Downloads;
 
-public sealed class BackupArchiveIndexCache(long maxBytes = BackupArchiveLimits.CacheBytes, TimeSpan? ttl = null, TimeSpan? negativeTtl = null)
+public sealed class BackupArchiveIndexCache(long maxBytes = BackupArchiveLimits.CacheBytes, TimeSpan? ttl = null, TimeSpan? negativeTtl = null, TimeProvider? timeProvider = null)
 {
+    private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
     private readonly TimeSpan _ttl = ttl ?? BackupArchiveLimits.CacheTtl;
     private readonly TimeSpan _negativeTtl = negativeTtl ?? TimeSpan.FromSeconds(60);
     private readonly ConcurrentDictionary<string, Entry> _entries = new(StringComparer.Ordinal);
@@ -15,11 +16,11 @@ public sealed class BackupArchiveIndexCache(long maxBytes = BackupArchiveLimits.
 
     public bool TryGet(string key, out BackupArchiveIndex index)
     {
-        EvictExpired(DateTimeOffset.UtcNow);
+        EvictExpired(_time.GetUtcNow());
         if (_entries.TryGetValue(key, out var entry) && entry.Load.IsValueCreated && entry.Load.Value.IsCompletedSuccessfully)
         {
             index = entry.Load.Value.Result;
-            lock (_sync) entry.LastUsed = DateTimeOffset.UtcNow;
+            lock (_sync) entry.LastUsed = _time.GetUtcNow();
             return true;
         }
         index = null!;
@@ -29,7 +30,7 @@ public sealed class BackupArchiveIndexCache(long maxBytes = BackupArchiveLimits.
     public async Task<BackupArchiveIndex> GetOrLoadAsync(string key, Func<CancellationToken, Task<BackupArchiveIndex>> loader, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(loader);
-        var now = DateTimeOffset.UtcNow;
+        var now = _time.GetUtcNow();
         EvictExpired(now);
         if (_negative.TryGetValue(key, out var negative))
         {
@@ -67,7 +68,7 @@ public sealed class BackupArchiveIndexCache(long maxBytes = BackupArchiveLimits.
                     if (_entries.TryGetValue(entryKey, out var current))
                     {
                         current.Bytes = loaded.MemoryBytes;
-                        current.LastUsed = DateTimeOffset.UtcNow;
+                        current.LastUsed = _time.GetUtcNow();
                     }
                     TotalBytes = _entries.Values.Sum(item => item.Bytes);
                     while (TotalBytes > maxBytes)
@@ -82,7 +83,7 @@ public sealed class BackupArchiveIndexCache(long maxBytes = BackupArchiveLimits.
             }
             catch (BackupArchiveException exception) when (exception.Code is "backup_too_large_to_browse" or "archive_damaged")
             {
-                _negative[entryKey] = new NegativeEntry(exception.Code, DateTimeOffset.UtcNow + _negativeTtl);
+                _negative[entryKey] = new NegativeEntry(exception.Code, _time.GetUtcNow() + _negativeTtl);
                 RemoveEntry(entryKey);
                 throw;
             }
@@ -107,7 +108,7 @@ public sealed class BackupArchiveIndexCache(long maxBytes = BackupArchiveLimits.
         var loadedIndex = await entry.Load.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
         lock (_sync)
         {
-            entry.LastUsed = DateTimeOffset.UtcNow;
+            entry.LastUsed = _time.GetUtcNow();
         }
         return loadedIndex;
     }
