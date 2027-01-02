@@ -113,6 +113,7 @@ info=$(python3 "$cut" plan --sha "$(git rev-parse HEAD)" --bump auto --require-m
 grep -Fq 'previous-tag: v0.4.1' <<<"$info"
 grep -Fq 'version: 0.5.0' <<<"$info"
 grep -Fq '## [0.5.0]' <<<"$info"
+grep -Fq 'gh workflow run release.yml --ref main -f publish=false' <<<"$info"
 before=$(git rev-parse HEAD)
 tags_before=$(git tag --list | wc -l)
 python3 "$cut" plan --sha "$(git rev-parse HEAD)" --bump auto --require-main-head >/dev/null

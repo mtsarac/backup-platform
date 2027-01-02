@@ -106,10 +106,11 @@ python3 .github/scripts/generate-changelog.py --from "$(git describe --tags --ab
 
 ## Cutting a release
 
-1. Run `Cut release` on `main` (Actions, Run workflow). It pushes `release/vX.Y.Z` and prints the pull request link in the run summary.
-2. Open the link and create the pull request; the title and body are filled in.
-3. Merge it when all checks are green.
-4. Watch `Finish release` on the merged commit: it runs Nightly, tags the merged commit, publishes the Release and verifies its assets.
+1. Rehearse the commit first: enable the Release workflow, run it on `main` with `publish: false`, then disable it again.
+2. Run `Cut release` on `main` (Actions, Run workflow). It pushes `release/vX.Y.Z` and prints the pull request link in the run summary.
+3. Open the link and create the pull request; the title and body are filled in.
+4. Merge it when all checks are green.
+5. Watch `Finish release` on the merged commit: it runs Nightly, tags the merged commit, publishes the Release and verifies its assets.
 After v0.5 is published, set `PREVIOUS_RELEASE_VERSION` and `PREVIOUS_RELEASE_COMMIT` in `scripts/integration/previous-release.env` to that release so the Release upgrade check resumes; it compares the schema of a fresh and an upgraded database.
 
 ## Credentials

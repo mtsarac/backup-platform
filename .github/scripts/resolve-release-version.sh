@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+all_components='["agent-win-x64","agent-linux-x64","agent-linux-arm64","agent-update-linux-x64","agent-update-linux-arm64","agent-update-win-x64","backend-linux-x64","frontend"]'
 if [[ "$PUBLISH" == true ]]; then
   if [[ "$EVENT_NAME" != workflow_dispatch || "$REF_TYPE" != tag || ! "$REF_NAME" =~ ^v0\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ || -n "$AGENT_VERSION" || -n "$PUBLISHED_VERSION_FLOOR" ]]; then
     echo '::error::Publishing requires a plain v0.minor.patch tag and no agent package inputs.' >&2
@@ -9,7 +10,7 @@ if [[ "$PUBLISH" == true ]]; then
   tag="$REF_NAME"
   publish=true
   prerelease=false
-  components='["agent-win-x64","agent-linux-x64","agent-linux-arm64","agent-update-linux-x64","agent-update-linux-arm64","agent-update-win-x64","backend-linux-x64","frontend"]'
+  components="$all_components"
 elif [[ -n "$AGENT_VERSION" || -n "$PUBLISHED_VERSION_FLOOR" ]]; then
   if [[ "$EVENT_NAME" != workflow_dispatch || "$REF_TYPE" != branch || "$REF_NAME" != main ]]; then
     echo '::error::Manual agent packages must be built from main.' >&2
@@ -26,9 +27,9 @@ else
   tag=""
   publish=false
   prerelease=true
+  components="$all_components"
 fi
 manual_agent="${manual_agent:-false}"
-components="${components:-[\"agent-win-x64\",\"agent-linux-x64\",\"agent-linux-arm64\",\"backend-linux-x64\",\"frontend\"]}"
 {
   echo "version=$version"
   echo "tag=$tag"
