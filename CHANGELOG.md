@@ -6,6 +6,161 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.5.0] - 2027-01-02
+
+### Added
+- platform: serve a Prometheus metrics endpoint with token or isolated-listener authentication and a bounded label set
+- storage: central storage is tested on setup and periodically, with retry
+- platform: list each plan's workspaces and the workspaces without a plan on the overview
+- agent: browse the whole computer by default (#732)
+- frontend: one StatusBadge, separate backup facts, tiered errors (#727)
+- frontend: design foundation rules, control sizes, stable page header and lint
+- notifications: notification detail panel with session actions (#736)
+- frontend: shared data table pattern with pilot lists
+- frontend: migrate backup jobs to the shared data table
+- frontend: migrate shares list to the shared data table
+- frontend: migrate storage connections list to the shared data table
+- frontend: searchable picker opens in a floating portaled popover (#730)
+- frontend: migrate backups and restores lists to the shared data table
+- frontend: migrate platform tenants list to the shared data table toolbar
+- frontend: migrate platform users list to the shared data table
+- frontend: migrate platform storage usage list to the shared data table
+- frontend: migrate platform quota policies list to the shared data table
+- frontend: migrate platform demo requests list to the shared data table
+- frontend: migrate platform agents list to the shared data table
+- frontend: migrate platform audit list to the shared data table
+- frontend: migrate shared backups download history to the shared data table
+- frontend: migrate notification transports failures to the shared data table
+- frontend: migrate account sessions to the shared data table
+- frontend: migrate account passkeys to the shared data table
+- settings: one grouped Settings area with danger zone (#731)
+- optional email, one workspace picker, live password rules (#735)
+- frontend: tabbed computer details, disks and shared job table
+- tree folder picker, disk dialog select and card sections
+- frontend: move remaining record lists onto the shared DataTable (#729)
+- platform: tenant-scoped members for UserAdmin in Settings
+- dashboard: stat cards on platform and tenant dashboards (#728)
+- frontend: backup wizard source type, file tree picker and destination actions
+- frontend: first backup reuses the job wizard steps
+- frontend: reveal the source step in order and shorten storage connection labels
+- frontend: pick the backup computer with the shared searchable picker
+- frontend: show backups history as a day-grouped list with a detail sheet
+- frontend: flat backups history list with Turkish date picker and wider detail sheet
+- frontend: one date range button in the backups toolbar
+- storage: test central storage on setup and periodically
+- dashboard: rebuild tenant dashboard around concept A
+- frontend: keep the breadcrumb in the content header on detail pages
+- platform: assign and change a plan from the workspaces list
+- platform: row plan menu, shared pickers and calendar end date
+- encryption: create and test the recovery key in the browser (#808)
+- platform: move platform settings onto the grouped settings layout
+- frontend: full-width backups history and six-tab run detail
+- frontend: shared schedule card for wizard and job detail
+- frontend: run discovery inside the backup wizard
+- frontend: add storage destinations inside the backup wizard
+- platform: list workspaces per plan and without a plan (#827)
+- frontend: give every table search, filters, sorting and paging
+- access: add the scoped access grant seam and grant audit (#847)
+- access: run S3 backup as a bound multipart grant (#848)
+- database: run the API as a restricted database role (#868)
+- access: resume and reconcile bound S3 multipart grants (#849)
+- access: issue read-only S3 grants for restore and download (#850)
+- backup: widen backup type to full, differential and transaction log
+- access: issue read-only S3 grants for replica repair sources (#851)
+- restore: persist a full restore as an operation with one part
+- access: write replica repair targets through bound S3 grants (#852)
+- access: delete the replica key through a bound S3 grant (#853)
+- storage: account central capacity per area and volume
+- backups: account claim capacity in scope counters
+- api: add liveness and readiness probes, retire mount-only readiness
+- access: clean up terminal S3 transfers on the server (#854)
+- backups: admit claims under the tenant lock at the lease step (#879)
+- access: scope SMB issuance to the run and its lease
+- storage: add the storage area record, catalog and platform create/list API (#916)
+- recovery: use SecretSharingDotNet for recovery shares (#857)
+- metrics: expose a Prometheus metrics document
+- storage: report mount identity and availability per area
+- backup: replace the job schedule and backup type with a backup plan
+- backup: persist backup chains for SQL Server full backups
+- storage: add workspace storage bindings and area resolver
+- backup: join transaction logs to a chain by LSN and family
+- storage: add area lifecycle and workspace list endpoints (#919)
+- restore: pin every part of a restore atomically
+- storage: resolve central storage through storage areas
+- restore: carry ordered parts and the stop time to the agent
+- storage: place workspaces on storage areas and retire the central root
+- backup: record observed chain breaks and pause admission
+- backup: refuse copy-only with a chain plan
+- backup: admit runs by source, chain and capability
+- storage: fence workspaces and drain gated operations
+- platform: add system status snapshot endpoint
+- backup: schedule each plan entry and admit typed occurrences by priority
+- storage: add the durable workspace move engine
+- frontend: label the storage move audit actions
+- backup: execute differential backups and join them to their full anchor
+- monitoring: evaluate platform alert conditions and deliver email
+- backup: execute transaction log backups and join them to the chain
+- storage: expose the workspace move API and protect its areas
+- restore: resolve restore points from one chain resolver
+- restore: exclude bulk-logged interiors and resolve fallback restore points
+- tenancy: set tenant and platform context transaction-locally (#869)
+- restore: precheck a whole chain restore plan and revalidate it before start
+- monitoring: observe the opt-in public HTTPS certificate
+- tenancy: enforce row level security over the mapped inventory
+- restore: start a chain restore from a job with ordered parts
+- storage: add workspace storage and move UI (#928)
+- retention: protect viable restore paths from deletion (#903)
+- account: keep account and notifications view-only below 1024
+- account: allow password change below 1024
+- frontend: size table rows and row controls by pointer type
+- monitoring: report agent, issuer and credential certificate expiry
+- frontend: keep workspace and platform pages view-only below 1024 (#1091)
+- rls: limit membership and inbox reads by their own identity
+- monitoring: deliver platform alerts to a webhook
+- ui: draw workspace, account and wizard sections as shared cards
+- backup: warn before the last backup is deleted and explain a refusal
+- platform: show stopped tenant deletions and let a platform administrator retry them
+- platform: give a tenant deletion its own tab with a server-paged copy list
+- repair a broken copy from the backup page
+- web: shared section cards on platform overview, workspace detail and shares
+- web: fit computer, restore detail and my sessions on one screen
+- web: platform settings as rows and shared cards on the remaining platform pages
+- web: failed deliveries get their own platform settings page
+- monitoring: send one bounded digest for failed backup runs
+- platform: storage areas list and add dialog (#929)
+- web: webhook transport row in platform notification settings (#939)
+- web: show last data time on stale tables
+- web: complete search, filter, sorting and paging on workspace and account tables
+- platform: area lifecycle edit, disable, enable and delete (#930)
+- restore: say on the job page when backups can only be downloaded
+- discovery: report the SQL Server recovery model of each database
+- web: require table capabilities with typed exceptions on platform tables
+- web: show backup type, chain and restore parts (#911)
+- web: server filters and plain failure visibility for alert deliveries
+- restore: keep and show the last automatic repair refusal (#1148)
+- web: make Section cards the default (#1034)
+- design: lint checks gradients, emoji and decorative animation (#1040)
+- api: guard job and transport saves with row versions
+- monitoring: alert platform admins when copy deletions stop
+- #1108: allow platform admin to restart active stopped deletions and filter by stoppedDeletions
+- web: typed job detail chain, run now and server-paged history (#910)
+- monitoring: write platform alerts in Turkish and English in plain words (#1199)
+- lab: prove ZFS snapshot backup on disposable Fedora disk (#884)
+- web: choose a restore moment with ranges and explicit latest (#908)
+- web: download only the texts of the active language
+- add tenant keys, checks, row level security and indexes
+- package linux-arm64 agent self-update artifacts
+- storage: pick mounted storage areas and computer disks without typed paths (#1249)
+- browse and download selected file backup entries
+- web: remove typed file paths from job source and add tree exclusions
+- #1255: complete file backups with a list of skipped files
+- web: browse and download individual file backup entries
+- windows: read any chosen file with SeBackupPrivilege and restore into the ready folder
+- allow DeletePending copies in download replica guard
+- notifications: choose the alert language per tenant
+- storage: add FTP and FTPS backup destination
+- add first-run setup screen and remove bootstrap command
+
 ### Changed
 - storage: central storage is declared only by platform storage areas, and the central root, reserve and mount environment settings are removed
 - backup: a job's single schedule and backup type are replaced by a per-type backup plan (full required, differential and transaction log optional); jobs and their schedules, chains and old recovery kits are deliberately reset at upgrade, interrupted backups and restores are cancelled, and preproduction state does not survive
@@ -14,11 +169,63 @@ The format is based on Keep a Changelog.
 - recovery: keep the matching old kit and `bp-recovery` executable for a retained artifact until it is retired, and get owner approval before resetting retained data
 - backup: run admission refuses a system database or snapshot on a chain plan, a copy-only chain plan, a second chain-enabled job on one database, a missing agent backup capability, and a typed manual run without a chain; a manual run accepts a backup type
 - backup: every plan entry keeps its own cron, time zone, grace and effective-from, occurrences are recorded per backup type, and coinciding due types are admitted full, then differential, then log while the others are recorded as overlap skips
-
-### Added
-- platform: serve a Prometheus metrics endpoint with token or isolated-listener authentication and a bounded label set
-- storage: central storage is tested on setup and periodically, with retry
-- platform: list each plan's workspaces and the workspaces without a plan on the overview
+- frontend: select the disk folder explicitly
+- frontend: guard the disk removal confirmation
+- frontend: load the common-password list as a lazy chunk (#735)
+- remove legacy access and unlimited plan fields
+- installers: remove agent upgrade and reinstall paths
+- agent: one protocol version and plain update eligibility
+- collapse the migrations into one baseline
+- encryption: reuse the shared key id display and guard the save picker
+- scripts: make the integration path map authoritative (#863)
+- backup: split claim eligibility into named rule groups
+- backup: keep the claim transaction in the platform store
+- auth: split authentication endpoints into mapping and services
+- backup: split replica repair store core into cohesive units
+- backup: split database backup execution into its stages
+- restore: split database restore execution into its stages
+- backup: generalize the SQL Server executor with typed seams
+- backups: evaluate claim candidates before the tenant lock
+- backups: cut claim round trips under the tenant lock
+- access: contract the legacy access payload (#856)
+- restore: identify a restore plan without cryptography in the domain
+- backend: remove unused code and the unchecked access-grant allow-list
+- frontend: remove unused components, exports and legacy redirects
+- **breaking:** remove the unused automatic security lock on accounts
+- monitoring: ledger and aggregate a digest in one statement
+- monitoring: cap digest pass at 10000 rows to bound the lock
+- restore: end an older restore path where the next full takes over
+- web: name the empty tenant id
+- web: share full schedule zone helper and add axe checks for restore detail (#1220)
+- scheduling: look up newest occurrence per enabled plan entry (#1229)
+- squash all migrations into one baseline
+- keep platform migration context internal
+- compact BackupArchiveIndex and cap cache to 128 MiB with single global load
+- #1247: restore only into the ready folder and drop --write-roots
+- storage: remove unsafe area assignment and unused mount access lock
+- remove Vault/AWS secrets, PostgreSQL physical copy and Linux snapshots
+- frontend: stop validating API responses in the browser against contract.json
+- remove the physical-artifact guard and download-only deletion reason
+- web: share enrollment instructions between add dialog and first backup
+- web: one dashboard storage table for both quota sections
+- drop expiry forwarder and dead panel cache
+- web: one shares table for artifact, tenant and platform pages
+- web: share restore source and confirm steps between database and file wizards
+- web: one backup job list for tenant and computer pages
+- web: one desktop table renderer for DataTable and DataList
+- web: load backup job list directly from its feature module
+- delete test-only paths and built-for-later surface
+- delete uncalled API routes and their tests
+- remove quota scope and enforcement settings
+- scheduling: remove Quartz wake-ups
+- notifications: drop unused alert settings and policy fields
+- remove store pass-through cores
+- hash move copies once and share restore claim flow
+- prune finished capacity tasks after 30 days
+- share one periodic background loop helper
+- notifications: share delivery completion state across alert queues
+- remove unused Google Drive catalog delete
+- Maintenance: 364 updates
 
 ### Fixed
 - security: the inbox and the pre-tenant membership list read only the signed-in user's rows, a tenant session no longer reaches other users' notifications, and the runtime role may change only the read and recognized state of a notification
@@ -40,6 +247,306 @@ The format is based on Keep a Changelog.
 - security: the bootstrap administrator password is checked against the common password list
 - security: a failed passkey registration or second factor request answers a fixed error code and logs the cause instead of returning the exception text
 - security: SFTP hosts are filtered by the same address rules as S3 and notifications; a private or special range that only SFTP accepted must be added to `Backups:Sftp:AllowedPrivateNetworks` on the API or `Agent:Backup:Sftp:AllowedPrivateNetworks` on the agent
+- frontend: replace Vite favicon with neutral product mark
+- scripts: fail fast on missing pg tools, document entry scripts, axe at 375px
+- frontend: keep page header above account tabs and let the sidebar collapse to icons
+- agent: only resolve local folder paths inside browse roots (#732)
+- notifications: own the sign-out confirm dialog in the parent, after the sheet closes
+- backend: pass the root directory through unchanged
+- frontend: keep dense DataTable rows at a fixed 32 px (#729)
+- frontend: close the inbox behind the detail sheet and route security notifications to the tenant settings (#736)
+- frontend: wizard sections as cards and searchable storage pickers
+- frontend: date range button accessible name and replication test mock
+- make first-admin bootstrap retryable
+- use shared row actions in tenant members for 32 px rows
+- sort merged backup history exactly for non-date sorts
+- storage: anchor Windows local writes to the opened directory handles
+- frontend: keep the platform switch link on one line and target the workspace
+- data-table: keep toolbar controls visible and reversible
+- platform: equal stat card heights and one status line style
+- frontend: version favicon links and cache icons
+- frontend: use the Istanbul day for date range filters
+- frontend: guard plan-dependent entry points and run actions
+- notifications: persist the suspicious login decision per user and notification
+- storage: new workspaces get only central storage
+- frontend: take the rescan test timestamp when the test runs
+- dashboard: fit the jobs table at 1024 and 1440
+- frontend: keep shared layout stable when switching TR and EN
+- frontend: keep tabs left-aligned at their stable width
+- frontend: drop the unused breadcrumb import
+- platform: apply owner design notes to platform settings
+- platform: keep settings links full width
+- encryption: keep one bordered Gelişmiş card for the advanced key entry
+- frontend: show the four-step route on first backup
+- frontend: one absolute time format and filterable detail tables
+- frontend: one-row schedule types and interval segments
+- frontend: shorten the storage connection help text
+- frontend: replace the primary destination when adding from the wizard
+- frontend: use the shared date range for agent logs and hide the actions header
+- access: terminate the S3 download guard statement
+- access: align repair target tests and generated api types (#852)
+- access: keep the abort cleanup inside the allowlisted stores (#854)
+- backups: deny admission before locking full capacity rows
+- recovery: record the threshold in the share envelope (#857)
+- upgrade: seed the storage area before the API starts
+- backup: keep platform chain failures out of the agent set
+- release: print curated entries in the dry run and collapse noise
+- storage: release only the fence this acquisition owns
+- restore: stop blaming the backup for non-corruption SQL Server errors
+- tenancy: run the agent log commands inside an EF transaction (#869)
+- restore: resolve chain parts after fallback and cover differentials
+- tenancy: keep capacity and claim paths correct under RLS
+- storage: keep the target table compact and readable
+- storage: use storage area wording and a translated cleanup start
+- storage: validate the area workspace sort from the URL
+- confirm: cancel on idle Escape and require destructive intent
+- retention: skip path checks for artifacts outside a chain
+- integration: refuse --no-build when the test assembly is stale
+- account: keep codes and typed values across the breakpoint
+- bootstrap password policy, passkey error replies and one outbound address policy
+- keep exception text out of passkey logs and replies
+- storage: keep valid probes and measurements across a start-up
+- storage: close a capacity probe only when its agent is no longer eligible
+- storage: route capacity claims and reads through the online agent set
+- rls: probe policies in one temp schema and check effective grants
+- rls: use the verified tenant for tenant-scoped store operations
+- rls: keep the global capacity row platform only
+- capacity: update the global counter only in a platform session
+- capacity: keep the global counter update only where its row is visible
+- rls: keep capacity accounting in the platform session and probe safely
+- frontend: give row controls the shared size and an inset focus
+- frontend: draw one inset focus mark inside tables
+- monitoring: keep certificate and credential conditions coherent
+- agents: bind the certificate when a pending one is promoted
+- frontend: clamp the list page only against the shown request
+- transfer: keep the upload bucket when the policy is renewed
+- agent: measure transfer times with a monotonic clock
+- transfer: recover an expired slice and stamp providers from the run clock
+- tooling: make the lab and script checks able to fail
+- tooling: require the wrap-key view in the rotate response check
+- retention: keep a copy of a needed backup and reopen artifacts as the window moves
+- retention: one deletion gate for marking, manual deletion and the claim
+- retention: confirm due siblings before relying on them
+- retention: cut off only the old end of each database
+- retention: decide every agent pickup candidate and log failed probes
+- retention: keep the stored return time and probe withheld copies first
+- use the configured quota lifetime and area capacity ids
+- settings menu, backup type names, Turkish search and day ends (#1062)
+- keep missing values last and trim the agent log search
+- rls: store the notification tenant and lock the writable columns
+- notifications: keep the writer inside the caller unit of work
+- migrations: repair the baseline column the pinned release lacks
+- pass the quota reservation lifetime as a plain time span
+- rls: tie each user notification to its event tenant
+- monitoring: isolate alert transports and keep count rises
+- remove leftover logins and partial uploads, name a revoked download
+- hold the login claim from a platform connection while a reference is saved
+- monitoring: run one delivery worker per transport
+- name real failure causes to the user and the audit
+- keep refusal texts to what the refusing code knows
+- show the real enrollment state and keep stored notification policy values
+- cover every declared failure code in texts and tests
+- keep the time zone of an edited bandwidth profile
+- ui: keep the trial restore unframed inside its step card
+- ui: tidy the storage list, idle restore test and empty cards
+- ui: keep storage rows on one line with readable names
+- ui: keep sections from nesting and frame empty results as cards
+- ui: give storage names and providers enough width
+- ui: show the destination and file paths in the job settings rows
+- ui: drop a comment the lint rule rejects
+- ui: show one job setting at a time and move run actions to the header
+- keep a late repair upload accounted after an agent removed the replica
+- ui: save only the open job setting and guard typed input
+- ui: no focus ring on headings focused by script
+- backup: count only a backup that can really stand in before staying silent
+- backups: accept the completion of a differential or log run
+- restores: let the agent apply the differential and log parts of a chain
+- restores: restore the whole log when the chosen time is the end of the plan
+- restores: restore every log that ends in the chosen second
+- backups: measure a run's size only against runs of the same backup type
+- restores: recover a bulk-logged log for a time between its last commit and its backup
+- postgresql: keep the client error when a physical backup fails
+- deploy: route only /health/ready to the API
+- name removed WAL as its own physical backup failure
+- retry a physical backup that lost its WAL
+- platform: count unverified copies apart and read the copy list in one query
+- platform: say that a deletion stopped, not that it was stopped
+- retention: mark large cuts in short pieces, newest first
+- retention: mark dependents first, say when a lock stops marking, lock a piece in one query
+- keep the copies tab to one topic that fits 1440 x 900
+- word the copies tab for customers
+- web: less crowded download attempts, connections and share actions
+- refuse and finish replica repairs as the server state demands
+- read every part of a chain restore with its own copy, key and storage
+- platform: filter and page storage usage in PostgreSQL
+- web: owner text points on computer, restore detail and sessions
+- web: platform settings fit one screen and survive a retention load failure
+- web: readable failed deliveries, saved transport values and one open-row hook
+- keep temporary upload names short for long database names
+- monitoring: digest terminal failures without counting automatic retries
+- monitoring: require platform operations on the digest ledger
+- web: do not ask for restore tests without an artifact
+- web: start file jobs with no folder selected
+- web: ask for a folder or file when none is selected
+- monitoring: ledger repaired failures before counting the digest pass
+- web: group the restore method, plain text for a missing database list, failed pre-check first
+- web: show skipped pre-checks and keep focus clear of the sticky buttons
+- web: use the shared formatters for sizes, dates, durations and percentages (#1039)
+- end the run when the server refuses a task result for good
+- log every refusal of a task result with its attempt
+- end a refused backup on the server and ask for an update only when it helps
+- platform: keep capacity probes bounded only on the area page
+- platform: show '-' for known area reasons and simplify workspace list
+- web: honest queued webhook test notice and one word for Webhook (#939)
+- mssql: name the collected numbers in the integrity classifier
+- mssql: read and write SQL Server times in the source time zone
+- mssql: never restore past a chosen time without saying it
+- mssql: retry the verification drop on a deadlock (#1168)
+- web: oldest partial-stale time and usage calculation time
+- web: keep job runs search exception and state the few-row filter exception
+- restore: mark a missing replica in the completion transaction (#1165)
+- web: move transport save actions into the section header (#939 follow-up)
+- web: system status attention and certificates tab (#938)
+- restore: order backups of the same finish second by last LSN
+- restore: one member loader and one restore rule for list, precheck and start
+- restore: reach a time before a differential through the log that spans it
+- restore: end the log way across a differential like the chain end does
+- restore: compute the coverage of a restore path once
+- restore: enumerate the restore legs of a full in one pass
+- restore: latest ignores the platform clock, retention keeps unreadable chains
+- health: govern storage probe waits by the injected clock (#1164)
+- web: keep every wizard tab inside 1440 x 900
+- web: require copy-only confirmation in the shared schedule editor too
+- web: fit the compact schedule editor in 1440 x 900 and update part-walking tests
+- web: trim storage targets columns and tighten table exceptions
+- postgresql: do not count autovacuum workers as target connections (#1173)
+- platform: area lifecycle repairs for #930
+- web: keep the parts tab stable and cover all three backup types (#911)
+- platform: polish area lifecycle dialogs and table padding (#930)
+- web: pad two-line DataTable cells without growing one-line rows
+- web: repair delivery reasons, links and layout
+- restore: word the refusal as a repair that could not start (#1148)
+- agent: enforce outbound address policy on every connection
+- api: restore validation catches and send versions in tests
+- api: keep opening-state guards and version first transport setup
+- api: gate transport version checks at the endpoint
+- web: keep transport version after secret set or clear
+- retention: keep the restore path of backups the customer keeps (#1116)
+- agent: preserve DI services and avoid extra http client instrumentation
+- agent: preserve system proxy and tailnet addresses for presigned storage
+- s3: disambiguate level facet from column header
+- web: fit history result badges and correct superseded reason text (#910)
+- s3: repair wizard validation and agent log filters
+- monitoring: point alert instructions at actions that exist (#1199)
+- lab: state SnapshotFailed fallback honestly in C5
+- monitoring: document the http client metrics in the series bound
+- monitoring: count only the bound test own http client stream
+- resume an SMB upload under the name the checkpoint recorded
+- restore: whole-second offered ranges, raw log ends, month windows and dialog seconds (#908)
+- web: one heading on the language failure screen
+- web: keep the page when a language switch fails
+- web: clarify the restore moment texts (#913)
+- web: keep the chosen file source root in the job wizard (#1217)
+- restore: name the gap between two ranges and hide ranges with equal ends (#1220)
+- frontend: restore toolbar trailing and close add dialog on enrollment off
+- frontend: fit clients headers and pad schedule rows (#1213)
+- smb: end a lost connection instead of hanging an upload (#1216)
+- use SET LOCAL for the migration platform scope
+- storage: default AllTenants and fail fatally on a missing central scope
+- storage: document StorageScopeNotConfigured in failure code sets
+- keep every backup wizard step inside the wizard
+- retest a refused destination without typing the secret again
+- keep the required marker on the storage page secret dialog
+- add the database port and certificate choice to the source step
+- accept a PostgreSQL server name that carries its port
+- isolate certificate trust and remove the duplicate port field
+- apply one host and port rule in the wizard and the API
+- keep dialog forms open and carry Google retry state
+- close dialog accessibility, state and form spacing gaps
+- cover real wizard dialogs and verify local connection agent ownership
+- remove redundant fallback and duplicate command construction
+- db: disable Npgsql GSS encryption for the platform database
+- keep the connected Google account current and guard retries
+- preserve managed adoption, validate port text and share the trust field
+- enforce local agent ownership in the service and return focus elements
+- keep retried Google account current and share the trust field
+- keep typed port draft when configuration updates
+- keep port draft across other source edits
+- restore encryption hint and update wizard assertions for the trust choice
+- pass port draft through the edit form and require the props
+- health: derive broken-chain state from server chain and show it on job detail
+- finish remaining #1219 acceptance faults
+- web: keep form finish reset alongside save error reset
+- health: one current-chain query, index, and break on lost replicas
+- chain: case-insensitive database, foreign-base differential, deletion break
+- chain-card: show one moment when the restorable range is a point
+- web: hide chain tab for jobs without a SQL Server chain
+- chain: share restore-path continuity check across deletion and missing reporters
+- web: align #1219 tests with the rebased wizard
+- chain: log frontier for continuity, anchor-only check on differential completion
+- apply changed retention period to existing backups
+- backups: align run retention display with current policy
+- backups: share retention fact rule across run and artifact screens
+- keep platform scope in real EF migration transactions
+- web: disambiguate equal-named file source roots (#1161)
+- web: gate clear filters on active filtering
+- agent-install: provision missing ICU before enrollment
+- notifications: return current row version from transport GET (#1245)
+- report all missing bootstrap variables and revert compose requirement
+- add file failure codes, restore write precheck, and tree access error (#1244)
+- storage: enforce shared folder rule and harden disk browsing (#1249)
+- agent: verify S3 uploads with signed part digests or read-back (#1252)
+- keep download session size authoritative and streamline archive reads
+- fail closed on missing selection and bound archive output
+- mark selection sessions on the download session and harden low findings
+- #1247: let Linux agent back up chosen files and confine writes
+- make PreparedDownload.SkippedEntries optional in OpenAPI contract
+- preserve PlatformAdmin shareId on pre-auth download refusal
+- downloads: automatic direct download falls back to a healthy replica (#1259)
+- downloads: stream manifest and zip directory, harden cache, unicode and colon names
+- #1255: align job history union projections for skipped files
+- downloads: release backup indexes before selection streaming
+- web: prevent stale download-started banner on 429 too_many_downloads
+- web: merge duplicate fileBrowse entries in failure-messages
+- web: request download content once and show status failures
+- web: show descendants of selected folders as selected
+- web: correct backup file messages, focus and size rounding
+- web: derive page selection without a callback mutation
+- downloads: fence replica fallback and preserve the native request
+- downloads: move queued sessions off a known bad copy
+- windows: remap exclusions on snapshot roots and restore completed reset
+- windows: drive-root checks, snapshot exclusions and Win32 open errors
+- windows: use the DOS volume name for VSS snapshot roots
+- identity: keep one common password list on the server
+- auth: clear password field errors on typing
+- one sound-copy rule and one attempt-expiry operation
+- notifications: share stale freshness and quota rules
+- web: keep phone share dates and DataList table header chrome
+- trim dead AnchorLost path and keep upload race test
+- notifications: rescaffold stale policy migration on main
+- send failure codes and let the panel own sentences
+- drop removed reason reads from e2e scripts and translate cleanup codes
+- retention evidence ignores delete grace; panel source fixes
+- #1311: one write path, one upload verification, one connection test
+- use a neutral permission-denied sentence for backup and restore
+- storage: traverse execute-only folders and name linked folders
+- always require central upload evidence and capability
+- central upload test helpers and quota fixtures
+- retire stale warnings silently after schedule changes
+- treat SFTP private-network retention and abort cleanup like SMB
+- storage: classify FTP disk-full and update repair test provider
+- storage: map FTP does-not-exist replies to not found
+- storage: handle FTP unlistable folders and write buffering
+- storage: bound FTPS close and dispose waits in FTP uploads
+- storage: fail FTP upload when close is not confirmed
+- avoid shadowing the accounts module in acceptance script
+- frontend: update ws to 7.5.16 in the lock file
+- frontend: let the setup recovery code break at hyphens
+- web: request decryption only for encrypted backups
+- web: fit all storage destinations on 1440 x 900
+- web: wrap long ready folder path on restore detail
+- downloads: keep signaling alive across replica failover
+- downloads: bound direct answer wait to two minutes
 
 ## [0.4.0] - 2026-12-12
 
