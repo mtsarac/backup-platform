@@ -20,6 +20,10 @@ with open(os.environ['GH_LOG'], 'a', encoding='utf-8') as log:
 if args[:2] == ['release', 'view']:
     mode = os.environ.get('FAKE_RELEASE', 'missing')
     if mode == 'missing':
+        print('release not found', file=sys.stderr)
+        sys.exit(1)
+    if mode == 'error':
+        print('HTTP 500: server error', file=sys.stderr)
         sys.exit(1)
     print('true' if mode == 'draft' else 'false')
     sys.exit(0)
@@ -51,10 +55,17 @@ FAKE_RELEASE=published bash "$script" v0.5.0 false "$work/files" "$work/notes.md
 [ "$(wc -l < "$GH_LOG")" = 1 ] || { echo 'touched a published release' >&2; exit 1; }
 
 run_case
-if FAKE_UPLOAD_FAILS=9 bash "$script" v0.5.0 false "$work/files" "$work/notes.md"; then
+if FAKE_UPLOAD_FAILS=9 bash "$script" v0.5.0 false "$work/files" "$work/notes.md" 2>/dev/null; then
   echo 'accepted a failed upload' >&2
   exit 1
 fi
 [ "$(grep -c 'release upload v0.5.0' "$GH_LOG")" = 3 ] || { echo 'expected three upload attempts' >&2; exit 1; }
 if grep -Fq 'release edit' "$GH_LOG"; then echo 'published a partial release' >&2; exit 1; fi
+
+run_case
+if FAKE_RELEASE=error bash "$script" v0.5.0 false "$work/files" "$work/notes.md" 2>/dev/null; then
+  echo 'accepted a release lookup error' >&2
+  exit 1
+fi
+if grep -Fq 'release create' "$GH_LOG"; then echo 'created a release after a lookup error' >&2; exit 1; fi
 echo 'publish release passed'

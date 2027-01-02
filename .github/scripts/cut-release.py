@@ -182,7 +182,7 @@ def plan(args):
     output('version', version)
     output('previous-tag', previous or '')
     output('reason', reason)
-    print(f'Rehearse {sha} before cutting: gh workflow enable release.yml; gh workflow run release.yml --ref main -f publish=false; gh workflow disable release.yml')
+    print('Rehearse before cutting: gh workflow enable release.yml; gh workflow run release.yml --ref main -f publish=false; gh workflow disable release.yml; enable release.yml again for the cut')
 
 
 def preflight(args):

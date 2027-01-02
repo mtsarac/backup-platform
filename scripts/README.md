@@ -106,7 +106,7 @@ python3 .github/scripts/generate-changelog.py --from "$(git describe --tags --ab
 
 ## Cutting a release
 
-1. Rehearse the commit first: enable the Release workflow, run it on `main` with `publish: false`, then disable it again.
+1. Rehearse the commit first: enable the Release workflow, run it on `main` with `publish: false`, disable it again, and enable it for the cut.
 2. Run `Cut release` on `main` (Actions, Run workflow). It pushes `release/vX.Y.Z` and prints the pull request link in the run summary.
 3. Open the link and create the pull request; the title and body are filled in.
 4. Merge it when all checks are green.

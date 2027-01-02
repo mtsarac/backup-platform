@@ -208,7 +208,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Verify release assets
+    name: Verify and publish release
     needs: [version, package, setup-wizard]
     if: ${{ needs.version.outputs.manual_agent != 'true' }}
     runs-on: ubuntu-latest
