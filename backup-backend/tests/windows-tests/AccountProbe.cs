@@ -18,9 +18,11 @@ internal static class AccountProbe
         var script = scratch.Combine("run.ps1");
         var output = scratch.Combine("output.txt");
         var exit = scratch.Combine("exit.txt");
+        var ready = scratch.Combine("ready");
         File.WriteAllText(script,
             $"& {Quote(executable)} {string.Join(' ', arguments.Select(Quote))} *> {Quote(output)}\n" +
-            $"$code = $LASTEXITCODE\n[IO.File]::WriteAllText({Quote(exit)}, [string]$code)\nexit $code\n");
+            $"$code = $LASTEXITCODE\n[IO.File]::WriteAllText({Quote(exit)}, [string]$code)\n" +
+            $"[IO.Directory]::CreateDirectory({Quote(ready)}) | Out-Null\nexit $code\n");
         var taskName = "bpw-probe-" + Guid.NewGuid().ToString("N");
         var xml = scratch.Combine("task.xml");
         File.WriteAllText(xml, $"""
@@ -38,7 +40,7 @@ internal static class AccountProbe
             var started = Processes.Run("schtasks.exe", ["/Run", "/TN", taskName]);
             Assert.True(started.ExitCode == 0, started.Output);
             var timer = Stopwatch.StartNew();
-            while (!File.Exists(exit))
+            while (!Directory.Exists(ready))
             {
                 if (timer.Elapsed > TimeSpan.FromSeconds(90))
                 {
