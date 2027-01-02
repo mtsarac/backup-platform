@@ -208,9 +208,9 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Publish GitHub Release
+    name: Verify and publish release
     needs: [version, package, setup-wizard]
-    if: ${{ needs.version.outputs.publish == 'true' }}
+    if: ${{ needs.version.outputs.manual_agent != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -252,18 +252,16 @@ jobs:
           if python3 .github/scripts/generate-changelog.py --extract "$VERSION" --file CHANGELOG.md > release-notes.md; then
             echo "Using the reviewed CHANGELOG section for $VERSION."
           else
-            previous=$(git describe --tags --abbrev=0 "$TAG^")
-            python3 .github/scripts/generate-changelog.py --from "$previous" --to "$TAG" --version "$VERSION" > release-notes.md
+            target="${TAG:-HEAD}"
+            previous=$(git describe --tags --abbrev=0 "$target^")
+            python3 .github/scripts/generate-changelog.py --from "$previous" --to "$target" --version "$VERSION" > release-notes.md
           fi
+          cat release-notes.md
 
-      - name: Create release (draft, upload, publish)
+      - name: Create release
+        if: ${{ needs.version.outputs.publish == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
-          VERSION: ${{ needs.version.outputs.version }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
-        run: |
-          args=(--repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "$TAG" --notes-file release-notes.md)
-          if [ "$PRERELEASE" = true ]; then args+=(--prerelease); fi
-          gh release create "$TAG" "${args[@]}" release-files/*
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+        run: bash .github/scripts/publish-release.sh "$TAG" "$PRERELEASE" release-files release-notes.md
