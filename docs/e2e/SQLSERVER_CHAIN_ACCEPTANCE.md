@@ -66,7 +66,7 @@ dc exec -T -u 0 api install -d -m 0700 -o app -g app /app/e2e-storage
 
 MSSQL_SA_PASSWORD="$MSSQL_SA_PASSWORD" docker run -d --name bpchain-mssql --network bpchain --user "$(id -u):10001" \
   -e HOME=/var/opt/mssql -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD -p 127.0.0.1:14912:1433 \
-  -v $BP/mssql/staging:/var/opt/mssql/staging -v $BP/mssql/data:/var/opt/mssql/data mcr.microsoft.com/mssql/server:2025-latest
+  -v $BP/mssql/staging:/var/opt/mssql/staging -v $BP/mssql/data:/var/opt/mssql/data mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04
 sq() { SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" docker exec -e SQLCMDPASSWORD bpchain-mssql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -Q "$1"; }
 until sq "SELECT 1" >/dev/null 2>&1; do sleep 2; done
 sq "CREATE DATABASE Musteri912"
