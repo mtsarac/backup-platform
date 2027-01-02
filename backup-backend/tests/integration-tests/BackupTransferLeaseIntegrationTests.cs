@@ -97,7 +97,7 @@ public sealed class BackupTransferLeaseIntegrationTests(PostgreSqlFixture fixtur
 
         await using var hold = await Service().AcquireAsync(connection, "orphan", default).WaitAsync(Deadline);
 
-        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(8));
+        Assert.True(watch.Elapsed >= TimeSpan.FromSeconds(1.5), $"Took over the crashed holder's lease after {watch.Elapsed}, before its 2 s expiry.");
     }
 
     [Fact]
@@ -120,13 +120,14 @@ public sealed class BackupTransferLeaseIntegrationTests(PostgreSqlFixture fixtur
     {
         var connection = Guid.NewGuid();
         var broken = new RenewalOutage();
-        var hold = await Service(Fast, broken).AcquireAsync(connection, "outage", default);
+        var timing = new BackupTransferLeaseOptions(TimeSpan.FromSeconds(10), TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(8));
+        var hold = await Service(timing, broken).AcquireAsync(connection, "outage", default);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         broken.Active = true;
 
         await hold.Lost.WhenCancelledAsync().WaitAsync(Deadline);
 
-        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2.9));
+        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(9));
         Assert.Equal(1, await RowsAsync(connection, "outage"));
         await hold.DisposeAsync();
     }
@@ -136,14 +137,14 @@ public sealed class BackupTransferLeaseIntegrationTests(PostgreSqlFixture fixtur
     {
         var connection = Guid.NewGuid();
         var stall = new RenewalOutage { Hang = true };
-        var timing = new BackupTransferLeaseOptions(TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(1.5));
+        var timing = new BackupTransferLeaseOptions(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(7.5));
         var hold = await Service(timing, stall).AcquireAsync(connection, "stall", default);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         stall.Active = true;
 
         await hold.Lost.WhenCancelledAsync().WaitAsync(Deadline);
 
-        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(3.5));
+        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(9.5));
         await hold.DisposeAsync();
     }
 

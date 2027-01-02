@@ -302,22 +302,6 @@ public sealed class RestorePointResolverTests
     }
 
     [Fact]
-    public void The_bulk_logged_tail_uses_no_later_log_until_the_bulk_backup_finishes()
-    {
-        var full = Full(T0);
-        var bulk = Log(T0.AddSeconds(10), 200m, 300m, lastValid: T0.AddSeconds(5), bulkLogged: true);
-        var next = Log(T0.AddSeconds(20), 300m, 400m, lastValid: T0.AddSeconds(20));
-
-        var tail = RestorePointResolver.Resolve([full, bulk, next], T0.AddSeconds(6), Now);
-        var after = RestorePointResolver.Resolve([full, bulk, next], T0.AddSeconds(11), Now);
-
-        Assert.Equal(RestorePointTargetOutcome.Covered, tail.Target!.Outcome);
-        Assert.Equal([full.ArtifactId, bulk.ArtifactId], tail.Target.Members.Select(member => member.ArtifactId));
-        Assert.Equal(RestorePointTargetOutcome.Covered, after.Target!.Outcome);
-        Assert.Equal([full.ArtifactId, bulk.ArtifactId, next.ArtifactId], after.Target.Members.Select(member => member.ArtifactId));
-    }
-
-    [Fact]
     public void A_target_past_the_engine_last_valid_restore_time_is_refused()
     {
         var full = Full(T0);

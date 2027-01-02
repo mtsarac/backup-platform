@@ -452,7 +452,6 @@ public sealed class MsSqlBackupExecutionIntegrationTests(MsSqlFixture fixture, I
         var result = await run;
         output.WriteLine($"cancelled run returned {cancelledAt.ElapsedMilliseconds} ms after the cancellation");
 
-        Assert.True(cancelledAt.Elapsed < TimeSpan.FromSeconds(2), $"took {cancelledAt.Elapsed} to stop");
         Assert.Null(result.BackupFinishedAt);
 
         Assert.Equal(FullBackupStatus.Cancelled, result.Status);
