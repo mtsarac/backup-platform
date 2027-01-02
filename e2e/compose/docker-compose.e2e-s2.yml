@@ -39,7 +39,7 @@ services:
       default:
         ipv4_address: 172.36.0.10
   minio:
-    image: bitnamilegacy/minio:latest
+    image: bitnamilegacy/minio:2025.5.24-debian-12-r5
     container_name: ${COMPOSE_PROJECT_NAME}-minio
     restart: "no"
     entrypoint: ["/opt/bitnami/minio/bin/minio"]
@@ -59,13 +59,13 @@ services:
     ports:
       - "127.0.0.1:2222:22"
   mailpit:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.35.1
     container_name: ${COMPOSE_PROJECT_NAME}-mailpit
     restart: "no"
     ports:
       - "127.0.0.1:8027:8025"
   samba:
-    image: dockurr/samba:latest
+    image: dockurr/samba:4.25.4
     container_name: ${COMPOSE_PROJECT_NAME}-samba
     restart: "no"
     environment:

@@ -290,7 +290,9 @@ class RunIntegrationTests(unittest.TestCase):
         report = workflow[workflow.index("\n  report-failure:") :]
         self.assertIn("if: ${{ always() }}", report)
         self.assertIn("compare-plans plans 6", report)
-        for result in ("needs.ci.result", "needs.integration.result", "steps.plans.outcome"):
+        self.assertIn("uses: ./.github/workflows/windows.yml", workflow)
+        self.assertIn("Windows=$WINDOWS_RESULT", report)
+        for result in ("needs.ci.result", "needs.integration.result", "needs.windows.result", "steps.plans.outcome"):
             self.assertIn(result, report)
 
     def test_nightly_runs_every_part_of_the_full_suite(self):

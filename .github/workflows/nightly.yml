@@ -27,6 +27,12 @@ jobs:
     permissions:
       contents: read
 
+  windows:
+    name: Windows Validation
+    uses: ./.github/workflows/windows.yml
+    permissions:
+      contents: read
+
   integration:
     name: Integration
     runs-on: ubuntu-24.04
@@ -59,10 +65,10 @@ jobs:
       - name: Install PostgreSQL tools
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
-          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc > /dev/null
+          curl --connect-timeout 20 --max-time 60 --retry 5 --retry-delay 3 -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo tee /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc > /dev/null
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
-          sudo apt-get update
-          sudo apt-get install -y postgresql-18 postgresql-client-16
+          sudo apt-get -o Acquire::Retries=5 update
+          sudo apt-get -o Acquire::Retries=5 install -y postgresql-18 postgresql-client-16
       - name: Build integration tests
         working-directory: backup-backend
         run: dotnet build tests/integration-tests -c Release --no-restore
@@ -99,7 +105,7 @@ jobs:
 
   report-failure:
     name: Report failure
-    needs: [ci, integration]
+    needs: [ci, integration, windows]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -123,6 +129,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CI_RESULT: ${{ needs.ci.result }}
           INTEGRATION_RESULT: ${{ needs.integration.result }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
           PLAN_RESULT: ${{ steps.plans.outcome }}
         run: |
           python3 .github/scripts/report-nightly-failure.py \
@@ -131,4 +138,5 @@ jobs:
             --sha "$GITHUB_SHA" \
             --job-result "Fast CI=$CI_RESULT" \
             --job-result "Integration=$INTEGRATION_RESULT" \
+            --job-result "Windows=$WINDOWS_RESULT" \
             --job-result "Same plan=$PLAN_RESULT"

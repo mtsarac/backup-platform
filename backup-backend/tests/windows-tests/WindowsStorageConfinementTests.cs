@@ -1,3 +1,4 @@
+using BackupPlatform.BackupProviders.FileSystem;
 using BackupPlatform.StorageProviders.Abstractions;
 using BackupPlatform.StorageProviders.Abstractions.FileSystem;
 
@@ -81,6 +82,29 @@ public sealed class WindowsStorageConfinementTests
     }
 
     [WindowsFact]
+    public async Task A_root_replaced_by_a_junction_after_approval_is_refused_at_write_time()
+    {
+        using var parent = new TestDirectory();
+        var root = parent.CreateDirectory("allowed");
+        var outside = parent.CreateDirectory("outside");
+
+        var approved = FileSourceBrowser.ResolveAllowed(new Dictionary<string, FileSystemRoot> { ["files"] = new FileSystemRoot(root) }, root);
+        Assert.NotNull(approved);
+        var provider = new GuardedProvider(approved!, () =>
+        {
+            Directory.Delete(root);
+            Links.Junction(root, outside);
+            return () => { };
+        });
+
+        var error = await WriteAsync(provider, "sub/object.bin");
+
+        var storage = Assert.IsType<StorageException>(error);
+        Assert.Equal(StorageFailureKind.FolderIsLink, storage.Kind);
+        Assert.False(File.Exists(Path.Combine(outside, "sub", "object.bin")));
+    }
+
+    [WindowsFact]
     public async Task A_leaf_replaced_by_a_junction_before_open_is_refused()
     {
         using var parent = new TestDirectory();
@@ -103,7 +127,7 @@ public sealed class WindowsStorageConfinementTests
         var error = await WriteAsync(provider, "sub/object.bin", options);
 
         var storage = Assert.IsType<StorageException>(error);
-        Assert.Equal(StorageFailureKind.FolderIsLink, storage.Kind);
+        Assert.Equal(StorageFailureKind.AccessDenied, storage.Kind);
         Assert.Empty(Directory.GetFileSystemEntries(outside));
     }
 

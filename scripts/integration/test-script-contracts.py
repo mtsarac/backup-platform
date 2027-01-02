@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -433,6 +434,37 @@ class ScriptsReadme(unittest.TestCase):
         self.assertEqual(missing, [], 'entry scripts without a scripts/README.md command')
 
 
+LATEST_TAG = re.compile(r':latest(?![A-Za-z0-9_.-])')
+IMAGE_PIN_FOLDERS = ('e2e/compose', '.github', 'backup-backend/tests')
+
+
+def latest_tag_files(root):
+    return [
+        str(path.relative_to(root))
+        for folder in IMAGE_PIN_FOLDERS
+        for path in sorted((root / folder).rglob('*'), key=str)
+        if path.is_file() and LATEST_TAG.search(path.read_text(encoding='utf-8', errors='ignore'))
+    ]
+
+
+class ImagePins(unittest.TestCase):
+    def test_no_test_image_uses_the_latest_tag(self):
+        self.assertEqual(latest_tag_files(REPO), [])
+
+    def test_new_latest_tag_is_refused_in_each_checked_folder(self):
+        with tempfile.TemporaryDirectory(prefix='bp-image-pins-') as directory:
+            root = Path(directory)
+            for folder in IMAGE_PIN_FOLDERS:
+                (root / folder).mkdir(parents=True)
+                (root / folder / 'new.yml').write_text('image: example/tool:latest\n', encoding='utf-8')
+            (root / 'e2e/compose/pinned.yml').write_text('image: mcr.microsoft.com/mssql/server:2022-latest\n', encoding='utf-8')
+            self.assertEqual(sorted(latest_tag_files(root)), [
+                '.github/new.yml',
+                'backup-backend/tests/new.yml',
+                'e2e/compose/new.yml',
+            ])
+
+
 class ProxyRoutingContract(unittest.TestCase):
     def test_readiness_reaches_the_api_through_both_proxies(self):
         compose = (REPO / 'deploy/docker-compose.traefik.yml').read_text(encoding='utf-8')
@@ -464,6 +496,7 @@ if __name__ == '__main__':
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(SetupContract))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(MetricsContract))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(ScriptsReadme))
+    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(ImagePins))
     suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(ProxyRoutingContract))
     if options.windows:
         suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(WindowsTransport))
