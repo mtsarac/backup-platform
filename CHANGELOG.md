@@ -6,6 +6,14 @@ The format is based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [0.5.1] - 2027-01-02
+
+### Changed
+- Maintenance: 9 updates
+
+### Fixed
+- stabilize replica repair discovery and Windows probes
+
 ## [0.5.0] - 2027-01-02
 
 ### Added
