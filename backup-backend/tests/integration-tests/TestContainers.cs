@@ -107,9 +107,12 @@ internal static class TestContainers
         const string serverStaging = "/var/opt/mssql/staging";
         var builder = MsSqlWithStaging(stagingDirectory, serverStaging, network).WithEnvironment("TZ", zone);
 
-        var container = Start(builder.Build);
+        var container = StartMsSqlAsync(builder).GetAwaiter().GetResult();
         return new MsSqlServer(container.Hostname, container.GetMappedPublicPort(1433), MsSqlBuilder.DefaultUsername, MsSqlBuilder.DefaultPassword, serverStaging, stagingDirectory);
     }
+
+    internal static Task<MsSqlContainer> StartMsSqlAsync(MsSqlBuilder builder) =>
+        ContainerStartup.StartSqlServerAsync(builder.Build, container => container.StartAsync(), Console.Error.WriteLine);
 
     internal static MsSqlBuilder MsSqlWithStaging(string stagingDirectory, string serverStaging, DotNet.Testcontainers.Networks.INetwork network, string? user = null)
     {

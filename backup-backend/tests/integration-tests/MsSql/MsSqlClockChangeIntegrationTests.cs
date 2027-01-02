@@ -29,8 +29,7 @@ public sealed class MsSqlClockChangeIntegrationTests
     {
         var directory = TestContainers.CreateMsSqlStagingDirectory();
         var builder = TestContainers.MsSqlWithStaging(directory, Staging, TestContainers.ZonedNetwork, user: "root").WithEnvironment("MSSQL_MEMORY_LIMIT_MB", "2048");
-        await using var container = builder.Build();
-        await container.StartAsync();
+        await using var container = await TestContainers.StartMsSqlAsync(builder);
         await ChangeClockAsync(container, zoneBefore);
 
         await ExecuteAsync(container, "CREATE DATABASE clock;");

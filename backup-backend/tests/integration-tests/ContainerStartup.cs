@@ -1,8 +1,35 @@
+using DotNet.Testcontainers.Containers;
+
 namespace BackupPlatform.IntegrationTests;
 
 internal static class ContainerStartup
 {
     internal const int DefaultMaxAttempts = 8;
+
+    internal static async Task<T> StartSqlServerAsync<T>(Func<T> create, Func<T, Task> start, Action<string> writeOutput) where T : IAsyncDisposable
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var container = create();
+            try
+            {
+                await start(container).ConfigureAwait(false);
+                return container;
+            }
+            catch (Exception startupFailure)
+            {
+                var retry = attempt == 1 && startupFailure is ContainerNotRunningException;
+                if (retry)
+                    writeOutput(startupFailure.Message);
+
+                try { await container.DisposeAsync().ConfigureAwait(false); }
+                catch (Exception cleanupFailure) { throw new AggregateException(startupFailure, cleanupFailure); }
+
+                if (!retry)
+                    throw;
+            }
+        }
+    }
 
     internal static T StartWithRetry<T>(Func<T> create, Func<T, Task> start, int maxAttempts = DefaultMaxAttempts, Func<int, TimeSpan>? backoff = null) where T : IAsyncDisposable
     {
