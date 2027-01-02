@@ -1,7 +1,7 @@
 # Extra storage targets for the e2e environment (S3 and SMB). Reachable from the VMs through the libvirt bridge address.
 services:
   minio:
-    image: bitnamilegacy/minio:latest
+    image: bitnamilegacy/minio:2025.5.24-debian-12-r5
     container_name: bpe2e-minio
     # The bitnami entrypoint runs `mc` against the server without trusting the self-signed cert and kills MinIO; start the binary directly.
     entrypoint: ["/opt/bitnami/minio/bin/minio"]
@@ -18,7 +18,7 @@ services:
 
   # Creates the bucket the S3 scenarios use; a fresh minio_data volume has none. --insecure: self-signed cert.
   minio-init:
-    image: bitnamilegacy/minio:latest
+    image: bitnamilegacy/minio:2025.5.24-debian-12-r5
     depends_on: [minio]
     restart: "no"
     entrypoint: ["/bin/sh", "-c"]
@@ -32,7 +32,7 @@ services:
       MC_CONFIG_DIR: /tmp/mc
 
   samba:
-    image: dockurr/samba:latest
+    image: dockurr/samba:4.25.4
     container_name: bpe2e-samba
     environment:
       NAME: Data
