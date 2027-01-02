@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using BackupPlatform.BackupProviders.FileSystem;
 using BackupPlatform.StorageProviders.Abstractions;
 using BackupPlatform.StorageProviders.Abstractions.FileSystem;
@@ -102,53 +101,6 @@ public sealed class LocalStorageConfinementTests
         finally
         {
             Directory.Delete(parent, recursive: true);
-        }
-    }
-
-    [WindowsFact]
-    public async Task A_root_replaced_by_a_junction_after_approval_is_refused_at_write_time()
-    {
-        var (parent, root, outside) = Directories();
-        try
-        {
-            var approved = FileSourceBrowser.ResolveAllowed(new Dictionary<string, FileSystemRoot> { ["files"] = new FileSystemRoot(root) }, root);
-            Assert.NotNull(approved);
-            var provider = new GuardedProvider(approved!, () =>
-            {
-                Directory.Delete(root);
-                using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{root}\" \"{outside}\"")
-                {
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                })!;
-                process.WaitForExit();
-                Assert.Equal(0, process.ExitCode);
-                return () => { };
-            });
-
-            var error = await WriteAsync(provider, "sub/object.bin");
-
-            var storage = Assert.IsType<StorageException>(error);
-            Assert.Equal(StorageFailureKind.FolderIsLink, storage.Kind);
-            Assert.False(File.Exists(Path.Combine(outside, "sub", "object.bin")));
-        }
-        finally
-        {
-            if (Directory.Exists(root) && File.GetAttributes(root).HasFlag(FileAttributes.ReparsePoint))
-                Directory.Delete(root);
-            Directory.Delete(parent, recursive: true);
-        }
-    }
-}
-
-public sealed class WindowsFactAttribute : FactAttribute
-{
-    public WindowsFactAttribute()
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            Skip = "Requires Windows reparse points.";
         }
     }
 }

@@ -520,7 +520,7 @@ Other integration test variables:
 - `BACKUP_PLATFORM_TEST_POSTGRES_OLD_TOOLS_DIRECTORY`: required absolute directory containing older `pg_dump` and `pg_restore` for compatibility-refusal tests (PostgreSQL 16 clients work against the test server).
 - Limit collection parallelism on high-core hosts to avoid exhausting the database connection limit.
 
-CI runs the unit, architecture and a fast subset of the agent tests in the Backend job, and pull requests run affected integration slices in guarded parts; the nightly workflow runs the complete integration suite in six parts. Windows tests run only through the manual `windows.yml`. For the helper scripts that start disposable databases and run the integration suites, see [scripts/README.md](../scripts/README.md).
+CI runs the unit, architecture and a fast subset of the agent tests in the Backend job, and pull requests run affected integration slices in guarded parts; the nightly workflow runs the complete integration suite in six parts. Windows tests run in the Nightly workflow and can also be started by hand through `windows.yml`. For the helper scripts that start disposable databases and run the integration suites, see [scripts/README.md](../scripts/README.md).
 
 ## Windows file permissions
 
