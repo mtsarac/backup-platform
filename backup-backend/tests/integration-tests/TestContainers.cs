@@ -16,7 +16,7 @@ namespace BackupPlatform.IntegrationTests;
 internal static class TestContainers
 {
     private const string PostgresImage = "postgres:18-alpine";
-    private const string MsSqlImage = "mcr.microsoft.com/mssql/server:2025-latest";
+    private const string MsSqlImage = "mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04";
     private const string SftpImage = "atmoz/sftp:alpine";
     private const string SmbImage = "dockurr/samba:4.25.4";
     private const string FtpImage = "fauria/vsftpd@sha256:6d71d7c7f1b0ab2844ec7dc7999a30aef6d758b6d8179cf5967513f87c79c177";
@@ -107,9 +107,12 @@ internal static class TestContainers
         const string serverStaging = "/var/opt/mssql/staging";
         var builder = MsSqlWithStaging(stagingDirectory, serverStaging, network).WithEnvironment("TZ", zone);
 
-        var container = Start(builder.Build);
+        var container = StartMsSqlAsync(builder).GetAwaiter().GetResult();
         return new MsSqlServer(container.Hostname, container.GetMappedPublicPort(1433), MsSqlBuilder.DefaultUsername, MsSqlBuilder.DefaultPassword, serverStaging, stagingDirectory);
     }
+
+    internal static Task<MsSqlContainer> StartMsSqlAsync(MsSqlBuilder builder) =>
+        ContainerStartup.StartSqlServerAsync(builder.Build, container => container.StartAsync(), Console.Error.WriteLine);
 
     internal static MsSqlBuilder MsSqlWithStaging(string stagingDirectory, string serverStaging, DotNet.Testcontainers.Networks.INetwork network, string? user = null)
     {
