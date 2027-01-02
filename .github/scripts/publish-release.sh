@@ -11,11 +11,15 @@ lookup_error="$(mktemp)"
 trap 'rm -f "$lookup_error"' EXIT
 
 if is_draft="$(gh release view "$tag" --repo "$repo" --json isDraft --jq .isDraft 2>"$lookup_error")"; then
-  if [[ "$is_draft" == false ]]; then
-    echo "Release $tag is already published; leaving it alone."
-    exit 0
+  if [[ "$is_draft" == true ]]; then
+    gh release delete "$tag" --repo "$repo" --yes
+  elif [[ "$is_draft" == false ]]; then
+    echo "Release $tag is already published and was not touched." >&2
+    exit 1
+  else
+    echo "Release $tag returned unexpected isDraft value '$is_draft'; refusing to continue." >&2
+    exit 1
   fi
-  gh release delete "$tag" --repo "$repo" --yes
 elif [[ "$(cat "$lookup_error")" != 'release not found' ]]; then
   cat "$lookup_error" >&2
   exit 1

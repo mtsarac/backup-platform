@@ -25,7 +25,7 @@ if args[:2] == ['release', 'view']:
     if mode == 'error':
         print('HTTP 500: server error', file=sys.stderr)
         sys.exit(1)
-    print('true' if mode == 'draft' else 'false')
+    print('true' if mode == 'draft' else 'false' if mode == 'published' else mode)
     sys.exit(0)
 if args[:2] == ['release', 'upload']:
     state = pathlib.Path(os.environ['GH_STATE'])
@@ -51,8 +51,19 @@ grep -Fq -- '--prerelease' "$GH_LOG"
 grep -Fq 'release edit v0.5.0 --repo owner/repo --draft=false' "$GH_LOG"
 
 run_case
-FAKE_RELEASE=published bash "$script" v0.5.0 false "$work/files" "$work/notes.md"
+if FAKE_RELEASE=published bash "$script" v0.5.0 false "$work/files" "$work/notes.md" 2>"$work/err"; then
+  echo 'accepted a published release' >&2
+  exit 1
+fi
+grep -Fq 'already published and was not touched' "$work/err"
 [ "$(wc -l < "$GH_LOG")" = 1 ] || { echo 'touched a published release' >&2; exit 1; }
+
+run_case
+if FAKE_RELEASE=True bash "$script" v0.5.0 false "$work/files" "$work/notes.md" 2>/dev/null; then
+  echo 'accepted an unexpected draft state' >&2
+  exit 1
+fi
+if grep -Fq 'release delete' "$GH_LOG"; then echo 'deleted without isDraft true' >&2; exit 1; fi
 
 run_case
 if FAKE_UPLOAD_FAILS=9 bash "$script" v0.5.0 false "$work/files" "$work/notes.md" 2>/dev/null; then
