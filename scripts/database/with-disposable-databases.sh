@@ -17,7 +17,7 @@ require_command openssl
 require_command python3
 load_local_env
 export POSTGRES_IMAGE="${POSTGRES_IMAGE:-postgres:18}"
-export MSSQL_IMAGE="${MSSQL_IMAGE:-mcr.microsoft.com/mssql/server:2025-latest}"
+export MSSQL_IMAGE="${MSSQL_IMAGE:-mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04}"
 required_images=("$POSTGRES_IMAGE")
 (( postgres_only )) || required_images+=("$MSSQL_IMAGE")
 for image in "${required_images[@]}"; do

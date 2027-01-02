@@ -34,7 +34,7 @@ if ! docker container inspect "$BP_DEV_MSSQL_CONTAINER" >/dev/null 2>&1; then
         --user "$(id -u):10001" --env HOME=/var/opt/mssql --env ACCEPT_EULA=Y --env MSSQL_PID=Developer --env MSSQL_SA_PASSWORD \
         --publish "127.0.0.1:$BP_DEV_MSSQL_PORT:1433" \
         --volume "$BP_DEV_HOME/mssql/staging:/var/opt/mssql/staging" --volume "$BP_DEV_HOME/mssql/data:/var/opt/mssql/data" \
-        mcr.microsoft.com/mssql/server:2025-latest >/dev/null
+        mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04 >/dev/null
 elif [[ $(docker inspect --format '{{.State.Running}}' "$BP_DEV_MSSQL_CONTAINER") != true ]]; then
     docker start "$BP_DEV_MSSQL_CONTAINER" >/dev/null
 fi

@@ -16,7 +16,7 @@ namespace BackupPlatform.IntegrationTests;
 internal static class TestContainers
 {
     private const string PostgresImage = "postgres:18-alpine";
-    private const string MsSqlImage = "mcr.microsoft.com/mssql/server:2025-latest";
+    private const string MsSqlImage = "mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04";
     private const string SftpImage = "atmoz/sftp:alpine";
     private const string SmbImage = "dockurr/samba:4.25.4";
     private const string FtpImage = "fauria/vsftpd@sha256:6d71d7c7f1b0ab2844ec7dc7999a30aef6d758b6d8179cf5967513f87c79c177";
