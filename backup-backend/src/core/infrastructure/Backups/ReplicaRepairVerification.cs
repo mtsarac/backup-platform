@@ -413,13 +413,14 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
                     AND artifact."AcceptedAt" IS NOT NULL
                     AND attempt."Status" IN (4, 5, 6, 7)
                     AND (NOT {hasCursor} OR (artifact."CreatedAt", artifact."Id") < ({cursorTime}, {cursorId}))
-                    AND EXISTS (
-                        SELECT 1 FROM backup_replicas source
+                    AND (
+                        SELECT TRUE FROM backup_replicas source
                         WHERE source."TenantId" = artifact."TenantId" AND source."ArtifactId" = artifact."Id"
                             AND source."VerificationState" = 'Verified' AND source."VerifiedAt" IS NOT NULL
                             AND source."Status" = 'Available' AND source."ExecutionLocation" = 'Backend'
                             AND (source."DeleteLeaseExpiresAt" IS NULL OR source."DeleteLeaseExpiresAt" <= {now})
-                            AND source."DeleteNextAttemptAt" IS NULL)
+                            AND source."DeleteNextAttemptAt" IS NULL
+                        LIMIT 1) IS TRUE
                     AND EXISTS (
                         SELECT 1 FROM jsonb_array_elements(run."Configuration"->'Destinations') destination
                         WHERE (COALESCE((destination->>'StorageConnectionId')::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
@@ -444,20 +445,19 @@ internal sealed class ReplicaRepairVerification(Func<TenantId?, PlatformDbContex
                 LIMIT {DiscoveryScanLimit}
                 """).AsNoTracking().ToListAsync(cancellationToken);
 
-
-            var refusalScopeId = tenantId?.Value ?? Guid.Empty;
             await context.Database.ExecuteSqlInterpolatedAsync($"""
                 DELETE FROM replica_repair_refusals refusal
-                WHERE ({refusalScopeId} = '00000000-0000-0000-0000-000000000000'::uuid OR refusal."TenantId" = {refusalScopeId})
-                    AND NOT EXISTS (
-                        SELECT 1 FROM backup_artifacts artifact
+                WHERE ({scopeId} = '00000000-0000-0000-0000-000000000000'::uuid OR refusal."TenantId" = {scopeId})
+                    AND (
+                        SELECT TRUE FROM backup_artifacts artifact
                         JOIN backup_run_attempts attempt ON attempt."TenantId" = artifact."TenantId" AND attempt."Id" = artifact."AttemptId"
                         JOIN backup_runs run ON run."TenantId" = attempt."TenantId" AND run."Id" = attempt."RunId"
                         WHERE artifact."TenantId" = refusal."TenantId" AND artifact."Id" = refusal."ArtifactId"
                             AND EXISTS (
                                 SELECT 1 FROM jsonb_array_elements(run."Configuration"->'Destinations') destination
                                 WHERE COALESCE((destination->>'StorageConnectionId')::uuid, '00000000-0000-0000-0000-000000000000'::uuid) = refusal."StorageConnectionId"
-                                    AND destination->>'StorageProvider' = refusal."StorageProvider"))
+                                    AND destination->>'StorageProvider' = refusal."StorageProvider")
+                        LIMIT 1) IS NOT TRUE
                 """, cancellationToken);
             var candidateIds = candidates.Select(candidate => candidate.Id).ToArray();
             var refusalRows = tenantId is { } scope

@@ -35,29 +35,24 @@ using static BackupPlatform.IntegrationTests.Quota.AdmissionTestKit;
 
 namespace BackupPlatform.IntegrationTests.Backup;
 
-public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixture fixture) : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
+public sealed partial class ManualReplicaRepairIntegrationTests : IAsyncLifetime
 {
     private static readonly DateTimeOffset T0 = BackupStoreHarness.T0;
     private static readonly byte[] Content = [1, 2, 3, 4, 5, 6, 7, 8];
     private static readonly string Checksum = Convert.ToHexString(SHA256.HashData(Content)).ToLowerInvariant();
 
-    private readonly ConnectionWorld _connections = new(fixture);
+    private readonly PostgreSqlFixture fixture = new();
+    private readonly ConnectionWorld _connections;
     private QuotaWorld World => _connections.Quota;
 
     private DownloadStoreFacade DownloadStore(MutableClock? clock = null) =>
         new(World.Options(), new BackupPlatform.Infrastructure.Tenancy.PostgreSqlCentralAuthorizationService(World.Options()), clock);
-    public Task InitializeAsync() => Task.CompletedTask;
 
-    public async Task DisposeAsync()
-    {
-        await using var context = fixture.CreatePlatformContext();
-        var operations = await context.ReplicaRepairOperations
-            .Where(r => r.Status == ReplicaRepairStatus.Pending || r.Status == ReplicaRepairStatus.InProgress)
-            .ToListAsync();
-        foreach (var operation in operations)
-            operation.CancelStale(BackupStoreHarness.T0);
-        await context.SaveChangesAsync();
-    }
+    public ManualReplicaRepairIntegrationTests() => _connections = new(fixture);
+
+    public Task InitializeAsync() => fixture.InitializeAsync();
+
+    public Task DisposeAsync() => fixture.DisposeAsync();
 
     private sealed class InMemoryStorageProvider(string id) : IStorageProvider
     {
@@ -1096,10 +1091,9 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var operation = Assert.Single(discovered.SelectMany(batch => batch));
         Assert.Equal(first.Agent.TenantId, operation.TenantId);
         Assert.Empty(await second.RepairStore.ListOperationsAsync(second.Agent.TenantId, second.Artifact.Id, default));
-        var global = new List<ReplicaRepairOperation>();
-        for (var page = 0; page < 20 && !global.Any(entity => entity.TenantId == second.Agent.TenantId && entity.ArtifactId == second.Artifact.Id); page++)
-            global.AddRange(await first.RepairStore.DiscoverEligibleRepairsAsync(now, 10, default));
-        Assert.Contains(global, entity => entity.TenantId == second.Agent.TenantId && entity.ArtifactId == second.Artifact.Id);
+        var global = Assert.Single(await first.RepairStore.DiscoverEligibleRepairsAsync(now, 10, default));
+        Assert.Equal(second.Agent.TenantId, global.TenantId);
+        Assert.Equal(second.Artifact.Id, global.ArtifactId);
         Assert.NotNull(await first.RepairStore.ClaimDueRepairAsync("global", now, TimeSpan.FromMinutes(5), default));
     }
 
@@ -1201,37 +1195,14 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     {
         var setup = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, new HashSet<string> { "central", "sftp" });
         var now = BackupStoreHarness.T0;
-        var seededIds = new List<Guid>(10_000);
-        await using (var seedContext = fixture.CreatePlatformContext())
-        {
-            var baseAttempt = await seedContext.BackupRunAttempts.AsNoTracking().SingleAsync(a => a.Id == setup.Artifact.AttemptId);
-            for (var i = 0; i < 10_000; i++)
-            {
-                var timestamp = now.AddMinutes(1).AddSeconds(i);
-                var attempt = new BackupRunAttempt(Guid.NewGuid(), setup.Agent.TenantId, baseAttempt.RunId, setup.Agent.AgentId, i + 2, timestamp);
-                var token = Guid.NewGuid();
-                attempt.Claim(token, timestamp, TimeSpan.FromMinutes(5));
-                attempt.Start(token, timestamp, "1.0", "1.0", "Linux");
-                var artifact = new BackupArtifact(Guid.NewGuid(), setup.Agent.TenantId, attempt.Id, 100, Checksum, Checksum, "sha256", timestamp, "{}", "{}");
-                foreach (var (provider, connection) in new[] { ("central", setup.Central), ("sftp", setup.Sftp) })
-                {
-                    artifact.AddReplica(new BackupReplica(Guid.NewGuid(), setup.Agent.TenantId, artifact.Id, provider,
-                        provider == "central" ? "central" : connection.Id.ToString("D"), $"discovery-{artifact.Id:N}-{provider}", 100,
-                        Checksum, "sha256", "Verified", "ReadBack", timestamp, timestamp,
-                        BackupStorageExecutionLocation.Backend, null, storageConnectionId: connection.Id));
-                }
-                attempt.Complete(token, timestamp, new BackupPlatform.Domain.Backups.BackupCompletion(BackupStatus.Succeeded, null, artifact), new BackupRetentionPolicy());
-                seedContext.BackupRunAttempts.Add(attempt);
-                seedContext.BackupArtifacts.Add(artifact);
-                seededIds.Add(artifact.Id);
-                if (seededIds.Count % 100 == 0)
-                {
-                    await seedContext.SaveChangesAsync();
-                    seedContext.ChangeTracker.Clear();
-                }
-            }
-            await seedContext.SaveChangesAsync();
-        }
+        await fixture.ExecuteAsync("""
+            ALTER TABLE backup_artifacts SET (autovacuum_enabled = false);
+            ALTER TABLE backup_replicas SET (autovacuum_enabled = false);
+            ALTER TABLE backup_run_attempts SET (autovacuum_enabled = false);
+            ALTER TABLE backup_runs SET (autovacuum_enabled = false);
+            ALTER TABLE replica_repair_refusals SET (autovacuum_enabled = false);
+            """);
+        var seededIds = await SeedDiscoveryArtifactsAsync(setup, 10_000, now.AddMinutes(1), ["central", "sftp"]);
         await using (var context = fixture.CreatePlatformContext())
         {
             foreach (var chunk in seededIds.Append(setup.Artifact.Id).Chunk(500))
@@ -1241,30 +1212,14 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
                 await context.SaveChangesAsync();
                 context.ChangeTracker.Clear();
             }
+            context.ReplicaRepairRefusals.Add(new ReplicaRepairRefusal(Guid.NewGuid(), setup.Agent.TenantId, seededIds[^1],
+                Guid.NewGuid(), "google-drive", BackupAdmissionDenialCodes.QuotaExceeded, now));
+            await context.SaveChangesAsync();
         }
-        await using (var analyzeContext = fixture.CreatePlatformContext())
-            await analyzeContext.Database.ExecuteSqlRawAsync("ANALYZE backup_artifacts; ANALYZE backup_replicas; ANALYZE backup_run_attempts; ANALYZE backup_runs");
-
-        var loadOptions = new DbContextOptionsBuilder<BackupPlatform.Infrastructure.Persistence.PlatformDbContext>()
-            .UseNpgsql(new NpgsqlConnectionStringBuilder(fixture.ConnectionString) { CommandTimeout = 300 }.ConnectionString).Options;
-        Assert.Empty(await new ReplicaRepairStoreFacade(loadOptions).DiscoverEligibleRepairsAsync(now.AddMinutes(30), 10, default, setup.Agent.TenantId));
-        var refusal = Assert.Single(await setup.RepairStore.ListRefusalsAsync(setup.Agent.TenantId, [seededIds[0]], default));
+        Assert.Empty(await setup.RepairStore.DiscoverEligibleRepairsAsync(now.AddMinutes(30), 10, default, setup.Agent.TenantId));
+        var refusal = Assert.Single(await setup.RepairStore.ListRefusalsAsync(setup.Agent.TenantId, [seededIds[^1]], default));
+        Assert.Equal(setup.Drive.Id, refusal.StorageConnectionId);
         Assert.Equal(now, refusal.RefusedAt);
-
-        await using (var cleanup = fixture.CreatePlatformContext())
-        {
-            foreach (var chunk in seededIds.Chunk(1000))
-            {
-                await cleanup.ReplicaRepairRefusals.Where(r => chunk.Contains(r.ArtifactId)).ExecuteDeleteAsync();
-                await cleanup.BackupReplicas.Where(r => chunk.Contains(r.ArtifactId)).ExecuteDeleteAsync();
-                await cleanup.BackupArtifacts.Where(a => chunk.Contains(a.Id)).ExecuteDeleteAsync();
-            }
-
-            var seededAttempts = await cleanup.BackupRunAttempts.AsNoTracking()
-                .Where(a => a.TenantId == setup.Agent.TenantId && a.Number >= 2).Select(a => a.Id).ToListAsync();
-            foreach (var chunk in seededAttempts.Chunk(1000))
-                await cleanup.BackupRunAttempts.Where(a => chunk.Contains(a.Id)).ExecuteDeleteAsync();
-        }
     }
 
     [Fact]
@@ -1303,34 +1258,32 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
     }
 
     [Fact]
-    public Task DiscoveryDeniedTenantDoesNotStarveAnOlderOtherTenant() => BackupStoreHarness.WithIsolatedDatabaseAsync(async kit =>
+    public async Task DiscoveryDeniedTenantDoesNotStarveAnOlderOtherTenant()
     {
-        var suite = new ManualReplicaRepairIntegrationTests(kit.Database);
-        var denied = await suite.SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, new HashSet<string> { "central", "sftp" });
-        var quiet = await suite.SetupAsync(verified: new HashSet<string> { "central", "sftp" });
+        var denied = await SetupAsync(QuotaAccountingMode.PhysicalReplicaBytes, new HashSet<string> { "central", "sftp" });
+        var quiet = await SetupAsync(verified: new HashSet<string> { "central", "sftp" });
         var now = BackupStoreHarness.T0;
-        await suite.SeedDiscoveryArtifactsAsync(denied, 55, now.AddMinutes(1), ["central", "sftp"]);
-        var policy = await CreatePolicyAsync(suite.World, QuotaAccountingMode.PhysicalReplicaBytes);
-        await suite.World.AssignAsync(denied.Agent.TenantId, await suite.World.PlanAsync(1, policy));
+        await SeedDiscoveryArtifactsAsync(denied, 55, now.AddMinutes(1), ["central", "sftp"]);
+        var policy = await CreatePolicyAsync(World, QuotaAccountingMode.PhysicalReplicaBytes);
+        await World.AssignAsync(denied.Agent.TenantId, await World.PlanAsync(1, policy));
 
-        Assert.Empty(await new ReplicaRepairStoreFacade(suite.World.Options()).DiscoverEligibleRepairsAsync(now, 10, default));
-        var discovered = Assert.Single(await new ReplicaRepairStoreFacade(suite.World.Options()).DiscoverEligibleRepairsAsync(now, 10, default));
+        Assert.Empty(await new ReplicaRepairStoreFacade(World.Options()).DiscoverEligibleRepairsAsync(now, 10, default));
+        var discovered = Assert.Single(await new ReplicaRepairStoreFacade(World.Options()).DiscoverEligibleRepairsAsync(now, 10, default));
         Assert.Equal(quiet.Agent.TenantId, discovered.TenantId);
         Assert.Equal(quiet.Artifact.Id, discovered.ArtifactId);
-        await using var context = kit.Database.CreatePlatformContext();
+        await using var context = fixture.CreatePlatformContext();
         Assert.Equal(1, await context.ReplicaRepairOperations.CountAsync());
-    });
+    }
 
     [Fact]
-    public Task DiscoveryDifferentScopeWorkersUseRowLocksToPreventDuplicates() => BackupStoreHarness.WithIsolatedDatabaseAsync(async kit =>
+    public async Task DiscoveryDifferentScopeWorkersUseRowLocksToPreventDuplicates()
     {
-        var suite = new ManualReplicaRepairIntegrationTests(kit.Database);
-        var setup = await suite.SetupAsync(verified: new HashSet<string> { "central", "google-drive" });
+        var setup = await SetupAsync(verified: new HashSet<string> { "central", "google-drive" });
         var now = BackupStoreHarness.T0;
         var name = $"repair-scope-discovery-{Guid.NewGuid():N}";
-        var connectionString = new NpgsqlConnectionStringBuilder(kit.Database.ConnectionString) { ApplicationName = name }.ConnectionString;
+        var connectionString = new NpgsqlConnectionStringBuilder(fixture.ConnectionString) { ApplicationName = name }.ConnectionString;
         var options = new DbContextOptionsBuilder<BackupPlatform.Infrastructure.Persistence.PlatformDbContext>().UseNpgsql(connectionString).Options;
-        await using var blocker = kit.Database.CreatePlatformContext();
+        await using var blocker = fixture.CreatePlatformContext();
         await using var transaction = await blocker.Database.BeginTransactionAsync();
         await blocker.Database.SqlQuery<Guid>($"""
             SELECT "Id" AS "Value" FROM tenants WHERE "Id" = {setup.Agent.TenantId.Value} FOR NO KEY UPDATE
@@ -1339,8 +1292,8 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
         var scoped = new ReplicaRepairStoreFacade(options).DiscoverEligibleRepairsAsync(now, 10, deadline.Token, setup.Agent.TenantId);
         try
         {
-            await suite.WaitForDatabaseLockAsync(name, deadline.Token);
-            Assert.Empty(await new ReplicaRepairStoreFacade(suite.World.Options()).DiscoverEligibleRepairsAsync(now, 10, deadline.Token));
+            await WaitForDatabaseLockAsync(name, deadline.Token);
+            Assert.Empty(await new ReplicaRepairStoreFacade(World.Options()).DiscoverEligibleRepairsAsync(now, 10, deadline.Token));
         }
         finally
         {
@@ -1348,10 +1301,10 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             await scoped.WaitAsync(deadline.Token);
         }
         var operation = Assert.Single(await scoped);
-        await using var context = kit.Database.CreatePlatformContext();
+        await using var context = fixture.CreatePlatformContext();
         Assert.Equal(operation.Id, (await context.ReplicaRepairOperations.SingleAsync()).Id);
-        Assert.Empty(await new ReplicaRepairStoreFacade(suite.World.Options()).DiscoverEligibleRepairsAsync(now, 10, deadline.Token));
-    });
+        Assert.Empty(await new ReplicaRepairStoreFacade(World.Options()).DiscoverEligibleRepairsAsync(now, 10, deadline.Token));
+    }
 
     private async Task WaitForDatabaseLockAsync(string name, CancellationToken cancellationToken)
     {
@@ -1392,6 +1345,11 @@ public sealed partial class ManualReplicaRepairIntegrationTests(PostgreSqlFixtur
             context.BackupRunAttempts.Add(attempt);
             context.BackupArtifacts.Add(artifact);
             ids.Add(artifact.Id);
+            if (ids.Count % 500 == 0)
+            {
+                await context.SaveChangesAsync();
+                context.ChangeTracker.Clear();
+            }
         }
         await context.SaveChangesAsync();
         return ids;
